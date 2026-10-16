@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # ---------- curl-impersonate (Chrome) binary + libs ----------
-FROM lwthiker/curl-impersonate:0.6.1-chrome AS curlimp
+# The default (Alpine/musl) image's binary cannot run on Debian; the slim-bullseye variant is glibc and works on bookworm.
+FROM lwthiker/curl-impersonate:0.6.1-chrome-slim-bullseye AS curlimp
 
 # ---------- build ----------
 FROM node:22-bookworm-slim AS build
@@ -24,11 +25,12 @@ RUN pnpm --filter @inventory/server deploy --prod /out/server --legacy
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production PORT=4949 DATA_DIR=/data
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tini wget sqlite3 libnss3 libbrotli1 zlib1g && rm -rf /var/lib/apt/lists/*
-# curl-impersonate: binary, wrapper script and shared libs
-COPY --from=curlimp /usr/local/bin/curl_chrome116 /usr/local/bin/curl_chrome116
+# curl-impersonate: binary, wrapper script (rewritten from ash to sh) and shared libs
 COPY --from=curlimp /usr/local/bin/curl-impersonate-chrome /usr/local/bin/curl-impersonate-chrome
+COPY --from=curlimp /usr/local/bin/curl_chrome116 /tmp/curl_chrome116.orig
 COPY --from=curlimp /usr/local/lib/libcurl-impersonate-chrome.so* /usr/local/lib/
-RUN ldconfig && curl_chrome116 --version >/dev/null 2>&1 || echo "WARNING: curl_chrome116 failed to start (scrape mode will fall back to fetch)"
+RUN ldconfig && sed 's|#!/usr/bin/env ash|#!/bin/sh|' /tmp/curl_chrome116.orig > /usr/local/bin/curl_chrome116 && chmod +x /usr/local/bin/curl_chrome116 && rm /tmp/curl_chrome116.orig \
+    && curl_chrome116 --version | head -1
 WORKDIR /app
 COPY --from=build /out/server/node_modules ./node_modules
 COPY --from=build /src/apps/server/dist ./dist

@@ -1,0 +1,26 @@
+{
+  "name": "@inventory/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo start --ios",
+    "android": "expo start --android",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "doctor": "expo-doctor",
+    "export:ios": "expo export --platform ios --output-dir dist"
+  },
+  "dependencies": {
+    "@inventory/shared": "workspace:*",
+    "expo": "~58.0.12",
+    "react": "19.3.0",
+    "react-native": "0.88.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3",
+    "vitest": "^3.2.4"
+  }
+}
