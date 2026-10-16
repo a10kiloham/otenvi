@@ -19,7 +19,7 @@
   "submit": {
     "production": {
       "ios": {
-        "appleTeamId": "$APPLE_TEAM_ID"
+        "appleTeamId": "ABCDE12345"
       }
     }
   }
