@@ -50,6 +50,7 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "eas-cli": "^25.0.0",
     "typescript": "~6.0.3",
     "vitest": "^3.2.4"
   }
