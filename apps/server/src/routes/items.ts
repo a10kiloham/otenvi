@@ -8,6 +8,7 @@ import { notFound, badRequest } from '../lib/errors.js';
 import { itemImagePath, storeItemImage } from '../services/images.js';
 import { formHints } from '../services/fields.js';
 import { effectiveSchema } from '../services/categories.js';
+import { one } from '../db/index.js';
 
 const supplierSchema = z.object({ supplier: z.string(), supplier_part_number: zStrN, url: zStrN, unit_price: zNumN, currency: zStrN, price_qty: zNumN, stock_hint: zStrN, raw: z.any().optional() }).loose();
 
@@ -32,9 +33,36 @@ export const itemRoutes: Plugin = async (app, { ctx }) => {
   app.post('/api/items', async (req, reply) => {
     const body = itemBody.parse(req.body ?? {});
     const it = createItem(db, body as any);
+    // optional remote image (e.g. a supplier card's /api/img/<hash> or any URL): fetched server-side
+    const imageUrl = (req.body as any)?.image_url as string | undefined;
+    if (imageUrl) {
+      try {
+        const buf = await fetchImageBuffer(imageUrl);
+        if (buf) await storeItemImage(ctx, it.id, buf);
+      } catch (e) { req.log.warn({ err: (e as Error).message }, 'image_url fetch failed'); }
+    }
     reply.status(201);
-    return hydrateItem(db, it);
+    return hydrateItem(db, getItem(db, it.id)!);
   });
+
+  async function fetchImageBuffer(url: string): Promise<Buffer | null> {
+    const m = url.match(/\/api\/img\/([0-9a-f]{40})/);
+    if (m) {
+      const { cachedImageThumb } = await import('../services/images.js');
+      let pth = await cachedImageThumb(ctx, m[1]);
+      if (!pth) {
+        // not fetched yet: ask the img route's resolver by hitting our own handler via inject
+        const res = await app.inject({ method: 'GET', url: `/api/img/${m[1]}` });
+        if (res.statusCode === 200) return Buffer.from(res.rawPayload);
+        return null;
+      }
+      const fs = await import('node:fs');
+      return fs.readFileSync(pth);
+    }
+    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) return null;
+    return Buffer.from(await res.arrayBuffer());
+  }
 
   app.get('/api/items/:id', async (req) => {
     const it = getItem(db, p(req, 'id'));
@@ -56,7 +84,9 @@ export const itemRoutes: Plugin = async (app, { ctx }) => {
 
   app.post('/api/items/:id/move', async (req) => {
     const body = z.object({ container_id: z.string().nullable() }).parse(req.body ?? {});
-    return hydrateItem(db, moveItem(db, p(req, 'id'), body.container_id));
+    const it = hydrateItem(db, moveItem(db, p(req, 'id'), body.container_id));
+    const ev = one<any>(db, "SELECT id FROM events WHERE kind = 'item.moved' AND target_id = ? ORDER BY at DESC LIMIT 1", it.id);
+    return { ...it, event_id: ev?.id ?? null };
   });
 
   app.post('/api/items/:id/quantity', async (req) => {

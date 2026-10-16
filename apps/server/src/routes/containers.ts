@@ -4,6 +4,7 @@ import { p, q, zStrN } from './_util.js';
 import { containerSummary, containerTree, createContainer, deleteContainer, deleteKind, getContainer, listContainers, listKinds, moveContainer, updateContainer, upsertKind, containerCrumbs, containerSubtreeIds } from '../services/containers.js';
 import { listItems, reindexItemsInContainers } from '../services/items.js';
 import { notFound } from '../lib/errors.js';
+import { one } from '../db/index.js';
 
 const body = z.object({ name: z.string().optional(), kind: z.string().optional(), parent_id: zStrN, description: zStrN, content_hint: zStrN, label_size_id: zStrN, zone_code: zStrN, sort_order: z.coerce.number().optional(), tags: z.array(z.string()).optional(), extra: z.record(z.string(), z.unknown()).optional() }).loose();
 
@@ -39,7 +40,9 @@ export const containerRoutes: Plugin = async (app, { ctx }) => {
   });
   app.post('/api/containers/:id/move', async (req) => {
     const b = z.object({ parent_id: z.string().nullable() }).parse(req.body ?? {});
-    return moveContainer(db, p(req, 'id'), b.parent_id, reindex);
+    const c = moveContainer(db, p(req, 'id'), b.parent_id, reindex);
+    const ev = one<any>(db, "SELECT id FROM events WHERE kind = 'container.moved' AND target_id = ? ORDER BY at DESC LIMIT 1", c.id);
+    return { ...c, event_id: ev?.id ?? null };
   });
   app.get('/api/containers/:id/contents', async (req) => {
     const id = p(req, 'id');

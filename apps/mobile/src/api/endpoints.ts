@@ -1,0 +1,193 @@
+import type {
+  Category,
+  Container,
+  ContainerCrumb,
+  EventRow,
+  FieldRegistryEntry,
+  IdentifyResponse,
+  Item,
+  LabelSize,
+  LookupResponse,
+  ParamDef,
+  ParsedQuery,
+  Printer,
+  SearchResponse,
+  SettingPublic,
+} from '@inventory/shared';
+import { api, authHeaders, baseUrl } from './client';
+
+export interface Health {
+  ok: boolean;
+  version: string;
+  time: string;
+  publicUrl: string;
+  counts: { items: number; containers: number; categories: number };
+}
+
+export interface Resolved {
+  kind: 'item' | 'container';
+  id: string;
+  short_code: string;
+  name: string;
+}
+
+export interface FormField extends ParamDef {
+  suggestions: Array<{ value: string; count: number; source?: string }>;
+  usage?: number;
+}
+
+export interface CategoryForm {
+  schema: ParamDef[];
+  meta: { label_style?: string | null; pictogram?: string | null; noun?: string | null; code?: string; path?: string; top?: Category; leaf?: Category };
+  fields: FormField[];
+  extraKeys: string[];
+}
+
+export type ItemDetail = Item & { schema: ParamDef[]; form: { fields: FormField[]; extraKeys: string[] } };
+
+export type ContainerNode = Container & { children: ContainerNode[]; subtree_item_count: number };
+
+export interface ContainerSummary {
+  children: Array<{ id: string; short_code: string; name: string; kind: string; content_hint: string | null; item_count: number }>;
+  groups: Array<{ text: string; qty: string | number; count?: number }>;
+  item_count: number;
+  subtree_item_count: number;
+}
+
+export type ContainerDetail = Container & { crumbs: ContainerCrumb[]; summary: ContainerSummary };
+
+export interface ContainerContents {
+  container: Container;
+  crumbs: ContainerCrumb[];
+  children: Container[];
+  items: Item[];
+  total: number;
+}
+
+export interface SettingsResponse {
+  settings: Array<SettingPublic & { group?: string; label?: string }>;
+  defs: Record<string, unknown>;
+  spend?: unknown;
+}
+
+export interface PrintRequest {
+  targets: Array<{ kind: 'item' | 'container'; id: string }>;
+  printer_id?: string;
+  size_id?: string;
+  copies?: number;
+  confirm_mismatch?: boolean;
+}
+
+export interface PrintResponse {
+  job_ids: string[];
+  printer: Printer | null;
+  media_mismatch: boolean;
+  sent: boolean;
+  error?: string;
+}
+
+export interface MediaMismatch {
+  error: string;
+  code: 'media_mismatch';
+  printer: Printer;
+  loaded: LabelSize | string | null;
+  requested: LabelSize | string | null;
+}
+
+export interface ItemInput {
+  name?: string | null;
+  name_auto?: boolean;
+  category_id?: string | null;
+  category_code?: string | null;
+  description?: string | null;
+  manufacturer?: string | null;
+  mpn?: string | null;
+  package?: string | null;
+  quantity?: number;
+  quantity_unit?: string;
+  pack_quantity?: number | null;
+  min_quantity?: number | null;
+  container_id?: string | null;
+  datasheet_url?: string | null;
+  notes?: string | null;
+  tags?: string[];
+  params?: Record<string, unknown>;
+  status?: 'active' | 'depleted' | 'archived';
+  source?: string;
+  extra?: Record<string, unknown>;
+  suppliers?: Array<Record<string, unknown>>;
+}
+
+export const endpoints = {
+  health: () => api<Health>('/api/health', { timeoutMs: 6000 }),
+  search: (q: string, opts: { category?: string; container?: string; limit?: number; signal?: AbortSignal } = {}) => {
+    const qs = new URLSearchParams({ q, limit: String(opts.limit ?? 50) });
+    if (opts.category) qs.set('category', opts.category);
+    if (opts.container) qs.set('container', opts.container);
+    return api<SearchResponse>(`/api/search?${qs}`, { signal: opts.signal });
+  },
+  parse: (q: string) => api<ParsedQuery>(`/api/parse?q=${encodeURIComponent(q)}`),
+  resolve: (code: string) => api<Resolved>(`/api/resolve/${encodeURIComponent(code)}`),
+  events: (limit = 20) => api<EventRow[]>(`/api/events?limit=${limit}`),
+  undoEvent: (id: string) => api<unknown>(`/api/events/${id}/undo`, { method: 'POST' }),
+
+  item: (id: string) => api<ItemDetail>(`/api/items/${id}`),
+  items: (qs: Record<string, string>) => api<{ items: Item[]; total: number }>(`/api/items?${new URLSearchParams(qs)}`),
+  createItem: (body: ItemInput) => api<Item>('/api/items', { method: 'POST', body }),
+  updateItem: (id: string, body: Partial<ItemInput>) => api<Item>(`/api/items/${id}`, { method: 'PATCH', body }),
+  deleteItem: (id: string) => api<{ ok: boolean }>(`/api/items/${id}`, { method: 'DELETE' }),
+  moveItem: (id: string, container_id: string | null) => api<Item>(`/api/items/${id}/move`, { method: 'POST', body: { container_id } }),
+  quantity: (id: string, body: { delta?: number; set?: number }) => api<Item>(`/api/items/${id}/quantity`, { method: 'POST', body }),
+  duplicateItem: (id: string, body: { clear_primary?: boolean; quantity?: number }) => api<Item>(`/api/items/${id}/duplicate`, { method: 'POST', body }),
+  setItemImage: (id: string, body: { image_token?: string; image_base64?: string } | FormData) => api<Item>(`/api/items/${id}/image`, { method: 'POST', body }),
+  deleteSupplier: (id: string, sid: string) => api<unknown>(`/api/items/${id}/suppliers/${sid}`, { method: 'DELETE' }),
+
+  containers: () => api<Container[]>('/api/containers'),
+  containerTree: () => api<ContainerNode[]>('/api/containers/tree'),
+  containerKinds: () => api<Array<{ id: string; name: string; default_label_size_id: string | null; icon: string | null }>>('/api/containers/kinds'),
+  container: (id: string) => api<ContainerDetail>(`/api/containers/${id}`),
+  containerContents: (id: string) => api<ContainerContents>(`/api/containers/${id}/contents`),
+  createContainer: (body: Record<string, unknown>) => api<Container>('/api/containers', { method: 'POST', body }),
+  updateContainer: (id: string, body: Record<string, unknown>) => api<Container>(`/api/containers/${id}`, { method: 'PATCH', body }),
+  deleteContainer: (id: string) => api<unknown>(`/api/containers/${id}`, { method: 'DELETE' }),
+  moveContainer: (id: string, parent_id: string | null) => api<Container>(`/api/containers/${id}/move`, { method: 'POST', body: { parent_id } }),
+
+  categories: () => api<Category[]>('/api/categories?counts=1'),
+  categoryForm: (id: string | null) => api<CategoryForm>(`/api/categories/${id ?? 'none'}/form`),
+  fields: () => api<FieldRegistryEntry[]>('/api/fields'),
+  fieldSuggest: (key: string, categoryId?: string | null) =>
+    api<Array<{ value: string; count: number }>>(`/api/fields/${encodeURIComponent(key)}/suggest${categoryId ? `?category_id=${categoryId}` : ''}`),
+
+  settings: () => api<SettingsResponse>('/api/settings'),
+  printers: () => api<Printer[]>('/api/printers'),
+  labelSizes: () => api<LabelSize[]>('/api/label-sizes'),
+  print: (body: PrintRequest) => api<PrintResponse>('/api/print', { method: 'POST', body }),
+
+  lookup: (query: string, hint?: string) => api<LookupResponse>('/api/lookup', { method: 'POST', body: { query, hint }, timeoutMs: 45000 }),
+  identify: (form: FormData) => api<IdentifyResponse>('/api/identify', { method: 'POST', body: form, timeoutMs: 60000 }),
+};
+
+/** URLs for images that <Image> loads directly (need the key header when configured). */
+export function labelPreviewUrl(kind: 'item' | 'container', id: string, sizeId?: string | null, fmt: 'png' | 'svg' | 'zpl' = 'png'): string {
+  const qs = sizeId ? `?size=${encodeURIComponent(sizeId)}` : '';
+  if (fmt === 'png') return `${baseUrl()}/api/labels/${kind}/${id}/preview.png${qs}`;
+  return `${baseUrl()}/api/labels/${kind}/${id}.${fmt}${qs}`;
+}
+
+/** Absolute image URL with a width hint (supplier images via /api/img/:hash). */
+export function thumbUrlAbs(path: string, w: number): string {
+  const u = /^https?:\/\//i.test(path) ? path : baseUrl() + (path.startsWith('/') ? path : '/' + path);
+  return u + (u.includes('?') ? '&' : '?') + `w=${w}`;
+}
+
+export function imageHeaders(): Record<string, string> {
+  return authHeaders();
+}
+
+/** Multipart body for an image file captured on the device. */
+export function imageFormData(uri: string, field = 'file', name = 'photo.jpg'): FormData {
+  const fd = new FormData();
+  // React Native accepts {uri, name, type} objects in FormData.
+  fd.append(field, { uri, name, type: 'image/jpeg' } as unknown as Blob);
+  return fd;
+}

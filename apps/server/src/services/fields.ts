@@ -20,7 +20,7 @@ export function recordParamUsage(db: DB, categoryId: string | null, params: Reco
     const type = def?.type ?? inferParamType(value);
     const unit = def?.unit ?? PARAM_UNITS[key]?.symbol ?? null;
     const row = one<any>(db, 'SELECT * FROM field_registry WHERE key = ?', key);
-    const strVal = typeof value === 'object' ? JSON.stringify(value) : String(value);
+    const strVal = typeof value === 'object' ? JSON.stringify(value) : typeof value === 'number' ? String(Number(value.toPrecision(10))) : String(value);
     if (!row) {
       run(db, 'INSERT INTO field_registry (key, label, type, unit, enum_values, use_count, categories, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)',
         key, def?.label ?? labelFromKey(key), type, unit, JSON.stringify(type === 'number' && !def ? [] : [{ value: strVal, count: 1 }]), JSON.stringify(categoryId ? [categoryId] : []), now, now);

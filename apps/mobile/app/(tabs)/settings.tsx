@@ -1,0 +1,179 @@
+import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useQueryClient } from '@tanstack/react-query';
+import Constants from 'expo-constants';
+import * as Linking from 'expo-linking';
+import * as Updates from 'expo-updates';
+import React, { useState } from 'react';
+import { ScrollView, Switch, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { errorMessage } from '@/api/client';
+import { endpoints } from '@/api/endpoints';
+import { serverSetting, useLabelSizes, usePrinters, useServerSettings } from '@/api/queries';
+import { Button, Card, Chip, Input, Row, Screen, Section, Title, Txt } from '@/components/ui';
+import { haptic } from '@/lib/haptics';
+import { space, useTheme } from '@/lib/theme';
+import { toast } from '@/lib/toast';
+import { DEFAULT_SERVER_URL, normaliseServerUrl, updateSettings, useSettings } from '@/store/settings';
+
+export default function SettingsScreen() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const qc = useQueryClient();
+  const s = useSettings();
+  const [url, setUrl] = useState(s.serverUrl);
+  const [key, setKey] = useState(s.apiKey);
+  const [testing, setTesting] = useState(false);
+  const [health, setHealth] = useState<string | null>(null);
+  const printers = usePrinters();
+  const sizes = useLabelSizes();
+  const server = useServerSettings();
+
+  const applyServer = async () => {
+    const u = normaliseServerUrl(url);
+    setUrl(u);
+    await updateSettings({ serverUrl: u, apiKey: key.trim() });
+    qc.clear();
+    setTesting(true);
+    setHealth(null);
+    try {
+      const h = await endpoints.health();
+      setHealth(`OK · v${h.version} · ${h.counts.items} items, ${h.counts.containers} containers`);
+      haptic.success();
+      qc.invalidateQueries();
+    } catch (e) {
+      setHealth(`Failed: ${errorMessage(e)}`);
+      haptic.error();
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const clearCache = async () => {
+    qc.clear();
+    await AsyncStorage.removeItem('inventory.query-cache.v1');
+    toast('Cache cleared', { kind: 'success' });
+  };
+
+  const checkUpdate = async () => {
+    try {
+      if (!Updates.isEnabled) return toast('Updates are disabled in this build (dev client / Expo Go)');
+      const r = await Updates.checkForUpdateAsync();
+      if (!r.isAvailable) return toast('App is up to date');
+      await Updates.fetchUpdateAsync();
+      toast('Update downloaded — restarting', { kind: 'success' });
+      await Updates.reloadAsync();
+    } catch (e) {
+      toast(errorMessage(e), { kind: 'error' });
+    }
+  };
+
+  const version = `${Constants.expoConfig?.version ?? '?'} (${Updates.runtimeVersion ?? 'dev'}${Updates.updateId ? ` · ${Updates.updateId.slice(0, 8)}` : ''})`;
+  const serverDefaultSize = serverSetting(server.data, 'default_item_label_size_id');
+
+  return (
+    <Screen padded={false} style={{ paddingTop: insets.top }}>
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: 100, gap: space.sm }} keyboardShouldPersistTaps="handled">
+        <Title>Settings</Title>
+
+        <Section title="Server">
+          <Card style={{ gap: space.sm }}>
+            <Input value={url} onChangeText={setUrl} placeholder={DEFAULT_SERVER_URL} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+            <Input value={key} onChangeText={setKey} placeholder="X-Inventory-Key (optional, set by the proxy)" autoCapitalize="none" autoCorrect={false} secureTextEntry />
+            <Row>
+              <Button title="Save & test" icon="pulse-outline" variant="primary" loading={testing} onPress={applyServer} />
+              <Button title="Default" small onPress={() => setUrl(DEFAULT_SERVER_URL)} />
+            </Row>
+            {health ? <Txt size={13} color={health.startsWith('OK') ? t.success : t.danger}>{health}</Txt> : null}
+            <Txt muted size={12}>LAN example: http://192.168.1.10:4949</Txt>
+          </Card>
+        </Section>
+
+        <Section title="Printing">
+          <Card style={{ gap: space.md }}>
+            <View>
+              <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Default printer</Txt>
+              <Row style={{ flexWrap: 'wrap' }}>
+                <Chip small label="Server default" selected={s.defaultPrinterId === null} onPress={() => updateSettings({ defaultPrinterId: null })} />
+                {(printers.data ?? []).map((p) => (
+                  <Chip key={p.id} small label={p.name} selected={s.defaultPrinterId === p.id} onPress={() => updateSettings({ defaultPrinterId: p.id })} />
+                ))}
+              </Row>
+              {printers.error ? <Txt size={12} color={t.danger}>{errorMessage(printers.error)}</Txt> : null}
+            </View>
+            <View>
+              <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Printer per label size</Txt>
+              {(sizes.data ?? []).map((sz) => (
+                <Row key={sz.id} style={{ marginBottom: 6 }}>
+                  <Txt size={13} style={{ width: 56 }}>{sz.name}</Txt>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    <Chip small label="auto" selected={!s.printerBySize[sz.id]} onPress={() => { const m = { ...s.printerBySize }; delete m[sz.id]; updateSettings({ printerBySize: m }); }} />
+                    {(printers.data ?? []).map((p) => (
+                      <Chip key={p.id} small label={p.name.replace(/\s*\(.*\)$/, '')} selected={s.printerBySize[sz.id] === p.id} onPress={() => updateSettings({ printerBySize: { ...s.printerBySize, [sz.id]: p.id } })} />
+                    ))}
+                  </ScrollView>
+                </Row>
+              ))}
+            </View>
+            <View>
+              <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Item label size {serverDefaultSize ? `(server default ${serverDefaultSize.replace('ls_', '')})` : ''}</Txt>
+              <Row style={{ flexWrap: 'wrap' }}>
+                <Chip small label="Follow server" selected={s.itemLabelSizeId === null} onPress={() => updateSettings({ itemLabelSizeId: null })} />
+                {(sizes.data ?? []).filter((z) => z.variant === 'item' || z.variant === 'compartment').map((z) => (
+                  <Chip key={z.id} small label={z.name} selected={s.itemLabelSizeId === z.id} onPress={() => updateSettings({ itemLabelSizeId: z.id })} />
+                ))}
+              </Row>
+            </View>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Txt>Auto-print label on save</Txt>
+              <Switch value={s.autoPrintOnSave} onValueChange={(v) => updateSettings({ autoPrintOnSave: v })} trackColor={{ true: t.accent }} />
+            </Row>
+          </Card>
+        </Section>
+
+        <Section title="AI & camera">
+          <Card style={{ gap: space.md }}>
+            <View>
+              <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Photo identification provider</Txt>
+              <Row>
+                <Chip small label="Server default" selected={s.aiProvider === null} onPress={() => updateSettings({ aiProvider: null })} />
+                <Chip small label="Claude" selected={s.aiProvider === 'anthropic'} onPress={() => updateSettings({ aiProvider: 'anthropic' })} />
+                <Chip small label="Gemini" selected={s.aiProvider === 'google'} onPress={() => updateSettings({ aiProvider: 'google' })} />
+              </Row>
+            </View>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Txt>Torch on by default</Txt>
+              <Switch value={s.torchDefault} onValueChange={(v) => updateSettings({ torchDefault: v })} trackColor={{ true: t.accent }} />
+            </Row>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Txt>Haptics</Txt>
+              <Switch value={s.haptics} onValueChange={(v) => updateSettings({ haptics: v })} trackColor={{ true: t.accent }} />
+            </Row>
+            <Button title="API keys are managed in the web Settings" icon="open-outline" small onPress={() => Linking.openURL(`${s.serverUrl}/settings`)} />
+          </Card>
+        </Section>
+
+        <Section title="App">
+          <Card style={{ gap: space.sm }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Txt muted>Version</Txt>
+              <Txt mono size={12}>{version}</Txt>
+            </Row>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Txt muted>Channel</Txt>
+              <Txt mono size={12}>{Updates.channel ?? 'development'}</Txt>
+            </Row>
+            <Row>
+              <Button title="Check for update" icon="cloud-download-outline" small onPress={checkUpdate} />
+              <Button title="Clear cache" icon="trash-outline" small onPress={clearCache} />
+            </Row>
+            <Row>
+              <Ionicons name="information-circle-outline" size={14} color={t.muted} />
+              <Txt muted size={12}>Scanning a label with the iPhone camera opens this app via otenvi.example.com/q/…</Txt>
+            </Row>
+          </Card>
+        </Section>
+      </ScrollView>
+    </Screen>
+  );
+}

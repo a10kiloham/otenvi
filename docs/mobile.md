@@ -1,0 +1,103 @@
+# iOS app (apps/mobile) — running, building, shipping
+
+Expo SDK 58 · expo-router · TypeScript. Package `@inventory/mobile`, bundle id `com.example.otenvi`, URL scheme
+`inventory://`, universal links on `otenvi.example.com`.
+
+## Layout
+
+```
+apps/mobile/
+  app/                 expo-router routes
+    (tabs)/            find · scan · add (centre button) · places · settings
+    review.tsx         Review before save (modal)
+    manual.tsx         "Add manually" smart text field → /api/parse
+    guided/            category grid → subcategory → chip form (ranked by usage)
+    picker/            container tree picker · category picker (modals)
+    item/[id]/         detail · edit
+    container/[id]/    detail · edit;  container/new.tsx
+    lookup.tsx         supplier lookup opened from the Scan tab
+    q/[code].tsx       deep-link / universal-link target
+  src/api/             fetch client, typed endpoints, TanStack hooks, SSE parser, lookup stream
+  src/store/           settings (SecureStore/AsyncStorage), current place, draft, picker callbacks
+  src/components/      Scanner, LookupSheet, IdentifySheet, ParamForm, PrintSheet, LabelPreview, …
+  src/hooks/           usePrint (POST /api/print + share fallback), scan routing, pickers
+  metro.config.js      monorepo resolution (watch root, hoisted node_modules, .js→.ts shim)
+  app.json · eas.json
+```
+
+Scripts (run inside `apps/mobile`): `pnpm start`, `pnpm typecheck`, `pnpm test` (vitest), `pnpm doctor`
+(`expo-doctor`), `pnpm export:ios` (Metro bundle smoke test).
+
+## Run on a device during development
+
+The app needs the server. Point it at your LAN server (dev server runs on port 4949):
+
+1. `cd apps/mobile && pnpm start` (Metro). Scan the QR with the camera.
+2. **Expo Go** works for everything except the camera torch on some devices; prefer a **development build**:
+   `eas build --platform ios --profile development` once, install it from the EAS link, then `pnpm start` and open the
+   app — it connects to Metro.
+3. In the app: Settings → Server → `http://192.168.x.y:4949` → *Save & test* (hits `GET /api/health`). The URL is
+   kept in the iOS keychain. Leave the key field empty unless the Caddy proxy requires an `X-Inventory-Key` header.
+4. Dark mode follows the system.
+
+## Go-live with EAS (the usual recipe)
+
+```bash
+npm i -g eas-cli
+eas login
+cd apps/mobile
+eas build:configure            # links the project: writes the real projectId into app.json `extra.eas.projectId`
+                               # and the `updates.url` (replace the placeholder UUIDs if it does not)
+export APPLE_TEAM_ID=XXXXXXXXXX   # used by eas.json submit profile and by the server for AASA
+
+eas build --platform ios --profile production   # autoIncrement build number, App Store distribution
+eas submit --platform ios --latest              # uploads to App Store Connect → TestFlight
+```
+
+Then in App Store Connect → TestFlight → Internal Testing: add testers; the build is available within minutes of
+processing. `preview` profile (`eas build -p ios --profile preview`) gives an ad-hoc internal build installable from
+the EAS link without TestFlight (device UDIDs must be registered: `eas device:create`).
+
+**OTA JS updates** (no store review) for changes that do not touch native modules/app.json:
+
+```bash
+eas update --channel production --message "fix: …"
+```
+
+Each build profile maps to a channel of the same name (`development`, `preview`, `production`) in `eas.json`.
+`runtimeVersion` uses the `appVersion` policy, so bump `expo.version` in `app.json` whenever native dependencies change
+and make a new build; updates only reach builds with the same runtime version. The Settings screen shows version,
+channel and update id and has a "Check for update" button.
+
+Credentials: EAS manages the distribution certificate and provisioning profile (choose "yes" when prompted the first
+time). App Store Connect API key for `eas submit` is created interactively on first run and stored by EAS.
+
+## Universal links (`https://otenvi.example.com/q/<code>`)
+
+- `app.json` → `ios.associatedDomains: ["applinks:otenvi.example.com"]` (already set) and Android intent filter for
+  `/q`.
+- The server must serve `GET /.well-known/apple-app-site-association` with the **real Team ID**:
+  set `APPLE_TEAM_ID=XXXXXXXXXX` in the server's environment (`docker-compose.yml`/`.env`). The file must declare
+  `appID: "<TEAM_ID>.com.example.otenvi"` and the `/q/*` path. Apple's CDN fetches it when the app is installed;
+  without the Team ID the iPhone camera opens the web page instead of the app.
+- Route: both `inventory://q/<code>` and the https link land on `app/q/[code].tsx`, which calls
+  `GET /api/resolve/:code` and replaces itself with the item or container screen. `…/q/<code>?place=1` sets the
+  code's container as the current Add place instead.
+- Test on device: `npx uri-scheme open "inventory://q/1GD4Z" --ios`, and from Notes tap a real
+  `https://otenvi.example.com/q/…` link.
+
+## Printing from the phone
+
+Print buttons call `POST /api/print` with `printer_id` chosen from Settings (per-label-size mapping → default printer
+→ server default). A 409 `media_mismatch` shows a non-blocking "Print anyway" (sends `confirm_mismatch: true`). The
+Print sheet also has **Share PNG / Share ZPL**: the label file is downloaded and handed to the iOS share sheet, where
+*Print* (AirPrint) is available as a fallback when the server cannot reach the Zebra.
+
+## Troubleshooting
+
+- `expo-doctor` reports duplicate `react`: comes from `apps/web` resolving `react-dom@19.3.1` while Expo needs
+  `react@19.3.0`; harmless for the mobile bundle (Metro resolves the root copy) but pin web's react to `19.3.0` to
+  silence it.
+- "Unable to resolve module ./types.js": the Metro shim in `metro.config.js` must be present — the shared package
+  imports `.ts` files with `.js` specifiers.
+- Camera blank in Expo Go on iOS 17+: grant the permission in iOS Settings → Expo Go; or use a dev build.

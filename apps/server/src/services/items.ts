@@ -72,7 +72,7 @@ function cleanParams(p: Record<string, unknown> | undefined): Record<string, unk
     const key = k.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
     if (!key) continue;
     if (v === null || v === undefined || v === '') continue;
-    out[key] = typeof v === 'string' ? v.trim() : v;
+    out[key] = typeof v === 'string' ? v.trim() : typeof v === 'number' ? Number(v.toPrecision(10)) : v;
   }
   return out;
 }

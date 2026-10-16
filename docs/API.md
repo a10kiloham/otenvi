@@ -20,11 +20,11 @@ Types live in `packages/shared/src/types.ts` — **treat that file as the source
 | Route | Notes |
 |---|---|
 | `GET /api/items?category_id&subtree=1&container_id(=none)&status&unprinted=1&q&limit&offset&sort&created_after&low_stock=1` | `{items, total}` |
-| `POST /api/items` | body `ItemInput` (see `routes/items.ts` zod schema). `params` is a free object. `category_code` accepted instead of `category_id`. Name auto-composed when omitted. |
+| `POST /api/items` | body `ItemInput` (see `routes/items.ts` zod schema). `params` is a free object. `category_code` accepted instead of `category_id`. Name auto-composed when omitted. Optional `image_url` (any URL or `/api/img/<hash>`) is fetched server-side and stored as the item image. |
 | `GET /api/items/:id` | `Item & {schema: ParamDef[], form: {fields, extraKeys}}` — `form` has ranked value suggestions per field |
 | `PATCH /api/items/:id` | partial `ItemInput` |
 | `DELETE /api/items/:id` |  |
-| `POST /api/items/:id/move` `{container_id}` |  |
+| `POST /api/items/:id/move` `{container_id}` | returns the item plus `event_id` (for `POST /api/events/:id/undo`) |
 | `POST /api/items/:id/quantity` `{delta}` or `{set}` |  |
 | `POST /api/items/:id/duplicate` `{clear_primary?, quantity?}` | "Repeat last" |
 | `POST /api/items/:id/image` | multipart `file`, or JSON `{image_base64}` or `{image_token}` (from identify) |
@@ -41,7 +41,7 @@ Types live in `packages/shared/src/types.ts` — **treat that file as the source
 | `POST /api/containers` | `{name, kind?, parent_id?, content_hint?, zone_code?, label_size_id?, tags?, extra?}` |
 | `GET /api/containers/:id` | `Container & {crumbs, summary}` |
 | `PATCH /api/containers/:id` / `DELETE /api/containers/:id?move_to=&force=1` |  |
-| `POST /api/containers/:id/move` `{parent_id}` | re-materialises subtree paths |
+| `POST /api/containers/:id/move` `{parent_id}` | re-materialises subtree paths; returns `event_id` |
 | `GET /api/containers/:id/contents?subtree=1&sort=` | `{container, crumbs, children, items, total}` |
 | `GET /api/containers/:id/summary` | `{children, groups, item_count, subtree_item_count}` — used for container label contents |
 

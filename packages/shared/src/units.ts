@@ -84,8 +84,9 @@ export function parseEngineering(text: string, hintKey?: string): ParsedValue | 
   }
 
   // "4k7" / "10R" / "2n2" / "3V3" / "0R1" style: digits, letter, digits
-  const mid = raw.match(/^(\d*)\s*([kKMGRrΩµμunpmVvFfHhAa])\s*(\d+)$/);
-  if (mid && (mid[1] !== '' || mid[3] !== '')) {
+  // whole part required so material grades like "A2" / "V2" are not read as 0.2 A / 0.2 V
+  const mid = raw.match(/^(\d+)\s*([kKMGRrΩµμunpmVvFfHhAa])\s*(\d+)$/);
+  if (mid) {
     const whole = mid[1] === '' ? 0 : parseInt(mid[1], 10);
     const fracPart = mid[3] === '' ? 0 : parseFloat('0.' + mid[3]);
     const v = whole + fracPart;

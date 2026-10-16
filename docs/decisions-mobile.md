@@ -1,0 +1,33 @@
+# Decisions — mobile (apps/mobile)
+
+- 2026-10-16 — **Expo SDK 58 / RN 0.88 / React 19.3.0, expo-router JS tabs (`expo-router/js-tabs`).** Latest stable at the
+  time; JS tabs (not `NativeTabs`) because the brief wants a prominent centre "Add" button, which needs a custom
+  `tabBarButton`. New Architecture is always on in SDK 58 (`newArchEnabled` is no longer a valid key).
+- 2026-10-16 — **Workspace package consumed from source via Metro.** `metro.config.js` watches the repo root, adds the
+  hoisted root `node_modules`, enables package exports and adds a `resolveRequest` shim that retries `./x.js` as `./x`
+  because `packages/shared` uses Node-ESM `.js` specifiers for `.ts` files. No build step for shared.
+- 2026-10-16 — **Lookup streaming via `react-native-sse`, fallback to `POST /api/lookup`.** RN's `fetch` does not expose a
+  readable body, so SSE goes through an XHR-based EventSource. If the stream errors/closes before the first card (e.g.
+  404 while the route is not implemented) the sheet silently falls back to the non-streaming endpoint. The SSE line
+  parser (`src/api/sse.ts`) is pure and unit-tested.
+- 2026-10-16 — **No zustand/redux: a 40-line `createStore` + `useSyncExternalStore`.** Three small stores (settings,
+  current place, draft) are enough; fewer deps to keep in step with Expo.
+- 2026-10-16 — **Settings persistence split.** Server URL + optional `X-Inventory-Key` in SecureStore; everything else
+  (printer mapping, toggles) in AsyncStorage under one key. TanStack Query cache is persisted with the AsyncStorage
+  persister (7 days, success-only).
+- 2026-10-16 — **"Current place" and last-used values persisted per container × category.** Enables the two-taps-per-variant
+  guided flow (previous values pre-selected) without a server round-trip; capped at 12 categories per container.
+- 2026-10-16 — **Review returns to the camera immediately; save/image/print run in the background with toasts.** Meets the
+  "back within ~300 ms" target. Media-mismatch (409) becomes a non-blocking toast with a "Print anyway" action.
+- 2026-10-16 — **Move-mode undo = move back** (remember the previous container/parent) rather than `POST /api/events/:id/undo`,
+  because the move responses carry no event id.
+- 2026-10-16 — **Label preview PNG → SVG fallback → share sheet.** `expo-image` loads `preview.png`; on error the SVG is
+  fetched and rendered with `react-native-svg`. "Share PNG/ZPL" downloads into the cache dir with `expo-file-system`
+  (new `File`/`Directory` API) and opens `expo-sharing`, so AirPrint can be used when the server cannot reach the Zebra.
+- 2026-10-16 — **Supplier image on save is uploaded as base64** (fetched by the phone from `/api/img/<hash>?w=800`),
+  because `POST /api/items` has no `image_url` field. Switch to a server-side field if one is added.
+- 2026-10-16 — **Picker modals return values through a module-level callback** (`src/store/picker.ts`) instead of route
+  params, keeping the container/category pickers reusable from any screen.
+- 2026-10-16 — **Known expo-doctor warning (not fixable from apps/mobile):** duplicate `react` (19.3.0 required by Expo
+  vs 19.3.1 pulled in by `apps/web`'s `react-dom`). Fix is for the web app to pin `react`/`react-dom` to `19.3.0`, or a
+  root pnpm override.

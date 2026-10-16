@@ -401,3 +401,15 @@ export interface LabelFields {
   params: Record<string, unknown>;
   container_kind: string;
 }
+
+/* ---------- labels engine (packages/zpl) ---------- */
+export interface LabelFields {
+  /** settings: `label_header_text` (large container labels) */
+  header_text?: string;
+  /** settings: `label_owner_initials` */
+  owner_initials?: string;
+  /** zone codes up the container chain (ancestors with a zone code, then self) for the 4x6 cells */
+  zone_cells?: Array<{ label: string; code: string }>;
+  /** resolved label size name (e.g. "1x1"), informational */
+  size_name?: string;
+}
