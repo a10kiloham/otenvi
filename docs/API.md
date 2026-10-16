@@ -85,17 +85,20 @@ Types live in `packages/shared/src/types.ts` — **treat that file as the source
 ## Supplier lookup (lookup milestone)
 | Route | Notes |
 |---|---|
-| `POST /api/lookup` `{query, hint?}` | `LookupResponse` |
+| `POST /api/lookup` `{query, hint?, fresh?}` | `LookupResponse` (`fresh` bypasses the cache) |
 | `GET /api/lookup/stream?q=&hint=` | SSE: `event: detected`, `event: card` (one per `LookupCard`, may repeat with merged data), `event: error`, `event: done` |
 | `GET /api/suppliers/status` | `SupplierStatus[]` |
+| `POST /api/suppliers/:id/reset` | clear a cooldown |
+| `POST /api/items/:id/refresh-suppliers` | re-run lookup for the item's MPN / supplier PNs, upsert prices |
 | `POST /api/barcode/parse` `{raw}` | `ParsedBarcode` (shared parser, server-side convenience) |
 | `GET /api/img/:hash?w=` | cached/proxied supplier image. Lookup results carry `imageUrl` already rewritten to `/api/img/<hash>` |
-| `POST /api/classify` `{part: NormalizedPart}` | `ClassifyResult` (rules + optional LLM) |
+| `POST /api/classify` `{part: NormalizedPart, llm?: boolean}` | `ClassifyResult` (rules + optional LLM) |
 
 ## AI identify (identify milestone)
 | Route | Notes |
 |---|---|
-| `POST /api/identify` multipart `image` (+ `provider`, `hint`) | `IdentifyResponse`; `image_token` can be passed to `POST /api/items/:id/image` |
+| `POST /api/identify` multipart `image` (+ `provider`, `hint`) or JSON `{image_base64, provider?, hint?}` | `IdentifyResponse`; `image_token` can be passed to `POST /api/items/:id/image`; 409 `{code:'no_api_key', details:{provider, alternative}}` |
+| `GET /api/identify/providers` | which providers have keys configured |
 
 ## Import / export
 | Route | Notes |

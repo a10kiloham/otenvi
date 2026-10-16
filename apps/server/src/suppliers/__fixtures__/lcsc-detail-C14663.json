@@ -1,0 +1,86 @@
+{
+ "code": 200,
+ "msg": null,
+ "result": {
+  "parentCatalogList": [
+   {
+    "catalogId": 30,
+    "catalogNameEn": "Passives"
+   },
+   {
+    "catalogId": 495,
+    "catalogNameEn": "Capacitors"
+   }
+  ],
+  "productId": 15331,
+  "productCode": "C14663",
+  "productModel": "CC0603KRX7R9BB104",
+  "productNameEn": "CAP CER 100nF 50V X7R 0603",
+  "parentCatalogName": "Capacitors",
+  "catalogName": "Ceramic Capacitors",
+  "brandNameEn": "YAGEO",
+  "encapStandard": "0603",
+  "split": 50,
+  "productUnit": "Piece",
+  "minPacketUnit": "Reel",
+  "minBuyNumber": 50,
+  "stockNumber": 863900,
+  "productPriceList": [
+   {
+    "ladder": 50,
+    "productPrice": "0.0081",
+    "usdPrice": 0.0081,
+    "currencyPrice": 0.0081
+   },
+   {
+    "ladder": 500,
+    "productPrice": "0.0063",
+    "usdPrice": 0.0063,
+    "currencyPrice": 0.0063
+   },
+   {
+    "ladder": 1500,
+    "productPrice": "0.0053",
+    "usdPrice": 0.0053,
+    "currencyPrice": 0.0053
+   },
+   {
+    "ladder": 4000,
+    "productPrice": "0.0047",
+    "usdPrice": 0.0047,
+    "currencyPrice": 0.0047
+   }
+  ],
+  "productImages": [
+   "https://assets.lcsc.com/images/lcsc/900x900/20250715_YAGEO-CC0603KRX7R9BB104_C14663_front.jpg",
+   "https://assets.lcsc.com/images/lcsc/900x900/20250715_YAGEO-CC0603KRX7R9BB104_C14663_back.jpg",
+   "https://assets.lcsc.com/images/lcsc/900x900/20250715_YAGEO-CC0603KRX7R9BB104_C14663_blank.jpg"
+  ],
+  "pdfUrl": "https://datasheet.lcsc.com/datasheet/pdf/23ccee80ee542e7cf156a772bb589942.pdf?productCode=C14663",
+  "productDescEn": "100nF ±10% 50V Ceramic Capacitor X7R 0603",
+  "productIntroEn": "100nF ±10% 50V Ceramic Capacitor X7R 0603",
+  "paramVOList": [
+   {
+    "paramNameEn": "Capacitance",
+    "paramValueEn": "100nF",
+    "isMain": true
+   },
+   {
+    "paramNameEn": "Temperature Coefficient",
+    "paramValueEn": "X7R",
+    "isMain": true
+   },
+   {
+    "paramNameEn": "Tolerance",
+    "paramValueEn": "±10%",
+    "isMain": true
+   },
+   {
+    "paramNameEn": "Voltage Rating",
+    "paramValueEn": "50V",
+    "isMain": true
+   }
+  ],
+  "productArrange": "Tape & Reel (TR)"
+ }
+}

@@ -1,0 +1,98 @@
+# Supplier lookup & AI identification
+
+Server code: `apps/server/src/suppliers/**` (lookup) and `apps/server/src/ai/**` (identify / classify).
+Routes: `apps/server/src/routes/lookup.ts`, `apps/server/src/routes/identify.ts`.
+
+## Routes
+
+| Route | What it does |
+|---|---|
+| `POST /api/lookup {query, hint?, fresh?}` | Buffered lookup → `LookupResponse` (cards, errors, googleUrl, took_ms). `fresh: true` bypasses the 30-day cache. |
+| `GET /api/lookup/stream?q=&hint=&fresh=1` | Same pipeline as SSE: `event: detected` first, `event: card` as each supplier settles (a card is re-sent with the same `key` when it gains parts/classification), `event: error` per supplier failure, `event: done` with the full `LookupResponse`. `: keep-alive` comments every 10 s. |
+| `GET /api/suppliers/status` | `SupplierStatus[]` for all five adapters: `mode` (`api`/`scrape`/`disabled`) derived from keys + enabled flag, last success/error, `cooldown_until`. |
+| `POST /api/suppliers/:id/reset` | Clears a cooldown. |
+| `POST /api/items/:id/refresh-suppliers` | Re-queries the item's stored supplier part numbers (or its MPN) with `fresh` and upserts price/stock into `item_suppliers`; returns the rows. |
+| `POST /api/barcode/parse {raw}` | Shared `parseBarcode` + the orchestrator's `detected` routing. |
+| `POST /api/classify {part, llm?}` | Rules classifier, LLM fallback when confidence < 0.6 (`llm:false` disables). |
+| `GET /api/img/:hash?w=` | Proxied supplier image (fetched lazily on first request, cached under `/data/imgcache`). 404 when the hash is unknown. |
+| `POST /api/identify` | multipart `image` (+ `provider`, `hint`) or JSON `{image_base64, provider?, hint?}` → `IdentifyResponse`. 400 without an image; 409 `{code:'no_api_key', details:{provider, alternative}}` when the chosen provider has no key. |
+| `GET /api/identify/providers` | `{configured: ['anthropic','google']}` subset — lets the UI pre-select a provider. |
+| `POST /api/settings/test/:provider` | (existing route) calls `testSupplier` / `testProvider`. |
+
+## How a lookup runs
+
+1. `heuristics.detect()` classifies the query using the shared `parseBarcode` first: our own `/q/<code>` URLs, ECIA 2D bag codes (Digi-Key `30P`/Mouser `P` = supplier PN, `1P` = MPN), RS stock numbers (`123-4567`, `1234567`), LCSC `C12345`, Digi-Key `…-ND/-CT/-TR`, Mouser `NNN-XXXX` with a known manufacturer prefix, supplier URLs, EAN, then "looks like an MPN" vs free-text keyword. `hint` (`rs`, `barcode`, `keyword`) nudges ambiguous inputs.
+2. `planTasks()` picks adapters: a supplier PN goes only to that supplier; an MPN goes to everyone enabled; keywords go to everyone enabled (Digi-Key/Mouser in scrape mode return nothing for free text rather than tripping bot protection). Disabled adapters are skipped silently; adapters in cooldown emit an `error` event and are skipped.
+3. Tasks run concurrently through per-supplier queues (concurrency 1, ≥ 1.5 s between requests, 8 s timeout per adapter, 10 s overall). When a supplier-PN lookup reveals an MPN (e.g. `C14663 → CC0603KRX7R9BB104`) a second phase asks the other suppliers about that MPN.
+4. Results are normalised to `NormalizedPart`, scored (exact supplier PN 1.0, exact MPN 0.9, prefix 0.7, keyword 0.2–0.5, +0.05 image, +0.05 parameters), image URLs rewritten to `/api/img/<hash>`, and merged into `LookupCard`s keyed by normalised MPN + manufacturer (`merge.ts`).
+5. Each card gets `classified` from the shared rules classifier; cards with confidence < 0.6 (top 3) go to the LLM classifier when `ai_classify_fallback=1` and an AI key exists (cached 30 days, 6 s cap).
+6. `googleUrl` is a prepared Google search for the query plus the detected supplier / best manufacturer + MPN.
+
+Caching (`cache.ts`): every adapter response is stored in `supplier_cache` keyed by sha1(supplier|type|normalised query); positive results live 30 days, empty ones 24 h; `fresh` bypasses reads. Blocks (`http.ts → looksBlocked`): HTTP 403/429 or a Cloudflare/Akamai/captcha page → `supplier_status.cooldown_until = now + 10 min`, `last_error` set, soft `[]` result, and an `error` event in the lookup.
+
+### HTTP layer
+
+`fetchImpersonated(url, {method, headers, body, timeoutMs})` shells out to `curl_chrome116` (or any `curl_chrome*` on PATH, or `$CURL_IMPERSONATE`) with `--silent --show-error --location --max-time --include --compressed -H … -X … --data-binary @- -w %{http_code}` and no shell interpolation; when no binary exists it falls back to Node `fetch` with a Chrome 131 header set (`user-agent`, `accept`, `accept-language: en-GB,en;q=0.9`, `sec-ch-ua*`, `sec-fetch-*`). The Docker image ships curl-impersonate; this dev host does not.
+
+## Adapters
+
+Interface (`types.ts`): `id`, `mode()`, `looksLikeTheirPartNumber(s)`, `searchByPartNumber(pn)`, `searchByKeyword(q)`, `fetchByUrl?(url)`, `test()`. Each adapter is created with an `AdapterEnv` (`ctx`, queued `fetch`, `setting()`, `country`, `currency`, `fresh`), which is what tests replace.
+
+### LCSC (`lcsc.ts`) — works today without keys
+
+| Purpose | Endpoint | Status 2026-10-16 (dev host, plain HTTP) |
+|---|---|---|
+| Product by `C` code | `GET https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C14663` | **200 JSON** — `productModel` (MPN), `brandNameEn`, `productIntroEn`, `parentCatalogList`+`catalogName` (→ `categoryHints`), `paramVOList[{paramNameEn, paramValueEn}]` (→ `parameters`), `encapStandard` (package), `productPriceList[{ladder, usdPrice}]`, `stockNumber`, `productImages[]`, `pdfUrl`, `productArrange`, `minBuyNumber` |
+| MPN / keyword search | `POST https://jlcpcb.com/api/overseas-pcb-order/v1/shoppingCart/smtGood/selectSmtComponentList` `{keyword, currentPage, pageSize, searchSource:'search'}` | **200 JSON** — `componentCode` (LCSC code), `componentModelEn`, `componentBrandEn`, `describe`, `attributes[{attribute_name_en, attribute_value_name}]`, `componentPrices[]`, `stockCount`, `dataManualUrl`, `lcscGoodsUrl` |
+| Search fallback | `GET https://jlcsearch.tscircuit.com/components/list.json?search=…&limit=20` | **200 JSON** — `lcsc` (number), `mfr`, `package`, `description`, `category`, `subcategory`, `stock`, `price` ladder string |
+| LCSC's own search | `wmsc.lcsc.com/ftps/wm/search/global` / `v3/global` / `v2/global` | 403 Akamai / 500 / 404 — not used |
+| Product HTML | `https://www.lcsc.com/product-detail/C14663.html` | 200 with a JSON-LD `Product` block (fixture kept; not needed while the detail endpoint works) |
+
+Search hits are enriched with the detail record (top 3 for MPN, top 2 for keyword) so cards carry parameters and images. `api` mode is a stub: setting `lcsc_api_key`/`lcsc_api_secret` flips the mode flag but scraping is still used (TODO in the file describes the HMAC-signed official API).
+
+Live result: `POST /api/lookup {"query":"C14663"}` → one card, YAGEO CC0603KRX7R9BB104, 4 params, image proxied, classified `CAP` 0.95, in ~0.7 s; `"10k 0603 resistor"` → 20 cards in ~6 s (cold; ~1 s warm).
+
+### RS (`rs.ts`) — scrape only, blocked from this host
+
+URLs: search `https://uk.rs-online.com/web/c/?searchTerm=<q>` (exact stock numbers redirect to the product page), product `https://uk.rs-online.com/web/p/<slug>/<stock digits>/`. The parser (`product-page.ts`) reads the schema.org `Product` JSON-LD (`sku` = stock number, `mpn`, `brand`, `image`, `offers.price`, `additionalProperty`), any `__NEXT_DATA__`/`window.__*STATE__` object with a `stockNumber`, and the visible specification table; pack size from "Pack of N". Stock numbers are accepted with or without the hyphen and normalised to `NNN-NNNN`. Keyword search parses result links and fetches up to five product pages (respecting the 1.5 s spacing).
+
+2026-10-16: every RS request (curl, Node fetch, HTTP/2, desktop/mobile/Googlebot UAs) got Akamai `Access Denied` (403). The adapter therefore cools down for 10 minutes and the lookup reports `rs: blocked (403)`. The fixture `__fixtures__/rs-product-synthetic-7079428.html` is **synthetic**; once the Docker image (curl-impersonate) can fetch a page, save a trimmed real capture over it and adjust `parseRsProductPage` if the markup differs.
+
+### Digi-Key (`digikey.ts`)
+
+- `api` mode (set `digikey_client_id` + `digikey_client_secret` in Settings → Suppliers): OAuth2 client-credentials token at `POST https://api.digikey.com/v1/oauth2/token` (cached until expiry), `GET /products/v4/search/{pn}/productdetails`, `POST /products/v4/search/keyword {Keywords, Limit:10}`; headers `X-DIGIKEY-Client-Id`, `X-DIGIKEY-Locale-Site` (`UK` for GB), `-Language en`, `-Currency` from `supplier_currency`. One part per `ProductVariation` (cut tape / reel) with its own price ladder. `Product2DBarcode` is not wired (the shared parser already decodes the bag code).
+- `scrape` mode: `https://www.digikey.co.uk/en/products/result?keywords=<pn>` redirects to the detail page for exact part numbers; parsed via JSON-LD + attribute table. Free-text keywords are skipped in scrape mode. 2026-10-16: Cloudflare "Just a moment…" (403) from this host → cooldown.
+
+### Mouser (`mouser.ts`)
+
+- `api` mode (set `mouser_api_key`): `POST https://api.mouser.com/api/v1/search/partnumber?apiKey=…` `{SearchByPartRequest:{mouserPartNumber}}` and `/keyword?apiKey=…` `{SearchByKeywordRequest:{keyword, records:10}}`. Price strings like `£0.12` are parsed with currency detection.
+- `scrape` mode: `https://www.mouser.co.uk/ProductDetail/<pn>` JSON-LD. 2026-10-16: Akamai "Pardon Our Interruption" captcha (403) → cooldown; keyword search returns nothing in scrape mode. The API key is the real path.
+
+### Octopart / Nexar (`octopart.ts`) — API only
+
+Set `nexar_client_id` + `nexar_client_secret`. Token: `POST https://identity.nexar.com/connect/token` (`grant_type=client_credentials`, `scope=supply.domain`); query `POST https://api.nexar.com/graphql` with `supSearchMpn` (MPN) or `supSearch` (keyword) requesting mpn, manufacturer, shortDescription, category path, specs, bestImage, bestDatasheet, octopartUrl and authorised sellers' offers; the best in-currency offer becomes the card price and the seller list is kept in `raw.sellers`. Scrape mode is `disabled` by design (see decisions).
+
+## Settings keys
+
+`supplier_enabled_<rs|lcsc|digikey|mouser|octopart>` (`1`/`0`), `supplier_country` (`GB`), `supplier_currency` (`GBP`), `digikey_client_id/secret`, `mouser_api_key`, `nexar_client_id/secret`, `lcsc_api_key/secret`; AI: `ai_default_provider`, `ai_anthropic_model` (default `claude-sonnet-5-5`), `ai_google_model` (default `gemini-2.5-flash`), `anthropic_api_key`, `google_ai_api_key`, `ai_classify_fallback`, `ai_pricing` (JSON override, USD per million tokens, e.g. `{"claude-sonnet-5-5":{"input":2,"output":10}}`). Secrets are entered in Settings and stored encrypted; env vars (`DIGIKEY_CLIENT_ID`, …) work as fallbacks.
+
+## AI identify (`ai/`)
+
+- `identifyImage(ctx, buf, {provider?, hint?})`: downscales to ≤ 1600 px JPEG (`downscaleForAi`), stores it at `<dataDir>/identify/<token>.jpg` (24-char random token, files older than 24 h pruned on each call), calls the provider with the shared system prompt (`prompt.ts`: read markings, prefer concrete identifications, our full category code/path list, strict JSON schema, ≤ 5 candidates), parses with `json.ts` (fences/prose/trailing commas tolerated), snaps `category_path_guess` onto a real path, and returns `IdentifyResponse` with `usage.cost_usd`. `POST /api/items/:id/image {image_token}` adopts the stored photo.
+- Providers: `providers/anthropic.ts` uses `@anthropic-ai/sdk` (`messages.create`, base64 image block, system block with `cache_control`, `output_config.effort` on models that support it, refusal stop reason surfaced as an error); `providers/google.ts` posts to `https://generativelanguage.googleapis.com/v1beta/models/<model>:generateContent?key=…` with `inlineData` and `responseMimeType: application/json`.
+- Provider choice: `provider` per call, else `ai_default_provider`; if the default has no key but the other does, the other is used. An explicit provider without a key → 409 `no_api_key` naming the alternative.
+- Spend: every call → `recordSpend(db, {provider, model, purpose: identify|classify|test, tokens, cost_usd})`; `GET /api/settings` / `GET /api/ai/spend` show today/week/month.
+- `testProvider(ctx, provider)`: "Reply with OK" text-only call → `{model, ok, cost_usd, reply|error}`.
+- `classifyWithLlm(ctx, part)`: used by the orchestrator and `POST /api/classify`; returns `{categoryCode, params, package, confidence, via:'llm'}` constrained to known codes.
+
+No AI keys exist on this host, so the providers were exercised only with fakes in `identify.test.ts`.
+
+## Adding a supplier adapter
+
+1. Create `apps/server/src/suppliers/<id>.ts` exporting `create<Id>Adapter(env: AdapterEnv): SupplierAdapter`. Use `env.fetch` for every request (it queues, spaces and detects blocks), `cached(env.ctx.db, id, type, query, producer, {fresh: env.fresh})` around network calls, `emptyPart(id, pn)` + `scorePart()` for normalisation.
+2. Add the id to `SupplierId` in `packages/shared/src/types.ts` (append-only area) and to `ADAPTER_IDS` in `types.ts`; register it in `buildAdapters()` (`index.ts`); seed its `supplier_status` row (`services/seed.ts`) and add `supplier_enabled_<id>` + key settings to `SETTING_DEFS`.
+3. Add a part-number heuristic to `heuristics.ts` if the supplier has recognisable numbers, and a trimmed fixture under `__fixtures__/` with a parser test in `__tests__/suppliers.test.ts`.
+
+## Tests
+
+`apps/server/src/__tests__/suppliers.test.ts` (heuristics, all parsers against fixtures, cache TTLs, cooldown on 403, queue spacing, orchestrator merge/second phase/timeouts with fake adapters, SSE event order, image hash rewriting, `/api/img` 404, status/reset, barcode, classify, refresh-suppliers) and `identify.test.ts` (JSON parsing of messy output, candidate normalisation, pricing, provider resolution, 400/409, fake-provider identify with spend + image token adoption, multipart, LLM classify caching, provider test). No real network or AI calls in tests.

@@ -1,0 +1,111 @@
+{
+ "code": 200,
+ "data": {
+  "componentPageInfo": {
+   "total": 4,
+   "list": [
+    {
+     "componentId": 15331,
+     "componentCode": "C14663",
+     "componentBrandEn": "YAGEO",
+     "componentModelEn": "CC0603KRX7R9BB104",
+     "componentTypeEn": "Multilayer Ceramic Capacitors MLCC - SMD/SMT",
+     "firstSortName": "Multilayer Ceramic Capacitors MLCC - SMD/SMT",
+     "secondSortName": "Capacitors",
+     "erpComponentName": "100nF ±10% 50V",
+     "componentSpecificationEn": "0603",
+     "describe": "100nF 50V X7R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+     "attributes": [
+      {
+       "attribute_name_en": "Voltage Rating",
+       "attribute_value_name": "50V"
+      },
+      {
+       "attribute_name_en": "Tolerance",
+       "attribute_value_name": "±10%"
+      },
+      {
+       "attribute_name_en": "Capacitance",
+       "attribute_value_name": "100nF"
+      },
+      {
+       "attribute_name_en": "Temperature Coefficient",
+       "attribute_value_name": "X7R"
+      }
+     ],
+     "componentPrices": [
+      {
+       "startNumber": 1,
+       "endNumber": 499,
+       "productPrice": 0.0076
+      },
+      {
+       "startNumber": 500,
+       "endNumber": 1499,
+       "productPrice": 0.0058
+      },
+      {
+       "startNumber": 1500,
+       "endNumber": 3999,
+       "productPrice": 0.0048
+      },
+      {
+       "startNumber": 4000,
+       "endNumber": 23999,
+       "productPrice": 0.0042
+      },
+      {
+       "startNumber": 24000,
+       "endNumber": 47999,
+       "productPrice": 0.0037
+      },
+      {
+       "startNumber": 48000,
+       "endNumber": -1,
+       "productPrice": 0.0035
+      }
+     ],
+     "stockCount": 49802562,
+     "dataManualUrl": "https://www.lcsc.com/datasheet/lcsc_datasheet_2211101700_YAGEO-CC0603KRX7R9BB104_C14663.pdf",
+     "lcscGoodsUrl": "https://www.lcsc.com/product-detail/multilayer-ceramic-capacitors-mlcc-smd-smt_yageo-cc0603krx7r9bb104_C14663.html",
+     "componentImageUrl": "",
+     "minImage": "",
+     "minPurchaseNum": 1,
+     "initialPrice": 0.0076
+    },
+    {
+     "componentId": 23858415,
+     "componentCode": "C9900097451",
+     "componentBrandEn": "JLCPCB Assembly",
+     "componentModelEn": "CC0603KRX7R9BB104",
+     "componentTypeEn": "New Arrivals",
+     "firstSortName": "New Arrivals",
+     "secondSortName": "Others",
+     "erpComponentName": "CC0603KRX7R9BB104",
+     "componentSpecificationEn": "0603",
+     "describe": "0603 New Arrivals ROHS",
+     "attributes": null,
+     "componentPrices": [
+      {
+       "startNumber": 1,
+       "endNumber": 99,
+       "productPrice": 0.0397
+      },
+      {
+       "startNumber": 100,
+       "endNumber": -1,
+       "productPrice": 0.0204
+      }
+     ],
+     "stockCount": 0,
+     "dataManualUrl": null,
+     "lcscGoodsUrl": null,
+     "componentImageUrl": null,
+     "minImage": null,
+     "minPurchaseNum": 10,
+     "initialPrice": 0.0397
+    }
+   ]
+  }
+ }
+}
