@@ -1,0 +1,105 @@
+# Workshop Inventory — API contract
+
+All JSON. Errors: `{ error, code, details? }`. No auth. CORS `*`. Base: `https://otenvi.example.com`.
+Types live in `packages/shared/src/types.ts` — **treat that file as the source of truth**; this page lists routes.
+
+## Core
+| Route | Notes |
+|---|---|
+| `GET /api/health` | `{ok, version, time, publicUrl, counts}` |
+| `GET /api/stats` | dashboard counters |
+| `GET /api/search?q=&category=&container=&limit=&status=` | `SearchResponse` (results, containers, facets, parsed) |
+| `GET /api/parse?q=` | `ParsedQuery` (used by "Add manually") |
+| `GET /api/resolve/:code` | `{kind:'item'|'container', id, short_code, name}` |
+| `GET /api/by-code/:code` | `{kind, item}` or `{kind, container}` fully hydrated |
+| `GET /q/:code` | 302 → `/items/:id` or `/containers/:id` |
+| `GET /.well-known/apple-app-site-association` | universal links (needs `APPLE_TEAM_ID` env) |
+| `GET /api/events?limit=&before=` / `POST /api/events/:id/undo` | activity + undo (moves, qty) |
+
+## Items
+| Route | Notes |
+|---|---|
+| `GET /api/items?category_id&subtree=1&container_id(=none)&status&unprinted=1&q&limit&offset&sort&created_after&low_stock=1` | `{items, total}` |
+| `POST /api/items` | body `ItemInput` (see `routes/items.ts` zod schema). `params` is a free object. `category_code` accepted instead of `category_id`. Name auto-composed when omitted. |
+| `GET /api/items/:id` | `Item & {schema: ParamDef[], form: {fields, extraKeys}}` — `form` has ranked value suggestions per field |
+| `PATCH /api/items/:id` | partial `ItemInput` |
+| `DELETE /api/items/:id` |  |
+| `POST /api/items/:id/move` `{container_id}` |  |
+| `POST /api/items/:id/quantity` `{delta}` or `{set}` |  |
+| `POST /api/items/:id/duplicate` `{clear_primary?, quantity?}` | "Repeat last" |
+| `POST /api/items/:id/image` | multipart `file`, or JSON `{image_base64}` or `{image_token}` (from identify) |
+| `GET /api/items/:id/image?w=160` | JPEG (thumb when `w`) |
+| `GET /api/items/:id/suppliers` / `DELETE /api/items/:id/suppliers/:sid` |  |
+| `POST /api/items/:id/refresh-suppliers` | (lookup milestone) re-run supplier lookup for the item's MPN/PNs |
+
+## Containers
+| Route | Notes |
+|---|---|
+| `GET /api/containers` / `?parent_id=` | flat list with `item_count`, `child_count` |
+| `GET /api/containers/tree` | nested `{...Container, children, subtree_item_count}` |
+| `GET /api/containers/kinds` / `POST` / `DELETE /:id` | editable kinds |
+| `POST /api/containers` | `{name, kind?, parent_id?, content_hint?, zone_code?, label_size_id?, tags?, extra?}` |
+| `GET /api/containers/:id` | `Container & {crumbs, summary}` |
+| `PATCH /api/containers/:id` / `DELETE /api/containers/:id?move_to=&force=1` |  |
+| `POST /api/containers/:id/move` `{parent_id}` | re-materialises subtree paths |
+| `GET /api/containers/:id/contents?subtree=1&sort=` | `{container, crumbs, children, items, total}` |
+| `GET /api/containers/:id/summary` | `{children, groups, item_count, subtree_item_count}` — used for container label contents |
+
+## Taxonomy & fields
+| Route | Notes |
+|---|---|
+| `GET /api/taxonomy` | `{tree, flat, fields}` |
+| `GET /api/categories?counts=1` / `POST` / `GET|PATCH|DELETE /api/categories/:id` | `DELETE ?merge_into=` |
+| `GET /api/categories/:id/form` (`:id` may be `none`) | `{schema, meta, fields[{...ParamDef, suggestions[{value,count}], usage}], extraKeys[]}` — build entry forms from this |
+| `POST /api/categories/:id/adopt-field` body `ParamDef` | promote an ad-hoc field |
+| `POST /api/categories/restore-defaults` |  |
+| `GET /api/fields` / `GET|PATCH /api/fields/:key` / `GET /api/fields/:key/suggest?category_id=` | field registry |
+
+## Settings, printers, label sizes
+| Route | Notes |
+|---|---|
+| `GET /api/settings` | `{settings: SettingPublic[], defs, spend}` — secrets only as `configured/last4/needs_reentry` |
+| `PATCH /api/settings` `{key: value|null}` | null/empty removes |
+| `POST /api/settings/test/:provider` | `anthropic|google|digikey|mouser|octopart|lcsc|rs|labelary` |
+| `GET /api/ai/spend` | today/week/month/all-time |
+| `GET|POST /api/printers`, `GET|PATCH|DELETE /api/printers/:id` | `Printer` |
+| `POST /api/printers/:id/test` / `GET /api/printers/:id/status` | (label milestone) |
+| `GET|POST /api/label-sizes`, `PATCH|DELETE /api/label-sizes/:id` |  |
+
+## Labels & printing (label milestone — implement exactly these)
+| Route | Notes |
+|---|---|
+| `GET /api/labels/:kind/:id.zpl?size=&printer_id=` | raw ZPL (`kind` = item|container) |
+| `GET /api/labels/:kind/:id.svg?size=` | local vector preview (SVG) |
+| `GET /api/labels/:kind/:id/preview.png?size=` | Labelary PNG, cached; 503 `{error, zpl}` when Labelary unreachable |
+| `GET /api/labels/:kind/:id/fields?size=` | `LabelFields` used for the label (debug + CSV parity) |
+| `POST /api/print` `{targets:[{kind,id}], printer_id?, size_id?, copies?, confirm_mismatch?}` | `{job_ids, printer, media_mismatch, sent, error?}`; when media mismatches and `confirm_mismatch` is not true → 409 `{error, code:'media_mismatch', printer, loaded, requested}` |
+| `POST /api/print/raw` `{zpl, printer_id}` | send arbitrary ZPL (test sheet, debugging) |
+| `GET /api/print/queue?category=&container=&created_after=` | unprinted items/containers grouped by label size |
+| `GET /api/print/jobs?limit=` | send log |
+| `GET /api/print/stream?targets=...&printer_id=` | SSE progress for bulk |
+| `GET /api/labels/export.zpl?ids=item:ID,container:ID,...&size=` | one file |
+| `GET /api/labels/export.csv?ids=...` | one row per label, columns = `LabelFields` keys |
+| `GET /api/labels/test-sheet.zpl?size=` / `POST /api/printers/:id/test` | calibration sheet |
+
+## Supplier lookup (lookup milestone)
+| Route | Notes |
+|---|---|
+| `POST /api/lookup` `{query, hint?}` | `LookupResponse` |
+| `GET /api/lookup/stream?q=&hint=` | SSE: `event: detected`, `event: card` (one per `LookupCard`, may repeat with merged data), `event: error`, `event: done` |
+| `GET /api/suppliers/status` | `SupplierStatus[]` |
+| `POST /api/barcode/parse` `{raw}` | `ParsedBarcode` (shared parser, server-side convenience) |
+| `GET /api/img/:hash?w=` | cached/proxied supplier image. Lookup results carry `imageUrl` already rewritten to `/api/img/<hash>` |
+| `POST /api/classify` `{part: NormalizedPart}` | `ClassifyResult` (rules + optional LLM) |
+
+## AI identify (identify milestone)
+| Route | Notes |
+|---|---|
+| `POST /api/identify` multipart `image` (+ `provider`, `hint`) | `IdentifyResponse`; `image_token` can be passed to `POST /api/items/:id/image` |
+
+## Import / export
+| Route | Notes |
+|---|---|
+| `GET /api/import/columns` |  |
+| `POST /api/import/csv?dry_run=1` multipart `file` (+`mapping` JSON, `default_container_id`) | or JSON `{csv, mapping, dry_run}` |
+| `GET /api/export.csv` / `GET /api/export.json` |  |

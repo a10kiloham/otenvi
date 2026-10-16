@@ -1,0 +1,23 @@
+{
+  "name": "workshop-inventory",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.18.1",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @inventory/server --filter @inventory/web dev",
+    "dev:server": "pnpm --filter @inventory/server dev",
+    "dev:web": "pnpm --filter @inventory/web dev",
+    "build": "pnpm --filter @inventory/web build && pnpm --filter @inventory/server build",
+    "test": "pnpm -r --filter './packages/*' --filter @inventory/server test",
+    "typecheck": "pnpm -r typecheck",
+    "seed:demo": "pnpm --filter @inventory/server seed:demo",
+    "db:reset": "pnpm --filter @inventory/server db:reset",
+    "print:test-sheet": "pnpm --filter @inventory/server print:test-sheet"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4",
+    "tsx": "^4.20.6"
+  }
+}

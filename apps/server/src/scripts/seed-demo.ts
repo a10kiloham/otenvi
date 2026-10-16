@@ -1,0 +1,280 @@
+/**
+ * Realistic demo data: Workshop → shelves → crates → bags/boxes and ~300 items.
+ * Run: pnpm seed:demo   (idempotent-ish: skips if a container named "Shelf 1" exists)
+ */
+import { buildApp } from '../app.js';
+import { createContainer, listContainers } from '../services/containers.js';
+import { createItem, reindexItemsInContainers, upsertItemSupplier } from '../services/items.js';
+import { getCategoryByCode } from '../services/categories.js';
+
+const { app, ctx } = await buildApp();
+const { db } = ctx;
+const reindex = (ids: Array<string | null>) => reindexItemsInContainers(db, ids);
+const root = listContainers(db, { parent_id: null }).find((c) => c.kind === 'workspace') ?? listContainers(db)[0];
+if (listContainers(db).some((c) => c.name === 'Shelf 1')) { console.log('demo data already present'); await app.close(); process.exit(0); }
+
+const mk = (name: string, kind: string, parent: string, extra: Record<string, any> = {}) => createContainer(db, { name, kind, parent_id: parent, ...extra }, reindex).id;
+const shelf1 = mk('Shelf 1', 'shelf', root.id, { zone_code: 'S1', content_hint: 'Electronics storage' });
+const shelf2 = mk('Shelf 2', 'shelf', root.id, { zone_code: 'S2', content_hint: 'Fasteners & mechanical' });
+const bench = mk('Bench drawers', 'cabinet', root.id, { zone_code: 'B' });
+const crate5 = mk('Crate 5', 'crate', shelf1, { zone_code: 'C5', content_hint: 'SMD passives 0402-1206' });
+const crate6 = mk('Crate 6', 'crate', shelf1, { zone_code: 'C6', content_hint: 'Semiconductors & ICs' });
+const crate7 = mk('Crate 7', 'crate', shelf1, { zone_code: 'C7', content_hint: 'Modules, dev boards, connectors' });
+const bagR = mk('Bag 1', 'bag', crate5, { content_hint: 'Resistors 0603' });
+const bagC = mk('Bag 2', 'bag', crate5, { content_hint: 'Capacitors 0603/0805' });
+const bagL = mk('Bag 3', 'bag', crate5, { content_hint: 'Inductors & ferrites' });
+const boxD = mk('Box A', 'box', crate6, { content_hint: 'Diodes & transistors' });
+const boxI = mk('Box B', 'box', crate6, { content_hint: 'ICs & regulators' });
+const boxM = mk('Box C', 'box', crate7, { content_hint: 'MCU boards' });
+const boxCon = mk('Box D', 'box', crate7, { content_hint: 'Connectors' });
+const org1 = mk('Organiser M3', 'organiser', shelf2, { zone_code: 'M3', content_hint: 'M3 socket cap screws' });
+const org2 = mk('Organiser M4', 'organiser', shelf2, { zone_code: 'M4' });
+const org3 = mk('Organiser nuts & washers', 'organiser', shelf2);
+const mechBox = mk('Mech box', 'box', shelf2, { content_hint: 'Bearings, belts, magnets' });
+const drawer1 = mk('Drawer 1', 'drawer', bench, { content_hint: 'Solder, flux, heatshrink' });
+const drawer2 = mk('Drawer 2', 'drawer', bench, { content_hint: 'Tools & bits' });
+const drawer3 = mk('Drawer 3', 'drawer', bench, { content_hint: 'Adhesives & tape' });
+const fil = mk('Filament shelf', 'shelf', root.id, { zone_code: 'F' });
+
+const cat = (code: string) => getCategoryByCode(db, code)?.id ?? null;
+let n = 0;
+const add = (code: string, params: Record<string, unknown>, container: string, qty: number, extra: Record<string, any> = {}) => {
+  const it = createItem(db, { category_id: cat(code), params, container_id: container, quantity: qty, source: 'import', ...extra });
+  n++;
+  return it;
+};
+
+// resistors E24-ish decades 0603 and some 0805/THT
+const E12 = [1, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2];
+for (const dec of [10, 100, 1000, 10000, 100000]) for (const m of E12) {
+  const r = dec * m;
+  add('RES', { resistance: r, power: '0.1W', tolerance: '1%', package: '0603', technology: 'thick film' }, bagR, 50 + Math.floor(Math.random() * 150));
+}
+for (const r of [0.1, 0.47, 1, 10, 47, 100, 220, 330, 470, 1000, 4700, 10000, 100000]) add('RES', { resistance: r, power: '0.25W', tolerance: '5%', package: 'THT', technology: 'carbon film' }, bagR, 20 + Math.floor(Math.random() * 80));
+add('RES', { resistance: 0.01, power: '1W', tolerance: '1%', package: '2512', technology: 'current sense' }, bagR, 10);
+// capacitors
+for (const [c, v, d, pk] of [[100e-12, 50, 'C0G/NP0', '0603'], [1e-9, 50, 'X7R', '0603'], [10e-9, 50, 'X7R', '0603'], [100e-9, 50, 'X7R', '0603'], [100e-9, 25, 'X7R', '0402'], [1e-6, 25, 'X5R', '0603'], [4.7e-6, 16, 'X5R', '0805'], [10e-6, 25, 'X5R', '1206'], [22e-6, 16, 'X5R', '1206'], [22e-12, 50, 'C0G/NP0', '0603'], [2.2e-9, 50, 'X7R', '0603']] as const)
+  add('CAP', { capacitance: c, voltage: v, dielectric: d, package: pk }, bagC, 100 + Math.floor(Math.random() * 400));
+for (const [c, v] of [[10e-6, 50], [47e-6, 25], [100e-6, 25], [220e-6, 16], [470e-6, 16], [1000e-6, 16], [2200e-6, 25]] as const) add('CAP', { capacitance: c, voltage: v, dielectric: 'electrolytic', package: 'radial 5mm' }, bagC, 10 + Math.floor(Math.random() * 30));
+// inductors / ferrites
+for (const l of [1e-6, 2.2e-6, 4.7e-6, 10e-6, 22e-6, 47e-6, 100e-6]) add('IND', { inductance: l, current: '1.5A', package: '0630', shielded: true }, bagL, 20);
+add('FER', { impedance: 600, current: '2A', package: '0805', ferrite_type: 'chip bead' }, bagL, 100);
+add('XTL', { frequency: 16e6, load_capacitance: 18e-12, package: '3225', xtal_type: 'crystal' }, bagL, 20);
+add('XTL', { frequency: 32768, package: 'cylinder 2x6', xtal_type: 'crystal' }, bagL, 15);
+add('XTL', { frequency: 8e6, package: 'HC-49S', xtal_type: 'crystal' }, bagL, 10);
+// diodes & transistors
+add('DIO', { diode_type: 'Schottky', vr: 40, if: 1, package: 'SOD-123' }, boxD, 80, { mpn: '1N5819HW', manufacturer: 'Diodes Inc' });
+add('DIO', { diode_type: 'Schottky', vr: 40, if: 3, package: 'SMA' }, boxD, 40, { mpn: 'SS34', manufacturer: 'onsemi' });
+add('DIO', { diode_type: 'signal', vr: 100, if: 0.2, package: 'SOD-123' }, boxD, 100, { mpn: '1N4148W' });
+add('DIO', { diode_type: 'rectifier', vr: 1000, if: 1, package: 'DO-41' }, boxD, 50, { mpn: '1N4007' });
+for (const vz of [3.3, 5.1, 6.2, 12]) add('DIO', { diode_type: 'Zener', vz, power: '0.5W', package: 'SOD-123' }, boxD, 20);
+add('DIO', { diode_type: 'TVS', vr: 5, package: 'SOD-323' }, boxD, 30, { mpn: 'PESD5V0S1BA', manufacturer: 'Nexperia' });
+add('LED', { colour: 'red', package: '0603', vf: 2.0, if: 0.02 }, boxD, 100);
+add('LED', { colour: 'green', package: '0603', vf: 2.2, if: 0.02 }, boxD, 100);
+add('LED', { colour: 'blue', package: '0805', vf: 3.0, if: 0.02 }, boxD, 60);
+add('LED', { colour: 'white', package: '5mm', vf: 3.2, if: 0.02, lens: 'clear' }, boxD, 40);
+add('LED', { colour: 'RGB', package: '5050', addressable: true }, boxD, 200, { mpn: 'WS2812B', manufacturer: 'Worldsemi' });
+add('BJT', { transistor_type: 'NPN', vce: 45, ic: 0.1, package: 'SOT-23' }, boxD, 100, { mpn: 'BC847B', manufacturer: 'Nexperia' });
+add('BJT', { transistor_type: 'PNP', vce: 45, ic: 0.1, package: 'SOT-23' }, boxD, 100, { mpn: 'BC857B', manufacturer: 'Nexperia' });
+add('BJT', { transistor_type: 'NPN', vce: 40, ic: 0.2, package: 'TO-92' }, boxD, 50, { mpn: '2N3904' });
+add('FET', { fet_type: 'N-MOS', vds: 30, id: 5.8, rds_on: 0.028, package: 'SOT-23', logic_level: true }, boxD, 60, { mpn: 'AO3400A', manufacturer: 'Alpha & Omega' });
+add('FET', { fet_type: 'P-MOS', vds: -30, id: -4, package: 'SOT-23', logic_level: true }, boxD, 60, { mpn: 'AO3401A', manufacturer: 'Alpha & Omega' });
+add('FET', { fet_type: 'N-MOS', vds: 55, id: 49, rds_on: 0.022, package: 'TO-220', logic_level: true }, boxD, 10, { mpn: 'IRLZ44N', manufacturer: 'Infineon' });
+add('FET', { fet_type: 'N-MOS', vds: 60, id: 0.3, package: 'SOT-23' }, boxD, 100, { mpn: '2N7002', manufacturer: 'Nexperia' });
+// regulators & ICs
+add('REG', { vout: 3.3, reg_type: 'LDO', iout: 1, package: 'SOT-223' }, boxI, 40, { mpn: 'AMS1117-3.3', manufacturer: 'AMS' });
+add('REG', { vout: 5, reg_type: 'linear', iout: 1.5, package: 'TO-220' }, boxI, 10, { mpn: 'L7805CV', manufacturer: 'ST' });
+add('REG', { vout: 3.3, reg_type: 'LDO', iout: 0.5, package: 'SOT-23-5', vin_max: 6 }, boxI, 30, { mpn: 'XC6206P332MR', manufacturer: 'Torex' });
+add('REG', { vout: 5, reg_type: 'switching buck', iout: 3, package: 'TO-263', adjustable: true }, boxI, 5, { mpn: 'LM2596S-ADJ', manufacturer: 'TI' });
+add('REG', { vout: 3.3, reg_type: 'switching buck', iout: 2, package: 'SOT-23-6' }, boxI, 20, { mpn: 'TPS563200', manufacturer: 'TI' });
+add('IC', { function: 'op-amp', family: 'LM358', package: 'SOIC-8', channels: 2 }, boxI, 20, { mpn: 'LM358DR', manufacturer: 'TI' });
+add('IC', { function: 'op-amp', family: 'MCP6002', package: 'SOIC-8', channels: 2 }, boxI, 10, { mpn: 'MCP6002-I/SN', manufacturer: 'Microchip' });
+add('IC', { function: 'timer', family: '555', package: 'DIP-8' }, boxI, 15, { mpn: 'NE555P', manufacturer: 'TI' });
+add('IC', { function: 'MCU', family: 'ATmega328P', package: 'TQFP-32', interface: 'SPI' }, boxI, 5, { mpn: 'ATMEGA328P-AU', manufacturer: 'Microchip' });
+add('IC', { function: 'MCU', family: 'STM32F103', package: 'LQFP-48' }, boxI, 4, { mpn: 'STM32F103C8T6', manufacturer: 'ST' });
+add('IC', { function: 'interface', family: 'CH340', package: 'SOIC-16', interface: 'USB' }, boxI, 10, { mpn: 'CH340G', manufacturer: 'WCH' });
+add('IC', { function: 'shift register', family: '74HC595', package: 'SOIC-16' }, boxI, 20, { mpn: '74HC595D', manufacturer: 'Nexperia' });
+add('IC', { function: 'logic', family: '74HC14', package: 'SOIC-14' }, boxI, 10, { mpn: '74HC14D' });
+add('IC', { function: 'memory', family: '24LC256', package: 'SOIC-8', interface: 'I2C' }, boxI, 10, { mpn: '24LC256-I/SN', manufacturer: 'Microchip' });
+add('IC', { function: 'motor driver', family: 'DRV8833', package: 'TSSOP-16' }, boxI, 6, { mpn: 'DRV8833PWP', manufacturer: 'TI' });
+add('IC', { function: 'RTC', family: 'DS3231', package: 'SOIC-16', interface: 'I2C' }, boxI, 4, { mpn: 'DS3231SN', manufacturer: 'Analog Devices' });
+add('IC', { function: 'LED driver', family: 'WS2811', package: 'SOIC-8' }, boxI, 20, { mpn: 'WS2811' });
+add('OPT', { opto_type: 'optocoupler transistor', channels: 1, package: 'DIP-4' }, boxI, 20, { mpn: 'PC817', manufacturer: 'Sharp' });
+// modules
+add('MOD', { function: 'MCU board', chipset: 'ESP32-S3', interface: 'USB-C' }, boxM, 4, { mpn: 'ESP32-S3-DevKitC-1', manufacturer: 'Espressif' });
+add('MOD', { function: 'MCU board', chipset: 'RP2040', interface: 'micro USB' }, boxM, 6, { mpn: 'Raspberry Pi Pico W', manufacturer: 'Raspberry Pi' });
+add('MOD', { function: 'MCU board', chipset: 'ESP8266', interface: 'micro USB' }, boxM, 3, { mpn: 'NodeMCU v3' });
+add('MOD', { function: 'MCU board', chipset: 'ATmega328P', interface: 'USB' }, boxM, 2, { mpn: 'Arduino Nano' });
+add('MOD', { function: 'wireless', chipset: 'nRF24L01+', interface: 'SPI' }, boxM, 4);
+add('MOD', { function: 'sensor breakout', chipset: 'BME280', interface: 'I2C' }, boxM, 3);
+add('MOD', { function: 'USB serial', chipset: 'CP2102', interface: 'USB' }, boxM, 2);
+add('MOD', { function: 'power', chipset: 'TP4056', interface: 'USB-C' }, boxM, 10, { description: 'Li-ion charger module with protection' });
+add('MOD', { function: 'power', chipset: 'MP1584', interface: 'adjustable' }, boxM, 5, { description: 'Mini buck converter 3A' });
+add('SEN', { measurand: 'temperature', part: 'DS18B20', interface: '1-Wire', form: 'probe' }, boxM, 5);
+add('SEN', { measurand: 'distance', part: 'HC-SR04', interface: 'digital', form: 'breakout module' }, boxM, 3);
+add('SEN', { measurand: 'acceleration/IMU', part: 'MPU-6050', interface: 'I2C', form: 'breakout module' }, boxM, 2);
+add('DISP', { display_type: 'OLED', size_in: 0.96, resolution: '128x64', interface: 'I2C', driver: 'SSD1306', colour: 'mono white' }, boxM, 4);
+add('DISP', { display_type: 'TFT', size_in: 1.8, resolution: '160x128', interface: 'SPI', driver: 'ST7735' }, boxM, 2);
+// connectors & wire
+add('CON', { family: 'JST-XH', pitch: 2.5, positions: 2, gender: 'housing' }, boxCon, 50);
+add('CON', { family: 'JST-XH', pitch: 2.5, positions: 3, gender: 'housing' }, boxCon, 50);
+add('CON', { family: 'JST-XH', pitch: 2.5, positions: 4, gender: 'housing' }, boxCon, 30);
+add('CON', { family: 'JST-XH', pitch: 2.5, positions: 2, gender: 'male', mount: 'THT' }, boxCon, 50);
+add('CON', { family: 'JST-PH', pitch: 2.0, positions: 2, gender: 'housing' }, boxCon, 90);
+add('CON', { family: 'JST-SH', pitch: 1.0, positions: 4, gender: 'male', mount: 'SMD' }, boxCon, 20);
+add('CON', { family: 'pin header 2.54', pitch: 2.54, positions: 40, gender: 'male', rows: 1 }, boxCon, 25);
+add('CON', { family: 'socket header', pitch: 2.54, positions: 40, gender: 'female', rows: 1 }, boxCon, 10);
+add('CON', { family: 'USB-C', positions: 16, gender: 'receptacle', mount: 'SMD' }, boxCon, 20);
+add('CON', { family: 'DC barrel', positions: 3, mount: 'THT' }, boxCon, 10, { description: '5.5x2.1 mm' });
+add('CON', { family: 'terminal block', pitch: 5.08, positions: 2, mount: 'THT' }, boxCon, 20);
+add('CON', { family: 'XT60', gender: 'pair' }, boxCon, 5);
+add('CON', { family: 'Dupont 2.54', positions: 1, gender: 'crimp' }, boxCon, 200);
+add('SW', { switch_type: 'tactile', dims: '6x6x4.3 mm', mount: 'THT', poles_throws: 'SPST' }, boxCon, 120);
+add('SW', { switch_type: 'tactile', dims: '3x6x2.5 mm', mount: 'SMD' }, boxCon, 50);
+add('SW', { switch_type: 'slide', poles_throws: 'SPDT', mount: 'THT' }, boxCon, 20);
+add('SW', { switch_type: 'relay', coil_voltage: 5, current: 10, voltage: 250, poles_throws: 'SPDT' }, boxCon, 8, { mpn: 'SRD-05VDC-SL-C', manufacturer: 'Songle' });
+add('WIR', { gauge: '22 AWG', colour: 'red', wire_type: 'silicone', length: 5 }, boxCon, 1);
+add('WIR', { gauge: '22 AWG', colour: 'black', wire_type: 'silicone', length: 5 }, boxCon, 1);
+add('WIR', { gauge: '26 AWG', colour: 'multi', wire_type: 'silicone', length: 2 }, boxCon, 6);
+add('WIR', { gauge: '18 AWG', colour: 'red', wire_type: 'silicone', length: 3 }, boxCon, 1);
+add('PROT', { prot_type: 'PTC resettable', current: 0.5, voltage: 16, package: '1206' }, boxCon, 20);
+add('PROT', { prot_type: 'glass fuse', current: 2, voltage: 250, speed: 'fast', package: '5x20mm' }, boxCon, 10);
+add('PWR', { power_type: 'battery holder', cell_size: '18650', voltage: 3.7 }, boxCon, 8);
+add('PWR', { power_type: 'battery cell', chemistry: 'Li-ion', cell_size: '18650', voltage: 3.7, capacity: '3000mAh' }, boxCon, 6, { manufacturer: 'Samsung', mpn: 'INR18650-30Q' });
+add('PWR', { power_type: 'battery cell', chemistry: 'coin lithium', cell_size: 'CR2032', voltage: 3 }, boxCon, 12);
+// fasteners
+for (const l of [6, 8, 10, 12, 16, 20, 25, 30]) add('SHC', { thread: 'M3', length: l, drive: 'hex socket', drive_size: '2.5 mm', material: 'A2 stainless', standard: 'DIN 912', screw_type: 'machine' }, org1, 20 + Math.floor(Math.random() * 80));
+for (const l of [8, 10, 12, 16, 20, 25, 30, 40]) add('SHC', { thread: 'M4', length: l, drive: 'hex socket', drive_size: '3 mm', material: 'A2 stainless', standard: 'DIN 912', screw_type: 'machine' }, org2, 20 + Math.floor(Math.random() * 60));
+for (const l of [6, 8, 10, 12, 16]) add('BHC', { thread: 'M3', length: l, drive: 'hex socket', drive_size: '2 mm', material: 'black oxide steel', standard: 'ISO 7380' }, org1, 30);
+for (const l of [8, 10, 16, 20]) add('CSK', { thread: 'M3', length: l, drive: 'hex socket', material: 'A2 stainless', standard: 'DIN 7991' }, org1, 25);
+for (const l of [10, 16, 20, 25]) add('CSK', { thread: 'M4', length: l, drive: 'hex socket', material: 'A2 stainless', standard: 'DIN 7991' }, org2, 25);
+for (const l of [12, 16, 20, 30]) add('HEX', { thread: 'M6', length: l, drive: 'hex external', material: 'zinc-plated steel', standard: 'DIN 933' }, org2, 15);
+for (const l of [6, 10, 16]) add('PAN', { thread: 'M2.5', length: l, drive: 'Phillips', drive_size: 'PH1', material: 'zinc-plated steel', standard: 'DIN 7985' }, org1, 40);
+add('PAN', { thread: 'M5', length: 10, drive: 'Torx', drive_size: 'T25', material: 'A2 stainless', screw_type: 'machine', standard: 'DIN 7985' }, org2, 30);
+add('SET', { thread: 'M3', length: 4, drive: 'hex socket', material: 'black oxide steel', point: 'cup', standard: 'DIN 916' }, org1, 50);
+add('STP', { thread: '#6', length: '3/4"', drive: 'Phillips', drive_size: 'PH2', material: 'zinc-plated steel', screw_type: 'wood', thread_type: 'imperial UNC' }, org3, 100);
+add('STP', { thread: '4 mm', length: 40, drive: 'Pozi', drive_size: 'PZ2', material: 'zinc-plated steel', screw_type: 'chipboard' }, org3, 200);
+add('HEX', { thread: '1/4-20', length: '1"', drive: 'hex external', material: 'zinc-plated steel', thread_type: 'imperial UNC' }, org3, 12);
+for (const t of ['M2.5', 'M3', 'M4', 'M5', 'M6', 'M8']) add('NUT', { thread: t, nut_type: 'hex', material: 'A2 stainless', standard: 'DIN 934' }, org3, 50 + Math.floor(Math.random() * 100));
+for (const t of ['M3', 'M4', 'M5', 'M6']) add('NUT', { thread: t, nut_type: 'nyloc', material: 'A2 stainless', standard: 'DIN 985' }, org3, 40);
+add('NUT', { thread: 'M3', nut_type: 'square', material: 'zinc-plated steel' }, org3, 100, { description: 'For 3D printed parts' });
+add('NUT', { thread: 'M5', nut_type: 'T-nut', material: 'zinc-plated steel' }, org3, 60, { description: '2020 extrusion drop-in' });
+for (const t of ['M3', 'M4', 'M5', 'M6', 'M8']) add('WSH', { thread: t, washer_type: 'flat', material: 'A2 stainless', standard: 'DIN 125' }, org3, 100);
+for (const t of ['M3', 'M4', 'M5']) add('WSH', { thread: t, washer_type: 'spring/split', material: 'A2 stainless', standard: 'DIN 127' }, org3, 50);
+add('WSH', { thread: 'M4', washer_type: 'fender/penny', od: 16, material: 'zinc-plated steel', standard: 'DIN 9021' }, org3, 40);
+for (const [t, l] of [['M2', 3], ['M2.5', 3.5], ['M3', 4], ['M3', 5.7], ['M4', 6], ['M5', 6.7]] as const) add('INS', { thread: t, insert_type: 'heat-set', length: l, material: 'brass' }, org1, 50);
+for (const l of [6, 10, 15, 20, 25]) add('STO', { thread: 'M3', length: l, gender: 'F-F', shape: 'hex', material: 'brass' }, org1, 20);
+for (const l of [5, 10, 15]) add('STO', { thread: 'M3', length: l, gender: 'M-F', shape: 'hex', material: 'brass' }, org1, 20);
+add('STO', { thread: 'M2.5', length: 11, gender: 'F-F', shape: 'hex', material: 'brass' }, org1, 20, { description: 'Raspberry Pi' });
+add('RIV', { diameter: 3.2, length: 8, rivet_type: 'blind/pop', material: 'aluminium' }, org3, 100);
+add('RIV', { diameter: 4, length: 10, rivet_type: 'blind/pop', material: 'aluminium' }, org3, 100);
+add('PIN', { pin_type: 'circlip external', diameter: 8, material: 'steel' }, org3, 20);
+add('PIN', { pin_type: 'E-clip', diameter: 5, material: 'steel' }, org3, 30);
+add('ANC', { anchor_type: 'wall plug', diameter: 6, length: 30, material: 'nylon', thread: '4 mm' }, org3, 50);
+add('ANC', { anchor_type: 'plasterboard', diameter: 8, material: 'nylon' }, org3, 20);
+// mechanical
+add('BRG', { bearing_size: '8×22×7', designation: '608', bearing_type: 'deep groove ball', seals: '2RS', material: 'chrome steel' }, mechBox, 20);
+add('BRG', { bearing_size: '5×16×5', designation: '625', bearing_type: 'deep groove ball', seals: 'ZZ' }, mechBox, 10);
+add('BRG', { bearing_size: '3×10×4', designation: '623', bearing_type: 'deep groove ball', seals: 'ZZ' }, mechBox, 10);
+add('BRG', { bearing_size: '8×15×24', designation: 'LM8UU', bearing_type: 'linear' }, mechBox, 8);
+add('BRG', { bearing_size: '4×13×5', designation: 'F624', bearing_type: 'flanged', seals: 'ZZ' }, mechBox, 10);
+add('GEAR', { drive_type: 'GT2 pulley', teeth: 20, module_pitch: 'GT2 2mm', bore: 5, width: 6, material: 'aluminium' }, mechBox, 6);
+add('GEAR', { drive_type: 'GT2 pulley', teeth: 16, module_pitch: 'GT2 2mm', bore: 5, width: 6, material: 'aluminium' }, mechBox, 4);
+add('GEAR', { drive_type: 'idler', teeth: 20, module_pitch: 'GT2 2mm', bore: 3, width: 6 }, mechBox, 6);
+add('GEAR', { drive_type: 'timing belt', module_pitch: 'GT2 2mm', width: 6, length: 5000, material: 'rubber/fibreglass' }, mechBox, 1);
+add('GEAR', { drive_type: 'timing belt', module_pitch: 'GT2 2mm', width: 6, length: 200, material: 'rubber/fibreglass' }, mechBox, 4, { description: 'Closed loop 200 mm' });
+add('MAG', { dims: '10×3', shape: 'disc', grade: 'N52', coating: 'Ni-Cu-Ni' }, mechBox, 50);
+add('MAG', { dims: '6×3', shape: 'disc', grade: 'N42' }, mechBox, 100);
+add('MAG', { dims: '10×5×2', shape: 'block', grade: 'N52' }, mechBox, 20);
+add('SHFT', { shaft_type: 'flexible coupler', diameter: 5, bore2: 8, length: 25, material: 'aluminium' }, mechBox, 3);
+add('SHFT', { shaft_type: 'smooth shaft', diameter: 8, length: 400, material: 'hardened steel' }, mechBox, 4);
+add('SPR', { spring_type: 'compression', od: 8, length: 20, wire_d: 0.8, material: 'music wire' }, mechBox, 20);
+add('LIN', { lin_type: 'stepper motor', size: 'NEMA 17', current: 1.5, torque: '0.4 Nm', steps: '200' }, mechBox, 3, { mpn: '17HS4401' });
+add('LIN', { lin_type: 'servo', size: 'SG90', voltage: 5 }, mechBox, 4);
+add('LIN', { lin_type: 'linear rail', size: 'MGN12', length: 300 }, mechBox, 2);
+add('LIN', { lin_type: 'lead screw', size: 'T8 8mm lead', length: 300, diameter: 8 }, mechBox, 2);
+add('SEAL', { seal_type: 'O-ring', dims: '10×2', material: 'NBR/nitrile' }, mechBox, 30);
+// consumables
+add('SOLDER', { solder_type: 'solder wire', alloy: 'Sn63Pb37', diameter: 0.6, flux_type: 'rosin RMA', mass: 500 }, drawer1, 1);
+add('SOLDER', { solder_type: 'solder wire', alloy: 'SAC305', diameter: 0.8, flux_type: 'no-clean', mass: 100 }, drawer1, 1);
+add('SOLDER', { solder_type: 'solder paste', alloy: 'Sn42Bi58', flux_type: 'no-clean', mass: 50, temperature: 138 }, drawer1, 2);
+add('SOLDER', { solder_type: 'flux pen', flux_type: 'no-clean' }, drawer1, 2);
+add('SOLDER', { solder_type: 'desolder wick', diameter: 2.5 }, drawer1, 3);
+for (const [d, c] of [[1.5, 'black'], [2.5, 'black'], [3, 'black'], [4, 'black'], [6, 'black'], [3, 'red'], [6, 'clear'], [10, 'black'], [13, 'black']] as const) add('HS', { diameter: d, ratio: '2:1', colour: c, length: 1 }, drawer1, 3 + Math.floor(Math.random() * 5));
+add('HS', { diameter: 6, ratio: '3:1', colour: 'black', adhesive_lined: true, length: 1 }, drawer1, 2);
+add('CHEM', { chem_type: 'isopropyl alcohol', volume: 1, brand: 'Generic' }, drawer1, 1);
+add('CHEM', { chem_type: 'contact cleaner', volume: 0.4, brand: 'Servisol' }, drawer1, 1);
+add('ADH', { adhesive_type: 'cyanoacrylate', brand: 'Loctite 401', viscosity: 'medium', mass: 20 }, drawer3, 2);
+add('ADH', { adhesive_type: 'epoxy 2-part', brand: 'Araldite Rapid', mass: 24 }, drawer3, 1);
+add('ADH', { adhesive_type: 'threadlocker', brand: 'Loctite 243', viscosity: 'blue 243', volume: 0.01 }, drawer3, 1);
+add('ADH', { adhesive_type: 'hot melt', brand: 'Generic', mass: 1000 }, drawer3, 1, { description: '11 mm glue sticks' });
+add('TAPE', { tape_type: 'Kapton/polyimide', width: 10, length: 33, colour: 'amber' }, drawer3, 2);
+add('TAPE', { tape_type: 'Kapton/polyimide', width: 50, length: 33, colour: 'amber' }, drawer3, 1);
+add('TAPE', { tape_type: 'electrical/PVC', width: 19, length: 20, colour: 'black' }, drawer3, 4);
+add('TAPE', { tape_type: 'double-sided', width: 12, length: 10, brand: '3M VHB' }, drawer3, 1);
+add('TAPE', { tape_type: 'PTFE thread seal', width: 12, length: 12, colour: 'white' }, drawer3, 3);
+add('TIES', { tie_type: 'cable tie nylon', length: 100, width: 2.5, colour: 'black' }, drawer3, 500);
+add('TIES', { tie_type: 'cable tie nylon', length: 200, width: 4.8, colour: 'black' }, drawer3, 200);
+add('TIES', { tie_type: 'hook & loop strap', length: 150, width: 12, colour: 'black' }, drawer3, 30);
+add('LUB', { lube_type: 'PTFE dry lube', brand: 'WD-40 Specialist', volume: 0.4 }, drawer3, 1);
+add('LUB', { lube_type: 'lithium grease', brand: 'Generic', mass: 100 }, drawer3, 1);
+add('LBL', { label_type: 'thermal transfer roll', size: '1x1"', material: 'polypropylene', count: 1000 }, drawer3, 2);
+add('LBL', { label_type: 'thermal transfer roll', size: '4x6"', material: 'paper', count: 500 }, drawer3, 1);
+add('LBL', { label_type: 'thermal transfer ribbon', size: '110 mm × 74 m', material: 'wax/resin ribbon' }, drawer3, 2);
+// tools
+for (const d of [1, 1.5, 2, 2.5, 3, 3.2, 3.3, 4, 4.2, 5, 6, 6.5, 8, 10]) add('DRL', { diameter: d, drill_type: 'HSS twist', shank: 'straight', coating: 'TiN' }, drawer2, 2 + Math.floor(Math.random() * 4));
+add('DRL', { diameter: 6, drill_type: 'masonry', shank: 'SDS-plus', length: 160 }, drawer2, 2);
+add('DRL', { diameter: 20, drill_type: 'Forstner', shank: 'straight' }, drawer2, 1);
+add('DRL', { diameter: 4, drill_type: 'step', shank: '1/4" hex' }, drawer2, 1, { description: '4-32 mm step drill' });
+for (const s of ['T10', 'T15', 'T20', 'T25', 'T30', 'PH1', 'PH2', 'PZ2', 'H2.5', 'H3', 'H4', 'H5']) add('BIT', { bit_type: s.startsWith('T') ? 'Torx' : s.startsWith('PH') ? 'Phillips' : s.startsWith('PZ') ? 'Pozi' : 'hex', size: s, length: 25, shank: '1/4" hex', brand: 'Wera' }, drawer2, 3);
+add('TAP', { thread: 'M3', tap_type: 'taper tap', material: 'HSS' }, drawer2, 2);
+add('TAP', { thread: 'M4', tap_type: 'taper tap', material: 'HSS' }, drawer2, 2);
+add('TAP', { thread: 'M5', tap_type: 'plug/second tap', material: 'HSS' }, drawer2, 1);
+add('BLD', { blade_type: 'jigsaw blade', fit: 'T-shank', teeth: '10 TPI', material: 'wood' }, drawer2, 5, { mpn: 'T101B', manufacturer: 'Bosch' });
+add('BLD', { blade_type: 'utility/Stanley blade', size: '60 mm' }, drawer2, 50);
+add('BLD', { blade_type: 'scalpel blade', fit: 'No. 11', size: '#11' }, drawer2, 100);
+add('MEAS', { meas_type: 'caliper', range: '150 mm', brand: 'Mitutoyo', model: '500-196-30' }, drawer2, 1);
+add('MEAS', { meas_type: 'multimeter', brand: 'Fluke', model: '117' }, drawer2, 1);
+add('MAKITA', { acc_type: 'battery', model: 'BL1850B', platform: 'LXT 18V', capacity: '5.0' }, drawer2, 3);
+add('TOOLS', { tool_type: 'impact driver', brand: 'Makita', model: 'DTD153', voltage: '18V' }, drawer2, 1);
+add('TOOLS', { tool_type: 'angle grinder', brand: 'Makita', model: 'DGA504', voltage: '18V' }, drawer2, 1);
+add('TOOLS', { tool_type: 'soldering station', brand: 'Hakko', model: 'FX-888D', voltage: '230V' }, drawer2, 1);
+// 3D printing
+for (const [m, c, b] of [['PLA', 'black', 'Bambu Lab'], ['PLA', 'white', 'Bambu Lab'], ['PLA', 'grey', 'eSun'], ['PETG', 'black', 'Prusament'], ['PETG', 'clear', 'eSun'], ['TPU', 'black', 'Overture'], ['ASA', 'black', 'Polymaker'], ['PLA', 'orange', 'Prusament']] as const) add('FIL', { material: m, colour: c, brand: b, diameter: 1.75, mass: 1000, spool_type: 'plastic' }, fil, 1);
+add('3DACC', { part_type: 'nozzle', size: '0.4 mm', material: 'hardened steel', compat: 'Bambu X1C', thread: 'Bambu' }, fil, 2);
+add('3DACC', { part_type: 'nozzle', size: '0.6 mm', material: 'brass', compat: 'E3D V6', thread: 'V6' }, fil, 3);
+add('3DACC', { part_type: 'PTFE tube', size: '2x4 mm', compat: 'Bowden' }, fil, 1, { description: 'Capricorn XS, 1 m' });
+add('SHEET', { material: 'acrylic', thickness: 3, dims: '300x200', colour: 'clear' }, fil, 2);
+add('SHEET', { material: 'plywood', thickness: 6, dims: '600x400', colour: 'birch' }, fil, 1);
+add('ROD', { stock_type: '2020 extrusion', material: 'aluminium', dims: '20x20', length: 500 }, fil, 4);
+add('ROD', { stock_type: 'round tube', material: 'carbon fibre', dims: '10x8', length: 1000 }, fil, 2);
+// hardware / plumbing / office
+add('PL', { fitting_type: 'elbow', size: '1/2"', thread_standard: 'BSP', gender: 'F-F', material: 'brass', application: 'water' }, drawer3, 4);
+add('PL', { fitting_type: 'hose barb', size: '1/2"', size2: '12 mm', thread_standard: 'BSP', gender: 'male', material: 'brass' }, drawer3, 4);
+add('PL', { fitting_type: 'pneumatic push-in', size: '6 mm', size2: '1/8"', thread_standard: 'BSPT (R)', gender: 'male', material: 'nylon', application: 'pneumatic' }, drawer3, 10);
+add('PL', { fitting_type: 'hose clip', size: '12-20 mm', material: 'stainless' }, drawer3, 10);
+add('PL', { fitting_type: 'adapter', size: '3/4"', size2: '1/2"', thread_standard: 'NPT', gender: 'M-F', material: 'brass' }, drawer3, 2);
+add('BRKT', { bracket_type: 'angle bracket', dims: '40x40x20', material: 'zinc steel', hole_size: '5 mm' }, drawer3, 12);
+add('BRKT', { bracket_type: 'T-slot corner', dims: '2020', material: 'aluminium' }, drawer3, 20);
+add('ELEC', { elec_type: 'Wago', rating: '32A', size: '3-way' }, drawer3, 30, { mpn: '221-413', manufacturer: 'Wago' });
+add('ELEC', { elec_type: 'fuse plug 13A', rating: '13A' }, drawer3, 10);
+add('OFF', { office_type: 'staples', size: '26/6', brand: 'Rapid' }, drawer2, 2);
+add('OFF', { office_type: 'marker', colour: 'black', brand: 'Sharpie' }, drawer2, 4);
+add('PACK', { pack_type: 'anti-static bag', size: '100x150 mm', count: 100 }, drawer3, 1);
+add('PACK', { pack_type: 'grip seal bag', size: '75x100 mm', count: 500 }, drawer3, 1);
+add('PCPARTS', { part_type: 'RAM', capacity: '16 GB', interface: 'DDR4', speed: '3200', brand: 'Crucial' }, drawer2, 2);
+add('PCPARTS', { part_type: 'SSD', capacity: '1 TB', interface: 'NVMe M.2', brand: 'Samsung', model: '980' }, drawer2, 1);
+add('USB', { peripheral_type: 'microSD card', capacity: '64 GB', brand: 'SanDisk' }, drawer2, 3);
+add('PCTOOLS', { from: 'USB-C', to: 'HDMI', adapter_type: 'video adapter' }, drawer2, 1);
+add('KIT', { kit_type: 'resistor kit', contents: '0603 E24 1% 10R-1M', pieces: 4000 }, crate5, 1);
+add('MISC', { what: 'Mystery PCB from printer', size: '80x40 mm' }, crate7, 1);
+// a few with suppliers and no container
+const unplaced = add('CAP', { capacitance: 100e-9, voltage: 50, dielectric: 'X7R', package: '0805' }, bagC, 1000, { mpn: 'CL21B104KBCNNNC', manufacturer: 'Samsung' });
+upsertItemSupplier(db, unplaced.id, { supplier: 'lcsc', supplier_part_number: 'C1711', url: 'https://www.lcsc.com/product-detail/C1711.html', unit_price: 0.0021, currency: 'USD', price_qty: 100 });
+const r10k = add('RES', { resistance: 10000, power: '0.1W', tolerance: '1%', package: '0603', technology: 'thick film' }, bagR, 5000, { mpn: 'RC0603FR-0710KL', manufacturer: 'Yageo' });
+upsertItemSupplier(db, r10k.id, { supplier: 'digikey', supplier_part_number: '311-10.0KHRCT-ND', url: 'https://www.digikey.co.uk/en/products/detail/yageo/RC0603FR-0710KL/726880', unit_price: 0.01, currency: 'GBP', price_qty: 10 });
+upsertItemSupplier(db, r10k.id, { supplier: 'lcsc', supplier_part_number: 'C98220', unit_price: 0.0009, currency: 'USD' });
+createItem(db, { category_id: cat('MOD'), params: { function: 'SBC', chipset: 'BCM2712', interface: 'USB-C' }, quantity: 1, mpn: 'Raspberry Pi 5 8GB', manufacturer: 'Raspberry Pi', source: 'manual' });
+n += 1;
+console.log(`seeded ${n} items`);
+await app.close();

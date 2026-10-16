@@ -1,0 +1,24 @@
+services:
+  inventory:
+    build: .
+    image: workshop-inventory:latest
+    container_name: inventory
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - PORT=4949
+      - DATA_DIR=/data
+      - PUBLIC_URL=https://otenvi.example.com
+    volumes:
+      - ./data:/data
+    networks:
+      - proxy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4949/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+networks:
+  proxy:
+    external: true
