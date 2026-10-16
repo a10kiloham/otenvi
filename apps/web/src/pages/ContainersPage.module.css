@@ -1,0 +1,6 @@
+.side { position: sticky; top: calc(var(--nav-h) + 12px); max-height: calc(100vh - var(--nav-h) - 24px); overflow-y: auto; }
+.kids { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.kid { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; color: inherit; }
+.kid:hover { border-color: var(--accent); text-decoration: none; }
+.kid b { display: flex; gap: 6px; align-items: center; }
+.groups { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -62,7 +62,7 @@ export async function buildApp(overrides: Partial<Config> = {}) {
   await app.register(identifyRoutes, { ctx });
 
   if (config.webDist) {
-    await app.register(fastifyStatic, { root: config.webDist, prefix: '/', wildcard: false, index: ['index.html'], maxAge: '1h', immutable: false, setHeaders: (res, p) => { if (p.includes('/assets/')) res.setHeader('cache-control', 'public, max-age=31536000, immutable'); } });
+    await app.register(fastifyStatic, { root: config.webDist, prefix: '/', wildcard: true, index: ['index.html'], maxAge: '1h', immutable: false, setHeaders: (res, p) => { if (p.includes('/assets/')) res.setHeader('cache-control', 'public, max-age=31536000, immutable'); } });
   }
 
   app.addHook('onClose', async () => { db.close(); });

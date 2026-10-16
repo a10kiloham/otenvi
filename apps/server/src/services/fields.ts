@@ -58,7 +58,7 @@ export function updateField(db: DB, key: string, patch: Partial<Pick<FieldRegist
   run(db, 'UPDATE field_registry SET label = ?, type = ?, unit = ? WHERE key = ?', patch.label ?? row.label, patch.type ?? row.type, patch.unit === undefined ? row.unit : patch.unit, key);
 }
 
-/** Ranked value suggestions for a key in a category: category-specific first, then global, then schema order. */
+/** Ranked value suggestions for a key in a category: category usage first, then the schema's own values, then values used elsewhere. */
 export function suggestValues(db: DB, categoryId: string | null, key: string, schemaValues: string[] = [], limit = 24): Array<{ value: string; count: number; source: 'category' | 'global' | 'schema' }> {
   const out: Array<{ value: string; count: number; source: 'category' | 'global' | 'schema' }> = [];
   const seen = new Set<string>();
@@ -67,11 +67,11 @@ export function suggestValues(db: DB, categoryId: string | null, key: string, sc
       if (!seen.has(r.value)) { seen.add(r.value); out.push({ value: r.value, count: r.count, source: 'category' }); }
     }
   }
+  for (const v of schemaValues) if (!seen.has(v)) { seen.add(v); out.push({ value: v, count: 0, source: 'schema' }); }
   for (const r of all<any>(db, "SELECT value, count FROM choice_usage WHERE category_id = '' AND key = ? ORDER BY count DESC, last_used DESC LIMIT ?", key, limit)) {
     if (!seen.has(r.value)) { seen.add(r.value); out.push({ value: r.value, count: r.count, source: 'global' }); }
   }
-  for (const v of schemaValues) if (!seen.has(v)) { seen.add(v); out.push({ value: v, count: 0, source: 'schema' }); }
-  return out;
+  return out.slice(0, limit + schemaValues.length);
 }
 
 /** Everything a form needs for one category: schema + ranked suggestions + ad-hoc keys seen in this category. */

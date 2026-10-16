@@ -1,0 +1,344 @@
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { LabelSize, Printer, SupplierStatus } from '@inventory/shared';
+import { api, errorMessage, notAvailable } from '../api';
+import { useLabelSizes, usePrinters, useSettings } from '../lib/queries';
+import { useToast } from '../lib/toast';
+import { fmtAgo, fmtDate, fmtUsd } from '../lib/format';
+import type { SettingRow } from '../types';
+import { Confirm, ErrorBox, Modal, Spinner } from '../components/Basics';
+import { sizeName } from '../components/PrintDialog';
+import s from './SettingsPage.module.css';
+
+const TABS = [['printers', 'Printers'], ['sizes', 'Label sizes'], ['keys', 'API keys'], ['suppliers', 'Suppliers'], ['ai', 'AI'], ['labels', 'Labels'], ['general', 'General']] as const;
+type Tab = (typeof TABS)[number][0];
+
+export default function SettingsPage() {
+  const { tab = 'printers' } = useParams();
+  const nav = useNavigate();
+  const t = (TABS.some(([k]) => k === tab) ? tab : 'printers') as Tab;
+  return (
+    <div className="page">
+      <div className="page-head"><h1>Settings</h1><span className="small muted">There is no app login: this page is only as protected as your reverse proxy (Caddy) makes it.</span></div>
+      <div className="tabs" role="tablist">{TABS.map(([k, label]) => <button key={k} role="tab" aria-selected={t === k} className={t === k ? 'active' : ''} onClick={() => nav(`/settings/${k}`)}>{label}</button>)}</div>
+      {t === 'printers' && <Printers />}
+      {t === 'sizes' && <Sizes />}
+      {t === 'keys' && <ApiKeys />}
+      {t === 'suppliers' && <Suppliers />}
+      {t === 'ai' && <Ai />}
+      {t === 'labels' && <LabelSettings />}
+      {t === 'general' && <General />}
+    </div>
+  );
+}
+
+/* ---------- shared: plain setting editors ---------- */
+function useSetting() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (body: Record<string, string | boolean | number | null>) => api.patchSettings(body),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); toast.ok('Saved'); },
+    onError: (e) => toast.error(e, 'Save failed'),
+  });
+}
+function rowFor(rows: SettingRow[] | undefined, key: string) { return rows?.find((r) => r.key === key); }
+
+function TextSetting({ k, label, hint, placeholder, type = 'text' }: { k: string; label: string; hint?: string; placeholder?: string; type?: string }) {
+  const st = useSettings();
+  const m = useSetting();
+  const row = rowFor(st.data?.settings, k);
+  const [v, setV] = useState('');
+  useEffect(() => setV(row?.value ?? ''), [row?.value]);
+  return (
+    <>
+      <label className="lbl" htmlFor={`st-${k}`}>{row?.label ?? label}</label>
+      <div className="col" style={{ gap: 2 }}>
+        <div className="row nowrap"><input id={`st-${k}`} type={type} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} className="grow" onKeyDown={(e) => { if (e.key === 'Enter') m.mutate({ [k]: v || null }); }} />
+          <button className="sm" disabled={v === (row?.value ?? '') || m.isPending} onClick={() => m.mutate({ [k]: v || null })}>Save</button></div>
+        {hint && <span className="small faint">{hint}</span>}
+      </div>
+    </>
+  );
+}
+function BoolSetting({ k, label, hint }: { k: string; label: string; hint?: string }) {
+  const st = useSettings();
+  const m = useSetting();
+  const row = rowFor(st.data?.settings, k);
+  const on = row?.value === '1' || row?.value === 'true';
+  return (
+    <>
+      <div className="lbl">{row?.label ?? label}</div>
+      <label><input type="checkbox" checked={on} onChange={(e) => m.mutate({ [k]: e.target.checked ? '1' : '0' })} /> {on ? 'on' : 'off'}{hint && <span className="small faint"> — {hint}</span>}</label>
+    </>
+  );
+}
+function SelectSetting({ k, label, options, hint }: { k: string; label: string; options: Array<[string, string]>; hint?: string }) {
+  const st = useSettings();
+  const m = useSetting();
+  const row = rowFor(st.data?.settings, k);
+  return (
+    <>
+      <label className="lbl" htmlFor={`st-${k}`}>{row?.label ?? label}</label>
+      <div className="row"><select id={`st-${k}`} value={row?.value ?? ''} onChange={(e) => m.mutate({ [k]: e.target.value || null })}><option value="">—</option>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>{hint && <span className="small faint">{hint}</span>}</div>
+    </>
+  );
+}
+
+/* ---------- Printers ---------- */
+function Printers() {
+  const q = usePrinters();
+  const sizes = useLabelSizes();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [editing, setEditing] = useState<Partial<Printer> | null>(null);
+  const [testing, setTesting] = useState<Printer | null>(null);
+  const [status, setStatus] = useState<Record<string, string>>({});
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['printers'] });
+  const del = useMutation({ mutationFn: (id: string) => api.deletePrinter(id), onSuccess: () => { toast.ok('Printer removed'); invalidate(); }, onError: (e) => toast.error(e) });
+  const test = useMutation({
+    mutationFn: (id: string) => api.testPrinter(id),
+    onSuccess: (r) => { toast.ok(r.error ? `Test sent with warning: ${r.error}` : 'Test sheet sent'); invalidate(); },
+    onError: (e) => (notAvailable(e) ? toast.warn('Test print is not available yet (label milestone)') : toast.error(e, 'Test print')),
+  });
+  const ping = async (p: Printer) => {
+    setStatus((m) => ({ ...m, [p.id]: '…' }));
+    try { const r = await api.printerStatus(p.id); setStatus((m) => ({ ...m, [p.id]: r.ok || r.reachable ? `reachable${r.status ? ` · ${typeof r.status === 'string' ? r.status : JSON.stringify(r.status)}` : ''}` : `unreachable${r.error ? `: ${r.error}` : ''}` })); invalidate(); }
+    catch (e) { setStatus((m) => ({ ...m, [p.id]: notAvailable(e) ? 'status route not available yet' : errorMessage(e) })); }
+  };
+  return (
+    <div className="col">
+      <div className="row"><span className="muted small">Zebra printers on the LAN (raw ZPL over TCP 9100). The printer whose loaded media matches a label is picked automatically.</span><span className="spacer" /><button className="primary sm" onClick={() => setEditing({ port: 9100, dpi: 300, darkness: 20, print_speed_ips: 3 })}>+ Printer</button></div>
+      {q.isLoading && <Spinner />}
+      {q.error && <ErrorBox error={q.error} />}
+      {q.data?.length === 0 && <div className="empty">No printers yet.</div>}
+      {q.data?.map((p) => (
+        <div key={p.id} className="card row" style={{ alignItems: 'flex-start' }}>
+          <div className="col grow" style={{ gap: 2 }}>
+            <div className="row"><b>{p.name}</b>{p.is_default ? <span className="badge accent">default</span> : null}{p.ascii_safe ? <span className="badge" title="Ω → R, µ → u on this printer">ascii-safe</span> : null}</div>
+            <div className="small muted">{p.host}:{p.port} · {p.dpi} dpi · loaded: <b>{sizeName(sizes.data, p.loaded_label_size_id)}</b> · darkness {p.darkness} · {p.print_speed_ips} ips</div>
+            <div className="small faint">{p.last_ok_at ? `last OK ${fmtAgo(p.last_ok_at)}` : 'never confirmed'}{p.last_error ? ` · last error: ${p.last_error}` : ''}{status[p.id] ? ` · ${status[p.id]}` : ''}</div>
+          </div>
+          <div className="row nowrap">
+            <button className="sm" onClick={() => ping(p)}>Status</button>
+            <button className="sm" onClick={() => setTesting(p)}>Test print</button>
+            <button className="sm" onClick={() => setEditing(p)}>Edit</button>
+            <button className="ghost sm" onClick={() => del.mutate(p.id)} aria-label="Delete printer">✕</button>
+          </div>
+        </div>
+      ))}
+      {editing && <PrinterForm p={editing} sizes={sizes.data ?? []} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); invalidate(); }} />}
+      <Confirm open={!!testing} title={`Send a test sheet to ${testing?.name}?`} body={`Prints one calibration label on the loaded ${sizeName(sizes.data, testing?.loaded_label_size_id)} media.`} confirmLabel="Print test" onCancel={() => setTesting(null)} onConfirm={() => { test.mutate(testing!.id); setTesting(null); }} />
+    </div>
+  );
+}
+
+function PrinterForm({ p, sizes, onClose, onSaved }: { p: Partial<Printer>; sizes: LabelSize[]; onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState<Partial<Printer>>({ ...p });
+  const toast = useToast();
+  const m = useMutation({
+    mutationFn: () => (p.id ? api.updatePrinter(p.id, f) : api.createPrinter(f as Partial<Printer> & { name: string; host: string })),
+    onSuccess: () => { toast.ok('Printer saved'); onSaved(); },
+    onError: (e) => toast.error(e, 'Save failed'),
+  });
+  const set = <K extends keyof Printer>(k: K, v: Printer[K]) => setF((x) => ({ ...x, [k]: v }));
+  return (
+    <Modal title={p.id ? `Edit ${p.name}` : 'New printer'} onClose={onClose}>
+      <form className="form-grid" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
+        <label className="lbl" htmlFor="p-name">Name</label><input id="p-name" autoFocus value={f.name ?? ''} onChange={(e) => set('name', e.target.value)} required />
+        <label className="lbl" htmlFor="p-host">Host</label><div className="row"><input id="p-host" value={f.host ?? ''} onChange={(e) => set('host', e.target.value)} placeholder="192.168.1.51" required /><input type="number" value={f.port ?? 9100} onChange={(e) => set('port', Number(e.target.value))} style={{ width: 90 }} aria-label="Port" /></div>
+        <label className="lbl" htmlFor="p-dpi">DPI</label><select id="p-dpi" value={f.dpi ?? 300} onChange={(e) => set('dpi', Number(e.target.value))}><option value={203}>203</option><option value={300}>300</option><option value={600}>600</option></select>
+        <label className="lbl" htmlFor="p-media">Loaded media</label><select id="p-media" value={f.loaded_label_size_id ?? ''} onChange={(e) => set('loaded_label_size_id', e.target.value || null)}><option value="">unknown</option>{sizes.map((z) => <option key={z.id} value={z.id}>{z.name} · {z.variant}</option>)}</select>
+        <label className="lbl" htmlFor="p-dark">Darkness</label><div className="row"><input id="p-dark" type="range" min={0} max={30} value={f.darkness ?? 20} onChange={(e) => set('darkness', Number(e.target.value))} className="grow" /><b style={{ width: 24 }}>{f.darkness ?? 20}</b></div>
+        <label className="lbl" htmlFor="p-speed">Speed (ips)</label><input id="p-speed" type="number" min={1} max={14} value={f.print_speed_ips ?? 3} onChange={(e) => set('print_speed_ips', Number(e.target.value))} style={{ width: 80 }} />
+        <div className="lbl">Flags</div>
+        <div className="row"><label><input type="checkbox" checked={!!f.is_default} onChange={(e) => set('is_default', e.target.checked ? 1 : 0)} /> default printer</label><label><input type="checkbox" checked={!!f.ascii_safe} onChange={(e) => set('ascii_safe', e.target.checked ? 1 : 0)} /> ascii-safe (no Ω/µ glyphs)</label></div>
+        <div /><div className="row" style={{ justifyContent: 'flex-end' }}><button type="button" onClick={onClose}>Cancel</button><button type="submit" className="primary" disabled={m.isPending}>Save</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+/* ---------- Label sizes ---------- */
+function Sizes() {
+  const q = useLabelSizes();
+  const printers = usePrinters();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [editing, setEditing] = useState<Partial<LabelSize> | null>(null);
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['label-sizes'] });
+  const del = useMutation({ mutationFn: (id: string) => api.deleteLabelSize(id), onSuccess: () => { toast.ok('Size removed'); invalidate(); }, onError: (e) => toast.error(e) });
+  const save = useMutation({
+    mutationFn: (f: Partial<LabelSize>) => (f.id ? api.updateLabelSize(f.id, f) : api.createLabelSize(f as Partial<LabelSize> & { name: string; width_in: number; height_in: number })),
+    onSuccess: () => { toast.ok('Saved'); setEditing(null); invalidate(); }, onError: (e) => toast.error(e, 'Save failed'),
+  });
+  const variants: LabelSize['variant'][] = ['item', 'compartment', 'container-small', 'container-large', 'shelf', 'auto'];
+  return (
+    <div className="col">
+      <div className="row"><span className="muted small">Sizes in inches; dots are computed at 300 dpi. Built-in sizes cannot be deleted.</span><span className="spacer" /><button className="primary sm" onClick={() => setEditing({ variant: 'item' })}>+ Size</button></div>
+      {q.isLoading && <Spinner />}
+      {q.data && (
+        <div className="card pad0"><table className="grid">
+          <thead><tr><th>Name</th><th>Size (in)</th><th>Dots</th><th>Variant</th><th>Default printer</th><th></th></tr></thead>
+          <tbody>{q.data.map((z) => (
+            <tr key={z.id}><td><b>{z.name}</b> {z.is_builtin ? <span className="badge">built-in</span> : null}</td><td>{z.width_in} × {z.height_in}</td><td className="faint">{z.width_dots} × {z.height_dots}</td><td>{z.variant}</td>
+              <td>{printers.data?.find((p) => p.id === z.default_printer_id)?.name ?? <span className="faint">auto</span>}</td>
+              <td className="actions"><button className="sm" onClick={() => setEditing(z)}>Edit</button> <button className="ghost sm" disabled={!!z.is_builtin} onClick={() => del.mutate(z.id)} aria-label="Delete size">✕</button></td></tr>
+          ))}</tbody>
+        </table></div>
+      )}
+      {editing && (
+        <Modal title={editing.id ? `Edit ${editing.name}` : 'New label size'} onClose={() => setEditing(null)}>
+          <form className="form-grid" onSubmit={(e) => { e.preventDefault(); save.mutate(editing); }}>
+            <label className="lbl" htmlFor="z-name">Name</label><input id="z-name" autoFocus value={editing.name ?? ''} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required />
+            <label className="lbl">Width × height (in)</label><div className="row"><input type="number" step="0.05" min={0.25} value={editing.width_in ?? ''} onChange={(e) => setEditing({ ...editing, width_in: Number(e.target.value) })} style={{ width: 90 }} required aria-label="Width" /> × <input type="number" step="0.05" min={0.25} value={editing.height_in ?? ''} onChange={(e) => setEditing({ ...editing, height_in: Number(e.target.value) })} style={{ width: 90 }} required aria-label="Height" /></div>
+            <label className="lbl" htmlFor="z-var">Variant</label><select id="z-var" value={editing.variant ?? 'item'} onChange={(e) => setEditing({ ...editing, variant: e.target.value as LabelSize['variant'] })}>{variants.map((v) => <option key={v}>{v}</option>)}</select>
+            <label className="lbl" htmlFor="z-pr">Default printer</label><select id="z-pr" value={editing.default_printer_id ?? ''} onChange={(e) => setEditing({ ...editing, default_printer_id: e.target.value || null })}><option value="">auto (by loaded media)</option>{printers.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+            <div /><div className="row" style={{ justifyContent: 'flex-end' }}><button type="button" onClick={() => setEditing(null)}>Cancel</button><button type="submit" className="primary" disabled={save.isPending}>Save</button></div>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/* ---------- API keys ---------- */
+const PROVIDER_FOR: Record<string, string> = { anthropic_api_key: 'anthropic', google_ai_api_key: 'google', digikey_client_id: 'digikey', digikey_client_secret: 'digikey', mouser_api_key: 'mouser', nexar_client_id: 'octopart', nexar_client_secret: 'octopart', lcsc_api_key: 'lcsc', lcsc_api_secret: 'lcsc', rs_api_key: 'rs' };
+
+function ApiKeys() {
+  const st = useSettings();
+  if (st.isLoading) return <Spinner />;
+  if (st.error) return <ErrorBox error={st.error} />;
+  const secrets = st.data!.settings.filter((r) => r.is_secret);
+  const anyReentry = secrets.some((r) => r.needs_reentry);
+  return (
+    <div className="col">
+      <p className="small muted">Keys are encrypted at rest (AES-256-GCM, key derived from <code>INVENTORY_SECRET</code>) and never sent back to the browser. {anyReentry && <b style={{ color: 'var(--warn)' }}>Some keys could not be decrypted — INVENTORY_SECRET changed; re-enter them.</b>}</p>
+      <div className="card">{secrets.map((r) => <SecretRow key={r.key} row={r} />)}</div>
+    </div>
+  );
+}
+
+function SecretRow({ row }: { row: SettingRow }) {
+  const [v, setV] = useState('');
+  const [show, setShow] = useState(false);
+  const [testResult, setTestResult] = useState<string | null>(null);
+  const m = useSetting();
+  const provider = PROVIDER_FOR[row.key] ?? row.key.split('_')[0];
+  const test = useMutation({
+    mutationFn: () => api.testProvider(provider),
+    onSuccess: (r) => setTestResult(r.ok === false ? `✗ ${r.error ?? r.message ?? 'failed'}` : `✓ ${r.message ?? 'OK'}`),
+    onError: (e) => setTestResult(`✗ ${notAvailable(e) ? 'test route not available yet' : errorMessage(e)}`),
+  });
+  return (
+    <div className={s.keyRow}>
+      <div><b>{row.label ?? row.key}</b><div className="small faint mono">{row.key}</div></div>
+      <div className="col" style={{ gap: 4 }}>
+        <div className="row nowrap">
+          <input type={show ? 'text' : 'password'} value={v} onChange={(e) => setV(e.target.value)} placeholder={row.configured ? 'enter a new value to replace' : 'paste key…'} className="grow" autoComplete="off" />
+          <button className="ghost sm" onClick={() => setShow((x) => !x)} aria-label={show ? 'Hide' : 'Show'}>{show ? '🙈' : '👁'}</button>
+          <button className="sm primary" disabled={!v || m.isPending} onClick={() => { m.mutate({ [row.key]: v }); setV(''); }}>Save</button>
+        </div>
+        <div className={s.status}>
+          {row.configured ? <>Configured{row.last4 ? <> · ends in <span className="mono">••••{row.last4}</span></> : null}{row.updated_at ? ` · updated ${fmtDate(row.updated_at, false)}` : ''}</> : <span className="faint">Not configured</span>}
+          {row.needs_reentry && <span className="badge warn" style={{ marginLeft: 6 }}>needs re-entry</span>}
+          {testResult && <span style={{ marginLeft: 8 }}>{testResult}</span>}
+        </div>
+      </div>
+      <div className="row nowrap">
+        <button className="sm" disabled={!row.configured || test.isPending} onClick={() => { setTestResult(null); test.mutate(); }}>{test.isPending ? '…' : 'Test'}</button>
+        <button className="ghost sm" disabled={!row.configured} onClick={() => m.mutate({ [row.key]: null })}>Remove</button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Suppliers ---------- */
+function Suppliers() {
+  const st = useSettings();
+  const m = useSetting();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const health = useQuery({ queryKey: ['suppliers', 'status'], queryFn: api.supplierStatus, retry: false });
+  const reset = useMutation({ mutationFn: (id: string) => api.resetSupplier(id), onSuccess: () => { toast.ok('Cooldown reset'); qc.invalidateQueries({ queryKey: ['suppliers'] }); }, onError: (e) => toast.error(e) });
+  const ids = ['rs', 'digikey', 'mouser', 'octopart', 'lcsc'];
+  const statusOf = (id: string): SupplierStatus | undefined => health.data?.find((h) => h.id === id);
+  return (
+    <div className="col">
+      {health.error ? <ErrorBox error={health.error} prefix="Supplier status" /> : null}
+      <div className="card pad0"><table className="grid">
+        <thead><tr><th>Supplier</th><th>Enabled</th><th>Mode</th><th>Health</th><th></th></tr></thead>
+        <tbody>{ids.map((id) => {
+          const row = rowFor(st.data?.settings, `supplier_enabled_${id}`);
+          const on = row ? row.value !== '0' && row.value !== 'false' : true;
+          const h = statusOf(id);
+          const cooling = h?.cooldown_until && new Date(h.cooldown_until) > new Date();
+          return (
+            <tr key={id}>
+              <td><b>{id}</b></td>
+              <td><label><input type="checkbox" checked={on} onChange={(e) => m.mutate({ [`supplier_enabled_${id}`]: e.target.checked ? '1' : '0' })} /> {on ? 'on' : 'off'}</label></td>
+              <td>{h ? <span className={`badge ${h.mode === 'api' ? 'ok' : h.mode === 'scrape' ? 'warn' : ''}`}>{h.mode}</span> : <span className="faint">—</span>}</td>
+              <td className="small">{h ? <>{h.last_success_at ? <span className="ok">ok {fmtAgo(h.last_success_at)}</span> : <span className="faint">no successful call yet</span>}{h.last_error && <div style={{ color: 'var(--danger)' }}>{h.last_error} <span className="faint">({fmtAgo(h.last_error_at)})</span></div>}{cooling && <div className="warn">cooling down until {fmtDate(h.cooldown_until)}</div>}</> : ''}</td>
+              <td className="actions">{(cooling || h?.last_error) && <button className="sm" onClick={() => reset.mutate(id)}>Reset cooldown</button>}</td>
+            </tr>
+          );
+        })}</tbody>
+      </table></div>
+      <div className="card form-grid">
+        <TextSetting k="supplier_country" label="Country" placeholder="GB" hint="ISO country for pricing/stock" />
+        <TextSetting k="supplier_currency" label="Currency" placeholder="GBP" />
+      </div>
+      <p className="small muted">API credentials live under <b>API keys</b>. Suppliers without keys fall back to scrape mode where available.</p>
+    </div>
+  );
+}
+
+/* ---------- AI ---------- */
+function Ai() {
+  const st = useSettings();
+  const spend = st.data?.spend;
+  return (
+    <div className="col">
+      {spend && (
+        <div className={s.spend}>
+          {(['today', 'week', 'month', 'all_time'] as const).map((k) => <div key={k} className="card"><span className="small muted">{k.replace('_', ' ')}</span><b>{fmtUsd(spend[k].cost_usd)}</b><span className="small faint">{spend[k].calls} calls · {spend[k].input_tokens + spend[k].output_tokens} tokens</span></div>)}
+        </div>
+      )}
+      <div className="card form-grid">
+        <SelectSetting k="ai_default_provider" label="Default provider" options={[['anthropic', 'Anthropic'], ['google', 'Google']]} />
+        <TextSetting k="ai_anthropic_model" label="Anthropic model" placeholder="claude-sonnet-4-5" />
+        <TextSetting k="ai_google_model" label="Google model" placeholder="gemini-2.5-flash" />
+        <BoolSetting k="ai_classify_fallback" label="Classify fallback" hint="ask the model to classify supplier results the rules cannot" />
+      </div>
+      <p className="small muted">Keys are entered under <b>API keys</b>. Photo identification and classification record their cost per call; totals above come from that log.</p>
+    </div>
+  );
+}
+
+/* ---------- Labels ---------- */
+function LabelSettings() {
+  const sizes = useLabelSizes();
+  return (
+    <div className="card form-grid">
+      <SelectSetting k="default_item_label_size_id" label="Default item label size" options={(sizes.data ?? []).map((z) => [z.id, `${z.name} · ${z.variant}`])} />
+      <TextSetting k="label_header_text" label="Header text" placeholder="WORKSHOP" hint="printed on large container labels" />
+      <TextSetting k="label_owner_initials" label="Initials" placeholder="RK" />
+      <BoolSetting k="labelary_enabled" label="Labelary previews" hint="PNG previews via api.labelary.com (ZPL leaves the LAN); SVG previews are always local" />
+      <BoolSetting k="auto_print_on_save" label="Auto-print on save" hint="print the item label right after saving a new item" />
+    </div>
+  );
+}
+
+/* ---------- General ---------- */
+function General() {
+  const health = useQuery({ queryKey: ['health'], queryFn: api.health });
+  return (
+    <div className="col">
+      <div className="card form-grid">
+        <TextSetting k="public_url" label="Public URL" placeholder={health.data?.publicUrl ?? 'https://inventory.example.com'} hint="used in QR codes; overrides PUBLIC_URL from the environment" type="url" />
+      </div>
+      {health.data && <div className="small faint">server {health.data.version} · {health.data.counts.items} items · {health.data.counts.containers} containers · {health.data.counts.categories} categories · time {fmtDate(health.data.time)}</div>}
+    </div>
+  );
+}

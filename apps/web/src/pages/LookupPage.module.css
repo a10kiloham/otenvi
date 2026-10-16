@@ -1,0 +1,12 @@
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.card { display: grid; grid-template-columns: 96px 1fr; gap: 10px; }
+.img { width: 96px; height: 96px; object-fit: contain; background: #fff; border-radius: 6px; border: 1px solid var(--border); }
+.imgPh { width: 96px; height: 96px; display: grid; place-items: center; color: var(--fg-faint); background: var(--bg-sunken); border-radius: 6px; font-size: 11px; }
+.parts { margin: 6px 0; font-size: 12.5px; }
+.parts td { padding: 1px 6px 1px 0; }
+.health { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; background: var(--fg-faint); }
+.dot.ok { background: var(--ok); }
+.dot.err { background: var(--danger); }
+.dot.cool { background: var(--warn); }
+.preview { max-height: 220px; max-width: 100%; border-radius: 6px; }

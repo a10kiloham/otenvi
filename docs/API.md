@@ -9,7 +9,7 @@ Types live in `packages/shared/src/types.ts` — **treat that file as the source
 | `GET /api/health` | `{ok, version, time, publicUrl, counts}` |
 | `GET /api/stats` | dashboard counters |
 | `GET /api/search?q=&category=&container=&limit=&status=` | `SearchResponse` (results, containers, facets, parsed) |
-| `GET /api/parse?q=` | `ParsedQuery` (used by "Add manually") |
+| `GET /api/parse?q=` | `ParsedQuery` (used by "Add manually"); numeric params are SI (lengths in metres) — convert to mm for `params` |
 | `GET /api/resolve/:code` | `{kind:'item'|'container', id, short_code, name}` |
 | `GET /api/by-code/:code` | `{kind, item}` or `{kind, container}` fully hydrated |
 | `GET /q/:code` | 302 → `/items/:id` or `/containers/:id` |
@@ -19,7 +19,7 @@ Types live in `packages/shared/src/types.ts` — **treat that file as the source
 ## Items
 | Route | Notes |
 |---|---|
-| `GET /api/items?category_id&subtree=1&container_id(=none)&status&unprinted=1&q&limit&offset&sort&created_after&low_stock=1` | `{items, total}` |
+| `GET /api/items?category_id&subtree=1&container_id(=none)&status&unprinted=1&q&limit&offset&sort&created_after&low_stock=1` | `{items, total}`; `sort` = `updated` (default) \| `created` \| `name` \| `qty` \| `category` |
 | `POST /api/items` | body `ItemInput` (see `routes/items.ts` zod schema). `params` is a free object. `category_code` accepted instead of `category_id`. Name auto-composed when omitted. Optional `image_url` (any URL or `/api/img/<hash>`) is fetched server-side and stored as the item image. |
 | `GET /api/items/:id` | `Item & {schema: ParamDef[], form: {fields, extraKeys}}` — `form` has ranked value suggestions per field |
 | `PATCH /api/items/:id` | partial `ItemInput` |

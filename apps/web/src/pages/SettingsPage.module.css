@@ -1,0 +1,6 @@
+.keyRow { display: grid; grid-template-columns: 200px 1fr auto; gap: 8px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.keyRow:last-child { border-bottom: 0; }
+@media (max-width: 760px) { .keyRow { grid-template-columns: 1fr; } }
+.status { font-size: 12.5px; color: var(--fg-muted); }
+.spend { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.spend b { display: block; font-size: 20px; }

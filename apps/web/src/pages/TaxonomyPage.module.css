@@ -1,0 +1,19 @@
+.tree { list-style: none; margin: 0; padding: 0; font-size: 13.5px; }
+.tree ul { list-style: none; margin: 0; padding-left: 14px; }
+.node { display: flex; align-items: center; gap: 4px; padding: 2px 6px 2px 2px; border-radius: var(--radius-sm); cursor: pointer; min-height: 26px; }
+.node:hover { background: var(--bg-sunken); }
+.node.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.node.over { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.toggle { width: 18px; height: 18px; border: 0; background: transparent; padding: 0; min-height: 0; color: var(--fg-faint); font-size: 10px; }
+.toggle.leaf { visibility: hidden; }
+.code { font-family: var(--mono); font-size: 10.5px; color: var(--fg-faint); min-width: 32px; }
+.count { color: var(--fg-faint); font-size: 11px; margin-left: auto; }
+.schema td { vertical-align: top; padding: 4px 4px; }
+.schema input[type="text"], .schema select { min-height: 28px; padding: 2px 6px; font-size: 13px; }
+.schema .key { width: 110px; }
+.schema .unit { width: 54px; }
+.schema .tol { width: 54px; }
+.enumChips { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; max-width: 320px; }
+.enumChip { background: var(--bg-sunken); border-radius: 999px; padding: 0 6px; font-size: 11.5px; display: inline-flex; gap: 2px; align-items: center; }
+.enumChip button { border: 0; background: none; padding: 0 2px; min-height: 0; color: var(--fg-muted); cursor: pointer; }
+.side { position: sticky; top: calc(var(--nav-h) + 12px); max-height: calc(100vh - var(--nav-h) - 24px); overflow-y: auto; }

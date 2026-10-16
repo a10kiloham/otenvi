@@ -1,0 +1,38 @@
+.shell { min-height: 100%; display: flex; flex-direction: column; }
+.nav {
+  height: var(--nav-h); display: flex; align-items: center; gap: 4px; padding: 0 12px;
+  background: var(--bg-elev); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20;
+}
+.brand { font-weight: 700; margin-right: 12px; color: var(--fg); display: inline-flex; align-items: center; gap: 8px; }
+.brand:hover { text-decoration: none; }
+.links { display: flex; gap: 2px; overflow-x: auto; flex: 1; scrollbar-width: none; }
+.links::-webkit-scrollbar { display: none; }
+.link { padding: 5px 10px; border-radius: var(--radius-sm); color: var(--fg-muted); white-space: nowrap; }
+.link:hover { background: var(--bg-sunken); text-decoration: none; color: var(--fg); }
+.active { color: var(--fg); background: var(--bg-sunken); font-weight: 600; }
+.hint { display: none; color: var(--fg-faint); font-size: 11px; margin-left: 4px; }
+@media (min-width: 1100px) { .hint { display: inline; } }
+.main { flex: 1; display: flex; flex-direction: column; }
+.toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 100; max-width: min(420px, calc(100vw - 32px)); }
+.toast {
+  background: var(--bg-elev); border: 1px solid var(--border-strong); border-left-width: 4px; border-radius: var(--radius);
+  padding: 8px 12px; box-shadow: var(--shadow); display: flex; gap: 10px; align-items: center;
+}
+.toast[data-kind="ok"] { border-left-color: var(--ok); }
+.toast[data-kind="error"] { border-left-color: var(--danger); }
+.toast[data-kind="warn"] { border-left-color: var(--warn); }
+.toast[data-kind="info"] { border-left-color: var(--accent); }
+.drawer {
+  position: fixed; top: var(--nav-h); right: 0; bottom: 0; width: min(380px, 100vw); background: var(--bg-elev);
+  border-left: 1px solid var(--border); box-shadow: var(--shadow); z-index: 30; display: flex; flex-direction: column;
+}
+.drawerHead { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.drawerBody { overflow-y: auto; padding: 8px 12px; flex: 1; }
+.event { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.event:last-child { border-bottom: 0; }
+@media (max-width: 900px) {
+  .nav { padding: 0 8px; gap: 2px; }
+  .brand span { display: none; }
+  .link { padding: 5px 7px; font-size: 13px; }
+  .activityLabel { display: none; }
+}

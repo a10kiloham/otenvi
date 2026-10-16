@@ -1,0 +1,10 @@
+.group { margin-bottom: 14px; }
+.groupHead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; background: var(--bg-sunken); border-radius: var(--radius) var(--radius) 0 0; }
+.catHead { padding: 4px 10px; font-size: 12px; color: var(--fg-muted); background: var(--bg-elev); border-top: 1px solid var(--border); }
+.row { display: grid; grid-template-columns: 24px 72px 1fr auto; gap: 10px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--border); }
+.row:hover { background: var(--bg-sunken); }
+.mini { width: 72px; height: 48px; object-fit: contain; background: #fff; border: 1px solid var(--border); border-radius: 3px; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.gItem img { width: 100%; background: #fff; border: 1px solid var(--border); border-radius: 4px; }
+.progress { height: 8px; background: var(--bg-sunken); border-radius: 4px; overflow: hidden; }
+.progress > div { height: 100%; background: var(--accent); transition: width 0.2s; }
