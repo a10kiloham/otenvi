@@ -75,12 +75,16 @@ Types live in `packages/shared/src/types.ts` — **treat that file as the source
 | `GET /api/labels/:kind/:id/fields?size=` | `LabelFields` used for the label (debug + CSV parity) |
 | `POST /api/print` `{targets:[{kind,id}], printer_id?, size_id?, copies?, confirm_mismatch?}` | `{job_ids, printer, media_mismatch, sent, error?}`; when media mismatches and `confirm_mismatch` is not true → 409 `{error, code:'media_mismatch', printer, loaded, requested}` |
 | `POST /api/print/raw` `{zpl, printer_id}` | send arbitrary ZPL (test sheet, debugging) |
-| `GET /api/print/queue?category=&container=&created_after=` | unprinted items/containers grouped by label size |
+| `GET /api/print/queue?category=&container=&created_after=` | `{groups:[{size, items[], containers[]}], total_items, total_containers}` |
 | `GET /api/print/jobs?limit=` | send log |
-| `GET /api/print/stream?targets=...&printer_id=` | SSE progress for bulk |
+| `GET /api/print/stream?targets=item:ID,container:ID&printer_id=&size_id=&copies=&confirm_mismatch=1` | SSE: `start{total,batches,printer}`, `batch{batch,sent,total,bytes,ms}`, `error`, `done{sent,failed,total,job_ids}`, then `result` or `mismatch` |
 | `GET /api/labels/export.zpl?ids=item:ID,container:ID,...&size=` | one file |
 | `GET /api/labels/export.csv?ids=...` | one row per label, columns = `LabelFields` keys |
-| `GET /api/labels/test-sheet.zpl?size=` / `POST /api/printers/:id/test` | calibration sheet |
+| `GET /api/labels/test-sheet.zpl?size=` / `POST /api/printers/:id/test?size=` | calibration sheet |
+| `GET /api/labels/designs` | `{designs, sizes, pictograms, styles}` for the gallery |
+| `GET /api/labels/gallery.svg?pictogram=&params=&size=&rev=` | one pictogram rendered large |
+| `GET /api/printers/:id/status` | TCP probe + parsed `~HS` host status |
+| `GET /api/printers/:id/jobs` | recent jobs for one printer |
 
 ## Supplier lookup (lookup milestone)
 | Route | Notes |

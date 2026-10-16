@@ -46,14 +46,14 @@ The taxonomy and the set of item attributes **will** change. Everything is desig
 
 | # | Milestone | Status |
 |---|-----------|--------|
-| 1 | Skeleton & infra: workspace, server, migrations, settings + secrets, printers CRUD, Docker/Compose/Caddy snippet | |
-| 2 | Core model & search: containers tree, items, taxonomy seed, field registry, params normalisation, FTS trigram, parametric search, short codes, demo seed, tests | |
-| 3 | ZPL engine & printing: `packages/zpl`, all designs, pictograms, SVG + Labelary preview, TCP print, test sheet, bulk export | |
-| 4 | Supplier lookup: adapters, orchestrator, SSE stream, image proxy, classifier | |
-| 5 | AI identify: Claude + Gemini, spend tracking | |
-| 6 | Web front end: search, items, containers, labels, taxonomy, import/export, settings | |
-| 7 | iOS app: Quick Add, Scan/Move, Find, Places, Settings, universal links, EAS config | |
-| 8 | Polish & docs | |
+| 1 | Skeleton & infra: workspace, server, migrations, settings + secrets, printers CRUD, Docker/Compose/Caddy snippet | done 2026-10-16 |
+| 2 | Core model & search: containers tree, items, taxonomy seed, field registry, params normalisation, FTS trigram, parametric search, short codes, demo seed, tests | done 2026-10-16 |
+| 3 | ZPL engine & printing: `packages/zpl`, all designs, pictograms, SVG + Labelary preview, TCP print, test sheet, bulk export | done 2026-10-16 — **awaiting physical test print** |
+| 4 | Supplier lookup: adapters, orchestrator, SSE stream, image proxy, classifier | done 2026-10-16 (LCSC live; RS/Digi-Key/Mouser blocked without keys) |
+| 5 | AI identify: Claude + Gemini, spend tracking | done 2026-10-16 (needs API keys in Settings) |
+| 6 | Web front end: search, items, containers, labels, taxonomy, import/export, settings | done 2026-10-16 |
+| 7 | iOS app: Quick Add, Scan/Move, Find, Places, Settings, universal links, EAS config | code done 2026-10-16 — needs `eas build` on a Mac/EAS account |
+| 8 | Polish & docs | in progress |
 
 **Checkpoint after milestone 3 (needs the user):** print `scripts/print-test-sheet.ts` output on
 the real ZD621t printers and feed back darkness/speed/glyph/size observations. Everything after

@@ -147,12 +147,17 @@ function BulkProgress({ targets, printer_id, size_id, sizes, onClose }: { target
   const [confirmed, setConfirmed] = useState(false);
   const toast = useToast();
   const started = useRef(false);
+  const labelOf = (v: LabelSize | string | null) => (!v ? 'unknown' : typeof v === 'string' ? sizeName(sizes, v) : v.name);
   useEffect(() => {
     if (started.current) return; started.current = true;
     const h = subscribe(api.printStreamUrl(targets, printer_id, size_id), (name, data) => {
       const d = (data ?? {}) as Record<string, unknown>;
-      if (name === 'done' || d.done === true) { setDone(targets.length); setState('done'); h.close(); return; }
-      if (name === 'error' || d.error) { setLog((l) => [...l, String(d.error ?? d.message ?? 'error')]); if (d.code === 'media_mismatch') setState('mismatch'); else setState('error'); return; }
+      if (name === 'mismatch' || d.code === 'media_mismatch') { setState('mismatch'); setLog((l) => [...l, `Printer has ${labelOf((d.loaded as any) ?? null)} loaded, labels want ${labelOf((d.requested as any) ?? null)}`]); h.close(); return; }
+      if (name === 'result') { if (typeof d.sent === 'number') setDone(d.sent); if (d.error) { setLog((l) => [...l, String(d.error)]); setState('error'); } else setState('done'); h.close(); return; }
+      if (name === 'done' || d.done === true) { if (typeof d.sent === 'number') setDone(d.sent); else setDone(targets.length); setState((st) => (st === 'running' ? 'done' : st)); return; }
+      if (name === 'error' || (d.error && name !== 'batch')) { setLog((l) => [...l, String(d.error ?? d.message ?? 'error')]); setState('error'); return; }
+      if (name === 'start' && typeof d.batches === 'number') setLog((l) => [...l, `Sending ${d.total} label(s) to ${d.printer} in ${d.batches} batch(es)`]);
+      if (name === 'batch' && typeof d.batch === 'number') setLog((l) => [...l, `Batch ${d.batch} sent (${d.bytes} bytes, ${d.ms} ms)`]);
       const n = typeof d.sent === 'number' ? d.sent : typeof d.done === 'number' ? d.done : typeof d.index === 'number' ? d.index + 1 : null;
       if (n !== null) setDone(n);
       if (typeof d.message === 'string') setLog((l) => [...l, d.message as string]);
@@ -163,10 +168,9 @@ function BulkProgress({ targets, printer_id, size_id, sizes, onClose }: { target
         try { const r = await api.print({ targets, printer_id, size_id, confirm_mismatch: confirmed || undefined }); setDone(r.sent ?? targets.length); setState('done'); if (r.error) setLog((l) => [...l, r.error!]); }
         catch (e) { if (isMediaMismatch(e)) { setState('mismatch'); setLog((l) => [...l, `Printer has ${labelOf(e.body.loaded)} loaded, labels want ${labelOf(e.body.requested)}`]); } else { setState('error'); setLog((l) => [...l, (e as Error).message]); } }
       } else setState((st) => (st === 'running' ? 'done' : st));
-    }, ['progress', 'sent', 'job', 'done', 'error']);
+    }, ['start', 'batch', 'progress', 'sent', 'job', 'done', 'error', 'result', 'mismatch']);
     return () => h.close();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const labelOf = (v: LabelSize | string | null) => (!v ? 'unknown' : typeof v === 'string' ? sizeName(sizes, v) : v.name);
   const override = async () => {
     setConfirmed(true); setState('running'); setLog([]);
     try { const r = await api.print({ targets, printer_id, size_id, confirm_mismatch: true }); setDone(r.sent ?? targets.length); setState('done'); } catch (e) { setState('error'); setLog((l) => [...l, (e as Error).message]); toast.error(e, 'Print'); }

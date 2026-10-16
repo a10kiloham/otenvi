@@ -3,7 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "packageManager": "pnpm@10.18.1",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "pnpm -r --parallel --filter @inventory/server --filter @inventory/web dev",
     "dev:server": "pnpm --filter @inventory/server dev",
@@ -19,5 +21,11 @@
     "typescript": "^5.9.3",
     "vitest": "^3.2.4",
     "tsx": "^4.20.6"
+  },
+  "pnpm": {
+    "overrides": {
+      "react": "19.3.0",
+      "react-dom": "19.3.0"
+    }
   }
 }

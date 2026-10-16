@@ -160,7 +160,19 @@ export const api = {
   labelFields: (kind: 'item' | 'container', id: string, size?: string | null) => get<LabelFields>(`/api/labels/${kind}/${id}/fields${qs({ size })}`),
   print: (body: PrintRequest) => post<PrintResponse>('/api/print', body),
   printRaw: (zpl: string, printer_id: string) => post<PrintResponse>('/api/print/raw', { zpl, printer_id }),
-  printQueue: (p: { category?: string; container?: string; created_after?: string } = {}) => get<QueueResponse>(`/api/print/queue${qs(p)}`),
+  printQueue: async (p: { category?: string; container?: string; created_after?: string } = {}): Promise<QueueResponse> => {
+    // server shape: { groups: [{ size, items[], containers[] }], total_items, total_containers }
+    const raw = await get<any>(`/api/print/queue${qs(p)}`);
+    const groups = (raw.groups ?? []).map((g: any) => ({
+      size_id: g.size?.id ?? g.size_id ?? '',
+      size: g.size,
+      entries: [
+        ...(g.items ?? g.entries ?? []).map((e: any) => ({ kind: e.kind ?? 'item', ...e, size_id: g.size?.id ?? g.size_id ?? e.size_id })),
+        ...(g.containers ?? []).map((e: any) => ({ kind: 'container', ...e, size_id: g.size?.id ?? g.size_id ?? e.label_size_id })),
+      ],
+    }));
+    return { items: raw.items ?? [], containers: raw.containers ?? [], groups, note: raw.note };
+  },
   printJobs: (limit = 50) => get<PrintJob[]>(`/api/print/jobs${qs({ limit })}`),
   printStreamUrl: (targets: Array<{ kind: string; id: string }>, printer_id?: string, size_id?: string, copies?: number) =>
     `/api/print/stream${qs({ targets: targets.map((t) => `${t.kind}:${t.id}`).join(','), printer_id, size_id, copies })}`,
