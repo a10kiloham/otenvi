@@ -7,29 +7,68 @@
     "icon": "./assets/images/icon.png",
     "scheme": "inventory",
     "userInterfaceStyle": "automatic",
-    "runtimeVersion": { "policy": "appVersion" },
-    "updates": { "url": "https://u.expo.dev/00000000-0000-0000-0000-000000000000" },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "ios": {
       "bundleIdentifier": "com.example.otenvi",
       "supportsTablet": false,
-      "associatedDomains": ["applinks:otenvi.example.com"],
+      "associatedDomains": [
+        "applinks:otenvi.example.com",
+        "applinks:otenvi.example.com"
+      ],
       "infoPlist": {
         "NSCameraUsageDescription": "The camera scans barcodes and QR labels and photographs parts to identify them.",
         "NSPhotoLibraryUsageDescription": "Pick an existing photo of a part to identify it or attach it to an item.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "config": { "usesNonExemptEncryption": false }
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.example.otenvi",
-      "adaptiveIcon": { "foregroundImage": "./assets/images/adaptive-icon.png", "backgroundColor": "#111827" },
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#111827"
+      },
       "intentFilters": [
         {
           "action": "VIEW",
           "autoVerify": true,
-          "data": [{ "scheme": "https", "host": "otenvi.example.com", "pathPrefix": "/q" }],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "data": [
+            {
+              "scheme": "https",
+              "host": "otenvi.example.com",
+              "pathPrefix": "/q"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        },
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "otenvi.example.com",
+              "pathPrefix": "/q"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
+      ],
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "plugins": [
@@ -39,7 +78,14 @@
       "expo-font",
       [
         "expo-splash-screen",
-        { "backgroundColor": "#111827", "image": "./assets/images/splash-icon.png", "imageWidth": 120, "dark": { "backgroundColor": "#000000" } }
+        {
+          "backgroundColor": "#111827",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 120,
+          "dark": {
+            "backgroundColor": "#000000"
+          }
+        }
       ],
       [
         "expo-camera",
@@ -50,13 +96,29 @@
       ],
       [
         "expo-image-picker",
-        { "photosPermission": "Pick an existing photo of a part to identify it or attach it to an item.", "cameraPermission": "Photograph parts to identify them." }
+        {
+          "photosPermission": "Pick an existing photo of a part to identify it or attach it to an item.",
+          "cameraPermission": "Photograph parts to identify them."
+        }
       ]
     ],
-    "experiments": { "typedRoutes": true },
+    "experiments": {
+      "typedRoutes": true
+    },
     "extra": {
       "defaultServerUrl": "https://otenvi.example.com",
-      "eas": { "projectId": "00000000-0000-0000-0000-000000000000" }
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    "owner": "example-owner",
+    "updates": {
+      "url": "https://u.expo.dev/00000000-0000-0000-0000-000000000000"
     }
   }
 }
