@@ -165,6 +165,7 @@ export const endpoints = {
 
   lookup: (query: string, hint?: string) => api<LookupResponse>('/api/lookup', { method: 'POST', body: { query, hint }, timeoutMs: 45000 }),
   identify: (form: FormData) => api<IdentifyResponse>('/api/identify', { method: 'POST', body: form, timeoutMs: 60000 }),
+  identifyProviders: () => api<{ configured: string[] }>('/api/identify/providers'),
 };
 
 /** URLs for images that <Image> loads directly (need the key header when configured). */

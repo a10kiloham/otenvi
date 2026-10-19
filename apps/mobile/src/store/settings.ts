@@ -22,7 +22,30 @@ export interface Settings {
   aiProvider: 'anthropic' | 'google' | null;
   torchDefault: boolean;
   haptics: boolean;
+  /** last "Sync from server": key status + AI defaults, so the app knows what the server can do */
+  serverSync: ServerSync | null;
   loaded: boolean;
+}
+
+export interface ServerKeyStatus {
+  key: string;
+  label: string;
+  group: string;
+  configured: boolean;
+  last4: string | null;
+  needs_reentry: boolean;
+  updated_at: string | null;
+}
+
+export interface ServerSync {
+  at: string;
+  serverUrl: string;
+  keys: ServerKeyStatus[];
+  configuredProviders: Array<'anthropic' | 'google'>;
+  aiDefaultProvider: 'anthropic' | 'google' | null;
+  aiModels: { anthropic: string | null; google: string | null };
+  defaultItemLabelSizeId: string | null;
+  defaultPrinterId: string | null;
 }
 
 const SECURE_KEYS: Array<keyof Settings> = ['serverUrl', 'apiKey'];
@@ -38,6 +61,7 @@ export const settingsStore = createStore<Settings>({
   aiProvider: null,
   torchDefault: false,
   haptics: true,
+  serverSync: null,
   loaded: false,
 });
 

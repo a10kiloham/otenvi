@@ -12,6 +12,7 @@ import { ToastHost } from '@/components/ToastHost';
 import { palette } from '@/lib/theme';
 import { loadPlace } from '@/store/place';
 import { loadSettings } from '@/store/settings';
+import { syncFromServer } from '@/store/sync';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -32,6 +33,8 @@ export default function RootLayout() {
       .finally(() => {
         setReady(true);
         SplashScreen.hideAsync().catch(() => {});
+        // background refresh of server-side key status / defaults; failures are silent (offline, wrong URL)
+        syncFromServer().catch(() => {});
       });
   }, []);
   if (!ready) return null;

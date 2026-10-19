@@ -15,6 +15,7 @@ import { haptic } from '@/lib/haptics';
 import { space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { DEFAULT_SERVER_URL, normaliseServerUrl, updateSettings, useSettings } from '@/store/settings';
+import { syncFromServer } from '@/store/sync';
 
 export default function SettingsScreen() {
   const t = useTheme();
@@ -24,6 +25,22 @@ export default function SettingsScreen() {
   const [url, setUrl] = useState(s.serverUrl);
   const [key, setKey] = useState(s.apiKey);
   const [testing, setTesting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const doSync = async () => {
+    setSyncing(true);
+    try {
+      const r = await syncFromServer();
+      qc.invalidateQueries();
+      const n = r.sync.keys.filter((k) => k.configured).length;
+      toast(`Synced: ${n} key${n === 1 ? '' : 's'} configured on the server${r.applied.length ? ` · ${r.applied.join(', ')}` : ''}`, { kind: 'success' });
+      haptic.success();
+    } catch (e) {
+      toast(`Sync failed: ${errorMessage(e)}`, { kind: 'error' });
+      haptic.error();
+    } finally {
+      setSyncing(false);
+    }
+  };
   const [health, setHealth] = useState<string | null>(null);
   const printers = usePrinters();
   const sizes = useLabelSizes();
@@ -149,7 +166,31 @@ export default function SettingsScreen() {
               <Txt>Haptics</Txt>
               <Switch value={s.haptics} onValueChange={(v) => updateSettings({ haptics: v })} trackColor={{ true: t.accent }} />
             </Row>
-            <Button title="API keys are managed in the web Settings" icon="open-outline" small onPress={() => Linking.openURL(`${s.serverUrl}/settings`)} />
+          </Card>
+        </Section>
+
+        <Section title="API keys (server)">
+          <Card style={{ gap: space.sm }}>
+            <Txt muted size={12}>Keys live on the server and never leave it. Syncing pulls their status, the default AI provider and printer defaults into this app.</Txt>
+            {(s.serverSync?.keys ?? []).filter((k) => k.group === 'ai' || k.group === 'suppliers').map((k) => (
+              <Row key={k.key} style={{ justifyContent: 'space-between' }}>
+                <Txt size={13}>{k.label}</Txt>
+                <Txt mono size={12} color={k.needs_reentry ? t.danger : k.configured ? t.success : t.muted}>
+                  {k.needs_reentry ? 'needs re-entry' : k.configured ? `••••${k.last4 ?? ''}` : 'not set'}
+                </Txt>
+              </Row>
+            ))}
+            {s.serverSync ? (
+              <Txt muted size={12}>
+                AI default: {s.serverSync.aiDefaultProvider === 'google' ? `Gemini (${s.serverSync.aiModels.google ?? '?'})` : `Claude (${s.serverSync.aiModels.anthropic ?? '?'})`} · synced {new Date(s.serverSync.at).toLocaleString()}
+              </Txt>
+            ) : (
+              <Txt muted size={12}>Not synced yet.</Txt>
+            )}
+            <Row>
+              <Button title="Sync from server" icon="sync-outline" variant="primary" small loading={syncing} onPress={doSync} />
+              <Button title="Edit keys (web)" icon="open-outline" small onPress={() => Linking.openURL(`${s.serverUrl}/settings/keys`)} />
+            </Row>
           </Card>
         </Section>
 

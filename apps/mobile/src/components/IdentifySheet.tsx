@@ -10,13 +10,17 @@ import { errorMessage, isNotFound } from '@/api/client';
 import { endpoints, imageFormData } from '@/api/endpoints';
 import { radius, space, useTheme } from '@/lib/theme';
 import { useSettings } from '@/store/settings';
+import { availableProviders } from '@/store/sync';
 import { BottomSheet } from './BottomSheet';
 import { Badge, Button, Card, Chip, Loading, Row, Txt } from './ui';
 
 export function IdentifySheet({ imageUri, onClose, onLookup, onAdd }: { imageUri: string | null; onClose: () => void; onLookup: (terms: string, c: IdentifyCandidate, token: string) => void; onAdd: (c: IdentifyCandidate, token: string) => void }) {
   const t = useTheme();
   const defaultProvider = useSettings((s) => s.aiProvider);
-  const [provider, setProvider] = useState<'anthropic' | 'google' | null>(defaultProvider);
+  const sync = useSettings((s) => s.serverSync);
+  const offered = availableProviders(sync);
+  const initial = defaultProvider && offered.includes(defaultProvider) ? defaultProvider : sync?.aiDefaultProvider && offered.includes(sync.aiDefaultProvider) ? sync.aiDefaultProvider : offered.length === 1 ? offered[0] : null;
+  const [provider, setProvider] = useState<'anthropic' | 'google' | null>(initial);
   const [res, setRes] = useState<IdentifyResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -47,8 +51,8 @@ export function IdentifySheet({ imageUri, onClose, onLookup, onAdd }: { imageUri
           <Image source={{ uri: imageUri }} style={{ width: 96, height: 96, borderRadius: radius.md }} contentFit="cover" />
           <View style={{ flex: 1, gap: 6 }}>
             <Row>
-              <Chip small label="Claude" selected={(provider ?? 'anthropic') === 'anthropic'} onPress={() => setProvider('anthropic')} />
-              <Chip small label="Gemini" selected={provider === 'google'} onPress={() => setProvider('google')} />
+              {offered.includes('anthropic') ? <Chip small label="Claude" selected={(provider ?? offered[0]) === 'anthropic'} onPress={() => setProvider('anthropic')} /> : null}
+              {offered.includes('google') ? <Chip small label="Gemini" selected={(provider ?? offered[0]) === 'google'} onPress={() => setProvider('google')} /> : null}
             </Row>
             {res ? <Txt muted size={12}>{res.model} · ${res.usage.cost_usd.toFixed(4)}</Txt> : null}
             <Button title="Add without AI" small icon="create-outline" onPress={() => onAdd({ name: '', category_path_guess: '', params_guess: {}, manufacturer_guess: null, mpn_guess: null, confidence: 0, search_terms: [], notes: '' }, res?.image_token ?? '')} />
