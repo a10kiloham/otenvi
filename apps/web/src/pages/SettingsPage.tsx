@@ -289,7 +289,28 @@ function Suppliers() {
         <TextSetting k="supplier_country" label="Country" placeholder="GB" hint="ISO country for pricing/stock" />
         <TextSetting k="supplier_currency" label="Currency" placeholder="GBP" />
       </div>
+      <ScrapeSettings />
       <p className="small muted">API credentials live under <b>API keys</b>. Suppliers without keys fall back to scrape mode where available.</p>
+    </div>
+  );
+}
+
+/* ---------- scraping (HTTP layer) ---------- */
+function ScrapeSettings() {
+  const info = useQuery({ queryKey: ['scrape', 'status'], queryFn: api.scrapeStatus, retry: false });
+  const st = useSettings();
+  const m = useSetting();
+  const d = info.data;
+  return (
+    <div className="card form-grid">
+      <TextSetting k="scrape_user_agent" label="Browser user agent" placeholder={d?.defaultUserAgent ?? 'Mozilla/5.0 …'} hint={`sent on supplier page requests; blank = default (${d?.defaultUserAgent ?? 'current Chrome on Windows 11'})`} />
+      <div />
+      <div className="row"><button className="sm" disabled={m.isPending || !rowFor(st.data?.settings, 'scrape_user_agent')?.value} onClick={() => m.mutate({ scrape_user_agent: null })}>Reset to default</button></div>
+      {d?.curl.available && d.curl.impersonate && d.curl.profiles.length > 0
+        ? <SelectSetting k="scrape_tls_profile" label="TLS profile" options={d.curl.profiles.map((p) => [p, p])} hint={`curl-impersonate target; blank = newest Chrome (${d.curl.profile})`} />
+        : <TextSetting k="scrape_tls_profile" label="TLS profile" placeholder="chrome150" hint="curl-impersonate target; blank = newest Chrome" />}
+      <div className="lbl">HTTP layer</div>
+      <div className="small muted">{info.isLoading ? '…' : d?.curl.available ? <>curl-impersonate <span className="mono">{d.curl.binary}</span>{d.curl.impersonate ? <> · profile <b>{d.curl.profile}</b></> : ' · legacy Chrome 116 build'}</> : <span className="warn">no curl-impersonate binary found — plain Node fetch (bot-protected sites will refuse); the Docker image ships one</span>}</div>
     </div>
   );
 }

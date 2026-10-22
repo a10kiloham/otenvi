@@ -129,6 +129,7 @@ export interface SpendSummary { today: SpendBucket; week: SpendBucket; month: Sp
 export interface SettingDef { key: string; secret: boolean; group: string; label: string }
 export type SettingRow = SettingPublic & { group?: string; label?: string };
 export interface SettingsResponse { settings: SettingRow[]; defs: SettingDef[]; spend: SpendSummary }
+export interface ScrapeInfo { curl: { available: boolean; binary: string | null; impersonate: boolean; profile: string | null; profiles: string[] }; userAgent: string; defaultUserAgent: string }
 
 export interface PrintTarget { kind: 'item' | 'container'; id: string }
 export interface PrintRequest { targets: PrintTarget[]; printer_id?: string; size_id?: string; copies?: number; confirm_mismatch?: boolean }

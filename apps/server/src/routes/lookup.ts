@@ -6,6 +6,7 @@ import { p, q } from './_util.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { classifyPartFull, detect, lookup, lookupStream, refreshItemSuppliers, resetSupplier, resolveProxiedImage, supplierStatuses } from '../suppliers/index.js';
 import { ADAPTER_IDS } from '../suppliers/types.js';
+import { scrapeInfo } from '../suppliers/http.js';
 
 const lookupBody = z.object({ query: z.string().trim().min(1), hint: z.string().nullable().optional(), fresh: z.boolean().optional() }).loose();
 const partBody = z.object({
@@ -45,6 +46,7 @@ export const lookupRoutes: Plugin = async (app, { ctx }) => {
   });
 
   app.get('/api/suppliers/status', async () => supplierStatuses(ctx));
+  app.get('/api/scrape/status', async () => scrapeInfo(ctx));
   app.post('/api/suppliers/:id/reset', async (req) => {
     const id = p(req, 'id');
     if (!ADAPTER_IDS.includes(id as any)) throw notFound('Unknown supplier');

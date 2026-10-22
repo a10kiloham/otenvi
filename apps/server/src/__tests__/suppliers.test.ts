@@ -11,7 +11,7 @@ import { partsFromDkProduct } from '../suppliers/digikey.js';
 import { partFromMouserApi } from '../suppliers/mouser.js';
 import { partFromNexar } from '../suppliers/octopart.js';
 import { cached, cacheKey, NEGATIVE_TTL_MS, POSITIVE_TTL_MS } from '../suppliers/cache.js';
-import { _resetQueues, enqueue, looksBlocked, makeSupplierFetch, type FetchResult } from '../suppliers/http.js';
+import { _resetQueues, curlArgs, DEFAULT_USER_AGENT, enqueue, looksBlocked, makeSupplierFetch, type FetchResult } from '../suppliers/http.js';
 import { cooldownUntil } from '../suppliers/status.js';
 import { mergeParts } from '../suppliers/merge.js';
 import { _resetImageRegistry, originalImageUrl, proxiedImageUrl } from '../suppliers/images.js';
@@ -211,12 +211,33 @@ describe('http layer', () => {
       const args = fs.readFileSync(path.join(dir, 'args'), 'utf8').split('\n');
       expect(args).toContain('--location'); expect(args).toContain('--include'); expect(args).toContain('-X'); expect(args).toContain('POST'); expect(args).toContain('--data-binary'); expect(args).toContain('@-');
       expect(args).toContain('content-type: application/json');
+      // legacy binary: explicit Chrome 116 TLS flags and our own complete header set, user agent from the default
+      expect(args).toContain('--ciphers'); expect(args).not.toContain('--impersonate');
+      expect(args).toContain(`user-agent: ${DEFAULT_USER_AGENT}`);
+      expect(args.filter((a) => a.startsWith('accept:'))).toHaveLength(1);
       expect(args.at(-2)).toBe('https://example.test/p?x=1');
       expect(fs.readFileSync(path.join(dir, 'stdin'), 'utf8')).toBe('{"k":1}');
       fs.writeFileSync(bin, `#!/bin/sh\ncat >/dev/null\nprintf 'HTTP/2 403\\r\\nserver: AkamaiGHost\\r\\n\\r\\n<HTML><HEAD><TITLE>Access Denied</TITLE></HEAD></HTML>403'\n`, { mode: 0o755 });
       const b = await fetchImpersonated('https://example.test/');
       expect(b.status).toBe(403); expect(b.blocked).toBe(true); expect(b.ok).toBe(false);
     } finally { _setCurlBinary(undefined); fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('builds curl argv so a caller header replaces the profile default (one Accept, never two)', () => {
+    const lexi = { binary: '/x/curl-impersonate', impersonate: true, profiles: ['chrome131', 'chrome150', 'firefox147'] };
+    const a = curlArgs(lexi, 'https://api.nexar.com/graphql', { method: 'POST', body: '{}', headers: { Accept: 'application/json', 'content-type': 'application/json' } });
+    expect(a.slice(0, 2)).toEqual(['--impersonate', 'chrome150']); // newest chrome by default
+    expect(a.filter((x) => /^accept:/i.test(x))).toEqual(['accept: application/json']);
+    expect(a).toContain(`user-agent: ${DEFAULT_USER_AGENT}`);
+    expect(a).toContain('sec-ch-ua: "Not_A Brand";v="24", "Chromium";v="153", "Google Chrome";v="153"');
+    expect(a).not.toContain('--ciphers');
+    expect(a.at(-1)).toBe('https://api.nexar.com/graphql');
+    expect(curlArgs(lexi, 'https://x/', { tlsProfile: 'firefox147' })[1]).toBe('firefox147');
+    expect(curlArgs(lexi, 'https://x/', { tlsProfile: 'nope' })[1]).toBe('chrome150'); // unknown profile → default
+    const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
+    const b = curlArgs(lexi, 'https://x/', { userAgent: ua });
+    expect(b).toContain(`user-agent: ${ua}`);
+    expect(b.find((x) => x.startsWith('sec-ch-ua:'))).toContain('v="142"');
   });
 
   it('spaces calls per supplier', async () => {

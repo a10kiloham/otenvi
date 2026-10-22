@@ -32,7 +32,22 @@ Caching (`cache.ts`): every adapter response is stored in `supplier_cache` keyed
 
 ### HTTP layer
 
-`fetchImpersonated(url, {method, headers, body, timeoutMs})` shells out to `curl_chrome116` (or any `curl_chrome*` on PATH, or `$CURL_IMPERSONATE`) with `--silent --show-error --location --max-time --include --compressed -H … -X … --data-binary @- -w %{http_code}` and no shell interpolation; when no binary exists it falls back to Node `fetch` with a Chrome 131 header set (`user-agent`, `accept`, `accept-language: en-GB,en;q=0.9`, `sec-ch-ua*`, `sec-fetch-*`). The Docker image ships curl-impersonate; this dev host does not.
+`fetchImpersonated(url, {method, headers, body, timeoutMs, userAgent, tlsProfile})` shells out to curl-impersonate with `--silent --show-error --location --max-redirs 5 --max-time --include --compressed -H … -X … --data-binary @- -w %{http_code}` and no shell interpolation. Two binaries are understood:
+
+- **lexiforest `curl-impersonate` v2** (the Docker image, pinned by version + sha256 in the Dockerfile): driven with `--impersonate <profile>`. The profile (`scrape_tls_profile`, blank = newest `chrome*` wrapper shipped next to the binary, `chrome150` for v2.2.3) supplies Chrome's TLS/HTTP2 fingerprint and default headers; headers passed with `-H` **replace** the profile's defaults, so a caller's `accept: application/json` is sent once.
+- **legacy lwthiker `curl-impersonate-chrome`** (old image): the raw binary is called with the Chrome 116 TLS flags and our own complete header set. The `curl_chrome116` wrapper script is deliberately not used: it hard-codes `Accept: text/html,…`, and curl sends a second `-H accept:` as an additional header line, which Nexar rejects with HTTP 400 ("Unable to parse the accept header value").
+
+The user agent is the `scrape_user_agent` setting (default `DEFAULT_USER_AGENT`, current Chrome on Windows 11; blank = default) and the `sec-ch-ua*` client hints are derived from it so the two agree. Without any binary (dev host) the code falls back to Node `fetch` with the same header set. `GET /api/scrape/status` reports which binary/profile is active and the available profiles; the Settings → Suppliers tab shows it and edits both settings.
+
+What the three bot-protected sites did on 2026-10-18 from the Docker host (residential UK IP):
+
+| Site | curl-impersonate chrome116 | curl-impersonate chrome150 | FlareSolverr 3.5.2 | browserless/chrome 2.57 (stealth, headless or headful) |
+|---|---|---|---|---|
+| Digi-Key (`digikey.co.uk`, Cloudflare) | 403 "Just a moment…" | **200 product page** (JSON-LD) | 200 product page + `cf_clearance` | not needed |
+| RS (`uk.rs-online.com`, Akamai) | 403 Access Denied | 403 Access Denied | Akamai challenge page, then 403 — also after warming up on the homepage in a session | 403 (headless); challenge page then 403 (headful) |
+| Mouser (`mouser.co.uk`, PerimeterX) | 403 | 403 | block page (homepage too) | block page (homepage too) |
+
+The RS homepage (`/web/`) returns 200 to every client; only `/web/p/…` and `/web/c/…` are denied. Neither FlareSolverr nor the headless browser are wired into the server: they do not get RS or Mouser through, and Digi-Key no longer needs them.
 
 ## Adapters
 
@@ -52,29 +67,29 @@ Search hits are enriched with the detail record (top 3 for MPN, top 2 for keywor
 
 Live result: `POST /api/lookup {"query":"C14663"}` → one card, YAGEO CC0603KRX7R9BB104, 4 params, image proxied, classified `CAP` 0.95, in ~0.7 s; `"10k 0603 resistor"` → 20 cards in ~6 s (cold; ~1 s warm).
 
-### RS (`rs.ts`) — scrape only, blocked from this host
+### RS (`rs.ts`) — scrape only, blocked from this host and from the Docker image
 
 URLs: search `https://uk.rs-online.com/web/c/?searchTerm=<q>` (exact stock numbers redirect to the product page), product `https://uk.rs-online.com/web/p/<slug>/<stock digits>/`. The parser (`product-page.ts`) reads the schema.org `Product` JSON-LD (`sku` = stock number, `mpn`, `brand`, `image`, `offers.price`, `additionalProperty`), any `__NEXT_DATA__`/`window.__*STATE__` object with a `stockNumber`, and the visible specification table; pack size from "Pack of N". Stock numbers are accepted with or without the hyphen and normalised to `NNN-NNNN`. Keyword search parses result links and fetches up to five product pages (respecting the 1.5 s spacing).
 
-2026-10-16: every RS request (curl, Node fetch, HTTP/2, desktop/mobile/Googlebot UAs) got Akamai `Access Denied` (403). The adapter therefore cools down for 10 minutes and the lookup reports `rs: blocked (403)`. The fixture `__fixtures__/rs-product-synthetic-7079428.html` is **synthetic**; once the Docker image (curl-impersonate) can fetch a page, save a trimmed real capture over it and adjust `parseRsProductPage` if the markup differs.
+2026-10-16: every RS request (curl, Node fetch, HTTP/2, desktop/mobile/Googlebot UAs) got Akamai `Access Denied` (403). 2026-10-18: still 403 with curl-impersonate chrome150, FlareSolverr (direct and after a homepage warm-up in a session) and a stealth browserless Chrome (see the table under *HTTP layer*). The adapter therefore cools down for 10 minutes and the lookup reports `rs: blocked (403)`. RS stock, price and SKU still reach the app through Octopart/Nexar seller offers (`raw.sellers`) when Nexar keys are set. The fixture `__fixtures__/rs-product-synthetic-7079428.html` is **synthetic**; if a real page is ever captured, save a trimmed copy over it and adjust `parseRsProductPage` if the markup differs.
 
 ### Digi-Key (`digikey.ts`)
 
 - `api` mode (set `digikey_client_id` + `digikey_client_secret` in Settings → Suppliers): OAuth2 client-credentials token at `POST https://api.digikey.com/v1/oauth2/token` (cached until expiry), `GET /products/v4/search/{pn}/productdetails`, `POST /products/v4/search/keyword {Keywords, Limit:10}`; headers `X-DIGIKEY-Client-Id`, `X-DIGIKEY-Locale-Site` (`UK` for GB), `-Language en`, `-Currency` from `supplier_currency`. One part per `ProductVariation` (cut tape / reel) with its own price ladder. `Product2DBarcode` is not wired (the shared parser already decodes the bag code).
-- `scrape` mode: `https://www.digikey.co.uk/en/products/result?keywords=<pn>` redirects to the detail page for exact part numbers; parsed via JSON-LD + attribute table. Free-text keywords are skipped in scrape mode. 2026-10-16: Cloudflare "Just a moment…" (403) from this host → cooldown.
+- `scrape` mode: `https://www.digikey.co.uk/en/products/result?keywords=<pn>` redirects to the detail page for exact part numbers (MPNs; a `…-ND` number lands on a category listing on the UK site); parsed via JSON-LD + attribute table. Free-text keywords are skipped in scrape mode. 2026-10-16: Cloudflare "Just a moment…" (403) with the chrome116 profile. 2026-10-18: 200 with the chrome150 profile of curl-impersonate v2 (Docker image); the Settings test uses `RC0603FR-0710KL`.
 
 ### Mouser (`mouser.ts`)
 
 - `api` mode (set `mouser_api_key`): `POST https://api.mouser.com/api/v1/search/partnumber?apiKey=…` `{SearchByPartRequest:{mouserPartNumber}}` and `/keyword?apiKey=…` `{SearchByKeywordRequest:{keyword, records:10}}`. Price strings like `£0.12` are parsed with currency detection.
-- `scrape` mode: `https://www.mouser.co.uk/ProductDetail/<pn>` JSON-LD. 2026-10-16: Akamai "Pardon Our Interruption" captcha (403) → cooldown; keyword search returns nothing in scrape mode. The API key is the real path.
+- `scrape` mode: `https://www.mouser.co.uk/ProductDetail/<pn>` JSON-LD. 2026-10-16/18: PerimeterX "Access to this page has been denied" (403) for every client including the homepage → cooldown; keyword search returns nothing in scrape mode. The API key is the only working path (a key that returns `Invalid unique identifier` is wrong or not yet activated).
 
 ### Octopart / Nexar (`octopart.ts`) — API only
 
-Set `nexar_client_id` + `nexar_client_secret`. Token: `POST https://identity.nexar.com/connect/token` (`grant_type=client_credentials`, `scope=supply.domain`); query `POST https://api.nexar.com/graphql` with `supSearchMpn` (MPN) or `supSearch` (keyword) requesting mpn, manufacturer, shortDescription, category path, specs, bestImage, bestDatasheet, octopartUrl and authorised sellers' offers; the best in-currency offer becomes the card price and the seller list is kept in `raw.sellers`. Scrape mode is `disabled` by design (see decisions).
+Set `nexar_client_id` + `nexar_client_secret`. 2026-10-18: a 400 "Unable to parse the accept header value `text/html,…`" came from the curl_chrome116 wrapper adding its own Accept header next to ours; fixed in the HTTP layer (see above). Token: `POST https://identity.nexar.com/connect/token` (`grant_type=client_credentials`, `scope=supply.domain`); query `POST https://api.nexar.com/graphql` with `supSearchMpn` (MPN) or `supSearch` (keyword) requesting mpn, manufacturer, shortDescription, category path, specs, bestImage, bestDatasheet, octopartUrl and authorised sellers' offers; the best in-currency offer becomes the card price and the seller list is kept in `raw.sellers`. Scrape mode is `disabled` by design (see decisions).
 
 ## Settings keys
 
-`supplier_enabled_<rs|lcsc|digikey|mouser|octopart>` (`1`/`0`), `supplier_country` (`GB`), `supplier_currency` (`GBP`), `digikey_client_id/secret`, `mouser_api_key`, `nexar_client_id/secret`, `lcsc_api_key/secret`; AI: `ai_default_provider`, `ai_anthropic_model` (default `claude-sonnet-5-5`), `ai_google_model` (default `gemini-2.5-flash`), `anthropic_api_key`, `google_ai_api_key`, `ai_classify_fallback`, `ai_pricing` (JSON override, USD per million tokens, e.g. `{"claude-sonnet-5-5":{"input":2,"output":10}}`). Secrets are entered in Settings and stored encrypted; env vars (`DIGIKEY_CLIENT_ID`, …) work as fallbacks.
+`supplier_enabled_<rs|lcsc|digikey|mouser|octopart>` (`1`/`0`), `supplier_country` (`GB`), `supplier_currency` (`GBP`), `scrape_user_agent` (blank = current Chrome on Windows 11), `scrape_tls_profile` (curl-impersonate target, blank = newest Chrome), `digikey_client_id/secret`, `mouser_api_key`, `nexar_client_id/secret`, `lcsc_api_key/secret`; AI: `ai_default_provider`, `ai_anthropic_model` (default `claude-sonnet-5-5`), `ai_google_model` (default `gemini-2.5-flash`), `anthropic_api_key`, `google_ai_api_key`, `ai_classify_fallback`, `ai_pricing` (JSON override, USD per million tokens, e.g. `{"claude-sonnet-5-5":{"input":2,"output":10}}`). Secrets are entered in Settings and stored encrypted; env vars (`DIGIKEY_CLIENT_ID`, …) work as fallbacks.
 
 ## AI identify (`ai/`)
 

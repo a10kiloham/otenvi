@@ -12,7 +12,7 @@ import type {
 import type {
   CategoryInput, ContainerDetail, ContainerInput, ContainerKind, ContainerNode, ContentsResponse, Container, FormResponse, Health, ImportResult,
   ItemDetail, ItemInput, LabelDesign, MediaMismatch, PrintRequest, PrintResponse, QueueResponse, SettingsResponse, SpendSummary, Stats, TaxonomyResponse,
-} from './types';
+ ScrapeInfo } from './types';
 
 export class ApiError extends Error {
   status: number;
@@ -187,6 +187,7 @@ export const api = {
   lookup: (query: string, hint?: string) => post<LookupResponse>('/api/lookup', { query, hint }),
   lookupStreamUrl: (q: string, hint?: string) => `/api/lookup/stream${qs({ q, hint })}`,
   supplierStatus: () => get<SupplierStatus[]>('/api/suppliers/status'),
+  scrapeStatus: () => get<ScrapeInfo>('/api/scrape/status'),
   resetSupplier: (id: string) => post<SupplierStatus>(`/api/suppliers/${id}/reset`),
   parseBarcode: (raw: string) => post<ParsedBarcode>('/api/barcode/parse', { raw }),
   classify: (part: NormalizedPart) => post<ClassifyResult>('/api/classify', { part }),

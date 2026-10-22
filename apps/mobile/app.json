@@ -14,7 +14,6 @@
       "bundleIdentifier": "com.example.otenvi",
       "supportsTablet": false,
       "associatedDomains": [
-        "applinks:otenvi.example.com",
         "applinks:otenvi.example.com"
       ],
       "infoPlist": {
@@ -33,21 +32,6 @@
         "backgroundColor": "#111827"
       },
       "intentFilters": [
-        {
-          "action": "VIEW",
-          "autoVerify": true,
-          "data": [
-            {
-              "scheme": "https",
-              "host": "otenvi.example.com",
-              "pathPrefix": "/q"
-            }
-          ],
-          "category": [
-            "BROWSABLE",
-            "DEFAULT"
-          ]
-        },
         {
           "action": "VIEW",
           "autoVerify": true,

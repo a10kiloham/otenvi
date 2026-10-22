@@ -30,6 +30,8 @@ export const SETTING_DEFS: Array<{ key: string; secret: boolean; default?: strin
   { key: 'supplier_enabled_octopart', secret: false, default: '1', group: 'suppliers', label: 'Octopart enabled' },
   { key: 'supplier_country', secret: false, default: 'GB', group: 'suppliers', label: 'Country for pricing' },
   { key: 'supplier_currency', secret: false, default: 'GBP', group: 'suppliers', label: 'Currency' },
+  { key: 'scrape_user_agent', secret: false, default: '', group: 'suppliers', label: 'Browser user agent for supplier pages' },
+  { key: 'scrape_tls_profile', secret: false, default: '', group: 'suppliers', label: 'curl-impersonate profile (blank = newest Chrome)' },
   { key: 'labelary_enabled', secret: false, default: '1', group: 'labels', label: 'Use Labelary for PNG previews' },
 ];
 

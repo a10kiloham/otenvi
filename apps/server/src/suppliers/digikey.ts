@@ -11,8 +11,9 @@
  * `scrape` mode: `https://www.digikey.co.uk/en/products/result?keywords=<pn>` redirects to the
  * product-detail page for exact part numbers; the detail page carries a JSON-LD Product block and
  * the "Product Attributes" table. Keyword result pages are JS-rendered — best effort only.
- * 2026-10-16: digikey.co.uk answers plain curl with a Cloudflare "Just a moment…" challenge (403),
- * so scrape mode soft-fails here and depends on curl-impersonate in Docker.
+ * 2026-10-18: digikey.co.uk answers the Chrome 116 curl-impersonate profile with a Cloudflare
+ * "Just a moment…" challenge (403) but serves the detail page to the current Chrome profile
+ * (curl-impersonate v2, Docker image); plain Node fetch on a dev host is still challenged.
  */
 import type { NormalizedPart } from '@inventory/shared';
 import { cached } from './cache.js';
@@ -140,7 +141,7 @@ export function createDigikeyAdapter(env: AdapterEnv): SupplierAdapter {
     },
     async test() {
       if (mode() === 'api') { await token(); const parts = await apiDetail('311-10.0KHRCT-ND', '311-10.0KHRCT-ND'); return { ok: true, sample: parts[0] ? `${parts[0].manufacturer} ${parts[0].mpn}` : 'token OK' }; }
-      const parts = await scrape('311-10.0KHRCT-ND');
+      const parts = await scrape('RC0603FR-0710KL');
       return parts.length ? { ok: true, sample: `${parts[0].manufacturer ?? ''} ${parts[0].mpn ?? ''}`.trim() } : { ok: false, error: 'scrape returned nothing (Cloudflare challenge?) — add API keys' };
     },
   };

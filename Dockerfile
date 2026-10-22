@@ -1,7 +1,16 @@
 # syntax=docker/dockerfile:1.7
-# ---------- curl-impersonate (Chrome) binary + libs ----------
-# The default (Alpine/musl) image's binary cannot run on Debian; the slim-bullseye variant is glibc and works on bookworm.
-FROM lwthiker/curl-impersonate:0.6.1-chrome-slim-bullseye AS curlimp
+# ---------- curl-impersonate (lexiforest build: current Chrome/Firefox/Safari profiles, --impersonate flag) ----------
+FROM debian:bookworm-slim AS curlimp
+ARG TARGETARCH
+ARG CURL_IMPERSONATE_VERSION=v2.2.3
+# sha256 of the x86_64 tarball; other architectures are downloaded unverified
+ARG CURL_IMPERSONATE_SHA256_AMD64=ca7c8aae49e33260d3a2400db16c7737aaf04692d606a843502056b42990f989
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/* \
+    && case "$TARGETARCH" in arm64) ARCH=aarch64 ;; *) ARCH=x86_64 ;; esac \
+    && curl -fsSL -o /tmp/ci.tar.gz "https://github.com/lexiforest/curl-impersonate/releases/download/${CURL_IMPERSONATE_VERSION}/curl-impersonate-${CURL_IMPERSONATE_VERSION}.${ARCH}-linux-gnu.tar.gz" \
+    && if [ "$ARCH" = x86_64 ]; then echo "${CURL_IMPERSONATE_SHA256_AMD64}  /tmp/ci.tar.gz" | sha256sum -c -; fi \
+    && mkdir -p /opt/curl-impersonate && tar -xzf /tmp/ci.tar.gz -C /opt/curl-impersonate && rm /tmp/ci.tar.gz \
+    && /opt/curl-impersonate/curl-impersonate --version | head -1
 
 # ---------- build ----------
 FROM node:22-bookworm-slim AS build
@@ -24,13 +33,10 @@ RUN pnpm --filter @inventory/server deploy --prod /out/server --legacy
 # ---------- runtime ----------
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production PORT=4949 DATA_DIR=/data
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tini wget sqlite3 libnss3 libbrotli1 zlib1g && rm -rf /var/lib/apt/lists/*
-# curl-impersonate: binary, wrapper script (rewritten from ash to sh) and shared libs
-COPY --from=curlimp /usr/local/bin/curl-impersonate-chrome /usr/local/bin/curl-impersonate-chrome
-COPY --from=curlimp /usr/local/bin/curl_chrome116 /tmp/curl_chrome116.orig
-COPY --from=curlimp /usr/local/lib/libcurl-impersonate-chrome.so* /usr/local/lib/
-RUN ldconfig && sed 's|#!/usr/bin/env ash|#!/bin/sh|' /tmp/curl_chrome116.orig > /usr/local/bin/curl_chrome116 && chmod +x /usr/local/bin/curl_chrome116 && rm /tmp/curl_chrome116.orig \
-    && curl_chrome116 --version | head -1
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tini wget sqlite3 && rm -rf /var/lib/apt/lists/*
+# curl-impersonate binary + the per-browser wrapper scripts (the server reads the wrapper names to list profiles)
+COPY --from=curlimp /opt/curl-impersonate/curl-impersonate /opt/curl-impersonate/curl_* /usr/local/bin/
+RUN curl-impersonate --version | head -1 && curl-impersonate --impersonate chrome150 --version >/dev/null
 WORKDIR /app
 COPY --from=build /out/server/node_modules ./node_modules
 COPY --from=build /src/apps/server/dist ./dist
