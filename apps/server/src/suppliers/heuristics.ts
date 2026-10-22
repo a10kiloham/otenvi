@@ -101,3 +101,17 @@ export function googleSearchUrl(query: string, det: Detected, extra: string[] = 
   for (const e of extra) if (e && !terms.includes(e)) terms.push(e);
   return 'https://www.google.com/search?q=' + encodeURIComponent(terms.join(' '));
 }
+
+/** Direct link to the supplier's own site for a detected supplier part number (lets the user tap through when scraping is blocked). */
+export function supplierSearchUrl(det: Detected): string | null {
+  if (!det.supplier || (det.kind !== 'supplier-pn' && det.kind !== 'ecia-2d' && det.kind !== 'url')) return null;
+  const v = encodeURIComponent(det.value);
+  switch (det.supplier) {
+    case 'rs': return `https://uk.rs-online.com/web/c/?searchTerm=${v}`;
+    case 'digikey': return `https://www.digikey.co.uk/en/products/result?keywords=${v}`;
+    case 'mouser': return `https://www.mouser.co.uk/c/?q=${v}`;
+    case 'lcsc': return `https://www.lcsc.com/search?q=${v}`;
+    case 'octopart': return `https://octopart.com/search?q=${v}`;
+    default: return null;
+  }
+}

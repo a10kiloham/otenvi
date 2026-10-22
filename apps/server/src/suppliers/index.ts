@@ -14,6 +14,7 @@ import { detect, googleSearchUrl, type Detected } from './heuristics.js';
 import { cardForClassification, mergeParts } from './merge.js';
 import { proxiedImageUrl } from './images.js';
 import { allStatusRows, clearCooldown, cooldownUntil, getStatusRow, markError, markSuccess } from './status.js';
+import { supplierSearchUrl } from './heuristics.js';
 import { createLcscAdapter } from './lcsc.js';
 import { createRsAdapter } from './rs.js';
 import { createDigikeyAdapter } from './digikey.js';
@@ -111,7 +112,9 @@ export function planTasks(det: Detected, adapters: Adapters, active: AdapterId[]
     case 'url':
       if (det.supplier) add(det.supplier, 'pn', det.value);
       else for (const id of active) add(id, 'keyword', det.value);
-      // bare 6–8 digit numbers might also be an MPN fragment elsewhere, but that is noise; only RS runs
+      // RS blocks automated access (Akamai); Octopart/Nexar indexes RS stock numbers as seller SKUs,
+      // so an RS number always also goes to Octopart as a keyword search.
+      if (det.supplier === 'rs') add('octopart', 'keyword', det.value);
       return tasks;
     case 'mpn':
       for (const id of active) add(id, 'mpn', det.value);
@@ -246,6 +249,7 @@ export async function* lookupStream(ctx: Ctx, query: string, hint?: string | nul
     cards,
     errors,
     googleUrl: googleSearchUrl(query, det, hints.filter(Boolean)),
+    supplierUrl: supplierSearchUrl(det),
     took_ms: Date.now() - t0,
   };
   yield { event: 'done', data: response };

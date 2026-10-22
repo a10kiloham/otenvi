@@ -344,6 +344,8 @@ export interface LookupResponse {
   cards: LookupCard[];
   errors: Array<{ supplier: SupplierId; error: string }>;
   googleUrl: string;
+  /** link to the detected supplier's own search page (RS etc.), when the query was a supplier part number */
+  supplierUrl?: string | null;
   took_ms: number;
 }
 
@@ -412,4 +414,12 @@ export interface LabelFields {
   zone_cells?: Array<{ label: string; code: string }>;
   /** resolved label size name (e.g. "1x1"), informational */
   size_name?: string;
+}
+
+/* ---------- labels: sizes (orientation / hidden), container label lines ---------- */
+export interface LabelSize {
+  /** 'landscape' = same media, content laid out h×w and rotated 90° (migration 0003_labels) */
+  orientation?: 'portrait' | 'landscape';
+  /** 1 = kept in the DB but not offered in pickers */
+  hidden?: number;
 }

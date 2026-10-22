@@ -111,3 +111,23 @@ No AI keys exist on this host, so the providers were exercised only with fakes i
 ## Tests
 
 `apps/server/src/__tests__/suppliers.test.ts` (heuristics, all parsers against fixtures, cache TTLs, cooldown on 403, queue spacing, orchestrator merge/second phase/timeouts with fake adapters, SSE event order, image hash rewriting, `/api/img` 404, status/reset, barcode, classify, refresh-suppliers) and `identify.test.ts` (JSON parsing of messy output, candidate normalisation, pricing, provider resolution, 400/409, fake-provider identify with spend + image token adoption, multipart, LLM classify caching, provider test). No real network or AI calls in tests.
+
+
+## RS Components — status 2026-10-22
+
+RS product and search pages sit behind **Akamai Bot Manager with a behavioural challenge**. Verified from this
+host and from the production container: plain fetch, curl-impersonate (`chrome150` profile), FlareSolverr
+(reports "challenge not detected" and returns the Akamai interstitial) and browserless stealth Chrome
+(`/chrome/content`, "Access Denied") are all blocked; only the RS homepage answers. There is no public RS API.
+
+What works instead:
+
+- An RS stock number (`707-9428`, `7079428`) is detected as before and the RS adapter still tries (it soft-fails
+  and cools down for 10 minutes), **and the same number is sent to Octopart/Nexar as a keyword search**. Nexar
+  indexes RS offers by their stock number; each RS offer is surfaced as its own `rs` part on the card (RS number,
+  price, stock, link), and the MPN found this way fans out to Digi-Key / Mouser / LCSC in the second phase.
+  This requires the Nexar app to have a Supply-API part quota (the free developer tier has one; the error
+  `You have exceeded your part limit of 0` means no plan is attached to the app in the Nexar portal).
+- The response carries `supplierUrl` (RS search page for the number) so the web and app offer **Open on RS**.
+- Digi-Key and Mouser run in `api` mode with the stored keys (verified live from the container); Octopart runs
+  once the Nexar plan is active. Supplier status errors are cleared on the next successful call.

@@ -15,7 +15,7 @@ export interface LookupHandlers {
   onDetected?: (d: LookupResponse['detected']) => void;
   onCard: (card: LookupCard) => void;
   onError?: (msg: string) => void;
-  onDone: (info: { fallback: boolean; googleUrl?: string }) => void;
+  onDone: (info: { fallback: boolean; googleUrl?: string; supplierUrl?: string | null }) => void;
 }
 
 export interface LookupHandle {
@@ -39,7 +39,7 @@ export function startLookup(query: string, hint: string | undefined, h: LookupHa
       h.onDetected?.(res.detected);
       for (const c of res.cards) h.onCard(c);
       for (const e of res.errors ?? []) h.onError?.(`${e.supplier}: ${e.error}`);
-      h.onDone({ fallback: true, googleUrl: res.googleUrl });
+      h.onDone({ fallback: true, googleUrl: res.googleUrl, supplierUrl: res.supplierUrl ?? null });
     } catch (e) {
       if (closed) return;
       h.onError?.(isNotFound(e) ? 'Supplier lookup is not available on this server yet' : errorMessage(e));
@@ -92,9 +92,9 @@ export function startLookup(query: string, hint: string | undefined, h: LookupHa
     }
   });
   es.addEventListener('done', (ev) => {
-    const d = parseJsonData<{ googleUrl?: string }>(ev.data ?? '') ?? {};
+    const d = parseJsonData<{ googleUrl?: string; supplierUrl?: string | null }>(ev.data ?? '') ?? {};
     finish();
-    if (!closed) h.onDone({ fallback: false, googleUrl: d.googleUrl });
+    if (!closed) h.onDone({ fallback: false, googleUrl: d.googleUrl, supplierUrl: d.supplierUrl ?? null });
   });
   es.addEventListener('close', () => {
     if (!closed && !gotAny) {

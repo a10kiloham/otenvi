@@ -276,6 +276,8 @@ describe('orchestrator', () => {
   it('plans tasks from the detection', () => {
     const a = fakeSet();
     expect(planTasks(detect('C14663'), a, ['lcsc', 'rs']).map((x) => [x.adapter.id, x.kind])).toEqual([['lcsc', 'pn']]);
+    // RS stock numbers also go to Octopart (RS is Akamai-blocked; Nexar indexes RS SKUs)
+    expect(planTasks(detect('707-9428'), a, ['lcsc', 'rs', 'octopart']).map((x) => [x.adapter.id, x.kind, x.value])).toEqual([['rs', 'pn', '707-9428'], ['octopart', 'keyword', '707-9428']]);
     expect(planTasks(detect('RC0603FR-0710KL'), a, ['lcsc', 'rs']).map((x) => [x.adapter.id, x.kind])).toEqual([['lcsc', 'mpn'], ['rs', 'mpn']]);
     const ecia = planTasks(detect('[)>\u001e06\u001dP311-10.0KHRCT-ND\u001d1PRC0603FR-0710KL\u001d30P311-10.0KHRCT-ND\u001e\u0004'), a, ['lcsc', 'rs', 'digikey']);
     expect(ecia.map((x) => [x.adapter.id, x.kind, x.value])).toEqual([['digikey', 'pn', '311-10.0KHRCT-ND'], ['lcsc', 'mpn', 'RC0603FR-0710KL'], ['rs', 'mpn', 'RC0603FR-0710KL']]);

@@ -21,6 +21,7 @@ export default function LookupPage() {
   const [errors, setErrors] = useState<Array<{ supplier: string; error: string }>>([]);
   const [status, setStatus] = useState<Status>('idle');
   const [googleUrl, setGoogleUrl] = useState<string | null>(null);
+  const [supplierUrl, setSupplierUrl] = useState<string | null>(null);
   const handle = useRef<{ close(): void } | null>(null);
   const nav = useNavigate();
   const toast = useToast();
@@ -37,7 +38,7 @@ export default function LookupPage() {
       if (name === 'detected') setDetected(d as { kind: string; supplier?: string; value: string });
       else if (name === 'card') setCards((cs) => { const c = data as LookupCard; const i = cs.findIndex((x) => x.key === c.key); if (i < 0) return [...cs, c].sort((a, b) => b.bestScore - a.bestScore); const n = [...cs]; n[i] = c; return n; });
       else if (name === 'error') setErrors((es) => [...es, { supplier: String(d.supplier ?? '?'), error: String(d.error ?? d.message ?? 'error') }]);
-      else if (name === 'done') { if (typeof d.googleUrl === 'string') setGoogleUrl(d.googleUrl); if (Array.isArray(d.cards) && d.cards.length) setCards(d.cards as LookupCard[]); setStatus('done'); handle.current?.close(); }
+      else if (name === 'done') { if (typeof d.googleUrl === 'string') setGoogleUrl(d.googleUrl); setSupplierUrl(typeof d.supplierUrl === 'string' ? d.supplierUrl : null); if (Array.isArray(d.cards) && d.cards.length) setCards(d.cards as LookupCard[]); setStatus('done'); handle.current?.close(); }
     }, async (err, fatal) => {
       if (!fatal) return;
       handle.current?.close();
@@ -45,7 +46,7 @@ export default function LookupPage() {
         // fall back to the non-streaming route
         try {
           const res = await api.lookup(query);
-          setCards(res.cards); setErrors(res.errors); setDetected(res.detected); setGoogleUrl(res.googleUrl); setStatus('done');
+          setCards(res.cards); setErrors(res.errors); setDetected(res.detected); setGoogleUrl(res.googleUrl); setSupplierUrl(res.supplierUrl ?? null); setStatus('done');
         } catch (e) { setStatus(notAvailable(e) ? 'unavailable' : 'error'); if (!notAvailable(e)) toast.error(e, 'Lookup'); }
       } else setStatus((st) => (st === 'streaming' ? 'done' : st));
     }, ['detected', 'card', 'error', 'done']);
@@ -85,6 +86,7 @@ export default function LookupPage() {
             <h2 style={{ margin: 0 }}>{cards.length} result{cards.length === 1 ? '' : 's'}</h2>
             {status === 'streaming' && <Spinner label="suppliers responding…" />}
             <span className="spacer" />
+            {supplierUrl && <a href={supplierUrl} target="_blank" rel="noreferrer" className="btn sm">Open on {detected?.supplier === 'rs' ? 'RS' : detected?.supplier === 'digikey' ? 'Digi-Key' : detected?.supplier === 'mouser' ? 'Mouser' : detected?.supplier === 'lcsc' ? 'LCSC' : 'supplier'} ↗</a>}
             {googleUrl && <a href={googleUrl} target="_blank" rel="noreferrer" className="btn sm">Search Google ↗</a>}
           </div>
           {cards.length === 0 && status === 'done' && <div className="empty">Nothing found. <Link to={`/items/new?q=${encodeURIComponent(q)}`}>Add it manually</Link>.</div>}

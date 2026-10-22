@@ -31,6 +31,7 @@ export function LookupSheet({ request, onClose, onPick, onManual }: { request: L
   const [errors, setErrors] = useState<string[]>([]);
   const [done, setDone] = useState(false);
   const [googleUrl, setGoogleUrl] = useState<string | undefined>();
+  const [supplierUrl, setSupplierUrl] = useState<string | null>(null);
   const picked = useRef(false);
 
   useEffect(() => {
@@ -52,6 +53,7 @@ export function LookupSheet({ request, onClose, onPick, onManual }: { request: L
       onDone: (info) => {
         setDone(true);
         setGoogleUrl(info.googleUrl);
+        setSupplierUrl(info.supplierUrl ?? null);
       },
     });
     return () => h.close();
@@ -96,6 +98,7 @@ export function LookupSheet({ request, onClose, onPick, onManual }: { request: L
         {errors.length && cards.length ? <Txt muted size={12}>{errors.join(' · ')}</Txt> : null}
         <Row style={{ justifyContent: 'center', flexWrap: 'wrap', marginTop: space.sm }}>
           <Button title="Add manually" icon="create-outline" small onPress={() => onManual(request)} />
+          {supplierUrl ? <Button title={/rs-online/.test(supplierUrl) ? 'Open on RS' : 'Open on supplier'} icon="open-outline" small onPress={() => Linking.openURL(supplierUrl)} /> : null}
           {googleUrl ? <Button title="Google" icon="globe-outline" small onPress={() => Linking.openURL(googleUrl)} /> : null}
         </Row>
       </ScrollView>

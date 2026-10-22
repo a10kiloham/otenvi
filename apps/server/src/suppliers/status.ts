@@ -25,7 +25,7 @@ export function allStatusRows(db: DB): StatusRow[] {
 
 export function markSuccess(db: DB, id: string): void {
   ensure(db, id);
-  run(db, 'UPDATE supplier_status SET last_success_at = ? WHERE id = ?', nowIso(), id);
+  run(db, 'UPDATE supplier_status SET last_success_at = ?, last_error = NULL, last_error_at = NULL, cooldown_until = NULL WHERE id = ?', nowIso(), id);
 }
 
 export function markError(db: DB, id: string, error: string): void {

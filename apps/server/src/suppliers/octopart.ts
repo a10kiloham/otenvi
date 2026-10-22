@@ -76,7 +76,23 @@ export function createOctopartAdapter(env: AdapterEnv): SupplierAdapter {
     if (mode() !== 'api') throw new AdapterUnavailable('Octopart needs Nexar client id/secret');
     const data = await cached(env.ctx.db, 'octopart', kind, q, () => gql(kind === 'mpn' ? QUERY_MPN : QUERY_KEYWORD, { q, limit: 8, country: env.country, currency: env.currency }), { fresh: env.fresh });
     const results = data?.supSearchMpn?.results ?? data?.supSearch?.results ?? [];
-    return results.map((r: any) => partFromNexar(r.part, q, kind, env.currency)).filter(Boolean) as NormalizedPart[];
+    const parts = results.map((r: any) => partFromNexar(r.part, q, kind, env.currency)).filter(Boolean) as NormalizedPart[];
+    // RS Components cannot be scraped (Akamai), but Nexar lists RS offers with their stock numbers:
+    // surface each RS offer as its own `rs` part so the card shows the RS number, price and link.
+    const out: NormalizedPart[] = [];
+    for (const p of parts) {
+      out.push(p);
+      for (const seller of ((p.raw as any)?.sellers ?? []) as Array<{ name?: string; offers?: Array<{ sku?: string; url?: string; stock?: unknown }> }>) {
+        if (!/^rs\b|rs components|rs online|rs group|allied electronics/i.test(seller.name ?? '')) continue;
+        for (const o of seller.offers ?? []) {
+          if (!o.sku) continue;
+          const sku = String(o.sku).replace(/^(\d{3})(\d{3,4})$/, '$1-$2');
+          const rs: NormalizedPart = { ...p, supplier: 'rs', supplierPartNumber: sku, productUrl: o.url ?? `https://uk.rs-online.com/web/c/?searchTerm=${encodeURIComponent(sku)}`, stock: toNumber(o.stock), raw: { via: 'nexar', seller: seller.name }, score: sku.replace(/\D/g, '') === q.replace(/\D/g, '') ? 1 : Math.min(p.score, 0.85) };
+          out.push(rs);
+        }
+      }
+    }
+    return out;
   }
 
   return {
