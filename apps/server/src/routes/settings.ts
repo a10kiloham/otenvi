@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Plugin } from './_util.js';
-import { p, zStrN } from './_util.js';
+import { p, q, zStrN } from './_util.js';
 import { deleteSetting, getSetting, listSettingsPublic, setSetting, SETTING_DEFS } from '../services/settings.js';
 import { createPrinter, deletePrinter, getPrinter, listPrinters, updatePrinter } from '../services/printers.js';
 import { deleteLabelSize, listLabelSizes, upsertLabelSize } from '../services/labelSizes.js';
@@ -52,12 +52,14 @@ export const settingsRoutes: Plugin = async (app, { ctx }) => {
   app.patch('/api/printers/:id', async (req) => updatePrinter(db, p(req, 'id'), printerBody.parse(req.body ?? {}) as any));
   app.delete('/api/printers/:id', async (req) => { deletePrinter(db, p(req, 'id')); return { ok: true }; });
 
-  app.get('/api/label-sizes', async () => listLabelSizes(db));
-  app.post('/api/label-sizes', async (req, reply) => { reply.status(201); return upsertLabelSize(db, z.object({ name: z.string(), width_in: z.coerce.number(), height_in: z.coerce.number(), variant: z.string().optional(), default_printer_id: zStrN, sort_order: z.coerce.number().optional() }).parse(req.body) as any); });
+  // ?offered=1 → only sizes not flagged hidden (what pickers show); the Settings tab lists everything
+  app.get('/api/label-sizes', async (req) => { const { offered } = q(req); return listLabelSizes(db, { offered: offered === '1' || offered === 'true' }); });
+  const sizeBody = { name: z.string().optional(), width_in: z.coerce.number().optional(), height_in: z.coerce.number().optional(), variant: z.string().optional(), default_printer_id: zStrN, sort_order: z.coerce.number().optional(), orientation: z.enum(['portrait', 'landscape']).optional(), hidden: z.union([z.boolean(), z.coerce.number()]).optional() };
+  app.post('/api/label-sizes', async (req, reply) => { reply.status(201); return upsertLabelSize(db, z.object({ ...sizeBody, name: z.string(), width_in: z.coerce.number(), height_in: z.coerce.number() }).parse(req.body) as any); });
   app.patch('/api/label-sizes/:id', async (req) => {
     const cur = listLabelSizes(db).find((s) => s.id === p(req, 'id'));
     if (!cur) throw notFound('Label size not found');
-    const b = z.object({ name: z.string().optional(), width_in: z.coerce.number().optional(), height_in: z.coerce.number().optional(), variant: z.string().optional(), default_printer_id: zStrN, sort_order: z.coerce.number().optional() }).parse(req.body ?? {});
+    const b = z.object(sizeBody).parse(req.body ?? {});
     return upsertLabelSize(db, { ...cur, ...b } as any, cur.id);
   });
   app.delete('/api/label-sizes/:id', async (req) => { deleteLabelSize(db, p(req, 'id')); return { ok: true }; });

@@ -35,7 +35,7 @@ export function lintZpl(zpl: string, opts: LintOptions = {}): LintResult {
     let m: RegExpExecArray | null;
     while ((m = re.exec(f))) { if (m[2] !== '^FS') errors.push(`${tag}^FD not closed by ^FS near "${m[1].slice(0, 30)}"`); }
     // integer coordinates everywhere
-    for (const cmd of f.matchAll(/\^(FO|GB|GC|GE|GD|A0N|FB|BY|BQN|BCN|BXN|PW|LL|LH)([-\d.,A-Za-z]*)/g)) {
+    for (const cmd of f.matchAll(/\^(FO|GB|GC|GE|GD|A0[NRIB]|FB|BY|BQN|BC[NRIB]|BX[NRIB]|PW|LL|LH)([-\d.,A-Za-z]*)/g)) {
       const nums = cmd[2].split(',');
       for (const n of nums) if (/^-?\d*\.\d+$/.test(n) || /^-\d+$/.test(n)) errors.push(`${tag}^${cmd[1]}${cmd[2]} has a non-integer or negative parameter`);
     }
@@ -43,8 +43,8 @@ export function lintZpl(zpl: string, opts: LintOptions = {}): LintResult {
     for (const q of f.matchAll(/\^BQN,2,(\d+)/g)) if (parseInt(q[1], 10) < minQr) errors.push(`${tag}QR magnification ${q[1]} < ${minQr}`);
     // ^BY sets the module for the 1D code that follows it (the ^BY2,3,1 before QR codes only resets the height)
     for (const b of f.matchAll(/\^BY(\d+),[^^]*\^BC/g)) if (parseInt(b[1], 10) < minBar) errors.push(`${tag}bar module ${b[1]} < ${minBar}`);
-    for (const d of f.matchAll(/\^BXN,(\d+)/g)) if (parseInt(d[1], 10) < minDm) errors.push(`${tag}Data Matrix module ${d[1]} < ${minDm}`);
-    for (const a of f.matchAll(/\^A0N,(\d+),(\d+)/g)) if (parseInt(a[1], 10) < 18) errors.push(`${tag}font height ${a[1]} < 18`);
+    for (const d of f.matchAll(/\^BX[NRIB],(\d+)/g)) if (parseInt(d[1], 10) < minDm) errors.push(`${tag}Data Matrix module ${d[1]} < ${minDm}`);
+    for (const a of f.matchAll(/\^A0[NRIB],(\d+),(\d+)/g)) if (parseInt(a[1], 10) < 18) errors.push(`${tag}font height ${a[1]} < 18`);
     if (/\^A@/.test(f)) errors.push(`${tag}^A@ downloaded fonts are not used by this engine`);
     if (!/\^PQ\d+/.test(f)) warnings.push(`${tag}no ^PQ`);
     if (!/\^MTT|\^MTD|\^MMT/.test(f)) warnings.push(`${tag}no media type/mode command`);

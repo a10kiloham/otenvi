@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLabel, chooseDesign, designs, lintZpl, renderSvg, validatePrimitives, measureTextPrim } from '../index.js';
+import { buildLabel, chooseDesign, designs, lintZpl, renderSvg, validatePrimitives, measureTextPrim, qrModules, type QrPrim, type TextPrim } from '../index.js';
 import { FIXTURES, SIZES } from './fixtures.js';
 
 describe('every design × size × fixture', () => {
@@ -70,6 +70,7 @@ describe('chooseDesign', () => {
     expect(chooseDesign({ w: 1200, h: 600, variant: 'container-small' }, 'container').id).toBe('container-4x2');
     expect(chooseDesign({ w: 900, h: 900, variant: 'container-small' }, 'container').id).toBe('container-3x3');
     expect(chooseDesign({ w: 1200, h: 1800, variant: 'container-large' }, 'container').id).toBe('container-4x6');
+    expect(chooseDesign({ w: 1800, h: 1200, variant: 'container-large' }, 'container').id).toBe('container-4x6l');
     expect(chooseDesign({ w: 1200, h: 300, variant: 'shelf' }, 'container').id).toBe('shelf-4x1');
     expect(chooseDesign({ w: 300, h: 300, variant: 'item' }, 'container').id).toBe('container-mini');
   });
@@ -78,6 +79,7 @@ describe('chooseDesign', () => {
     expect(chooseDesign({ w: 900, h: 300 }, 'item').id).toBe('item-2x1');
     expect(chooseDesign({ w: 1200, h: 900 }, 'container').id).toBe('container-3x3');
     expect(chooseDesign({ w: 1200, h: 1500 }, 'container').id).toBe('container-4x6');
+    expect(chooseDesign({ w: 1800, h: 1200 }, 'container').id).toBe('container-4x6l');
     expect(chooseDesign({ w: 1200, h: 350 }, 'container').id).toBe('shelf-4x1');
     expect(chooseDesign({ w: 450, h: 450 }, 'container').id).toBe('container-mini');
   });
@@ -87,5 +89,88 @@ describe('chooseDesign', () => {
       const prims = d.build(f, d.nominal);
       expect(validatePrimitives(prims, d.nominal, { measure: measureTextPrim })).toEqual([]);
     }
+  });
+});
+
+describe('container labels for distance reading', () => {
+  const C = [
+    { name: '4x6', w: 1200, h: 1800, variant: 'container-large' as const },
+    { name: '4x6 landscape', w: 1200, h: 1800, variant: 'container-large' as const, orientation: 'landscape' as const },
+    { name: '3x3', w: 900, h: 900, variant: 'container-small' as const },
+  ];
+  const texts = (b: ReturnType<typeof buildLabel>) => b.primitives.filter((p): p is TextPrim => p.t === 'text');
+  it('box identifier is the zone code (else the short code without prefix) and dominates the label', () => {
+    for (const size of C) {
+      const b = buildLabel(FIXTURES.hintbox, size);
+      const id = texts(b).find((p) => p.s === 'B12');
+      expect(id, size.name).toBeTruthy();
+      expect(id!.h).toBe(Math.max(...texts(b).map((p) => p.h)));
+      expect(id!.h).toBeGreaterThanOrEqual(size.name === '3x3' ? 200 : 300);
+      const b2 = buildLabel(FIXTURES.longbox, size);
+      expect(texts(b2).some((p) => p.s === 'LNG77')).toBe(true);
+    }
+    // portrait 4x6: a 5-character code still prints >= 300 dots
+    expect(texts(buildLabel(FIXTURES.longbox, C[0])).find((p) => p.s === 'LNG77')!.h).toBeGreaterThanOrEqual(300);
+  });
+  it('one QR per label, >= 8-dot modules on 4x6 and >= 6 on 3x3, with the short code and no Code 128', () => {
+    for (const size of C) for (const fx of ['hintbox', 'groupcrate', 'room', 'longbox', 'crate', 'shelf', 'emptybox', 'nothing']) {
+      const b = buildLabel(FIXTURES[fx], size);
+      const qrs = b.primitives.filter((p): p is QrPrim => p.t === 'qr');
+      expect(qrs, `${fx} ${size.name}`).toHaveLength(1);
+      expect(qrs[0].mag).toBeGreaterThanOrEqual(size.name === '3x3' ? 6 : 8);
+      expect(b.primitives.some((p) => p.t === 'code128')).toBe(false);
+      expect(b.zpl).toContain(FIXTURES[fx].short_code);
+      expect(b.problems).toEqual([]);
+    }
+  });
+  it('content: hint lines win, else children then groups, never more than two lines', () => {
+    const b = buildLabel(FIXTURES.hintbox, C[0]);
+    expect(texts(b).some((p) => p.s.startsWith('Resistors & capacitors'))).toBe(true);
+    expect(texts(b).some((p) => p.s.includes('Resistors 0603'))).toBe(false);
+    const r = buildLabel(FIXTURES.room, C[0]);
+    expect(texts(r).some((p) => p.s.includes('Shelf 1 · Shelf 2'))).toBe(true);
+    const cr = buildLabel(FIXTURES.crate, C[0]);
+    const kids = texts(cr).find((p) => p.s.startsWith('Bag 1'));
+    const groups = texts(cr).find((p) => p.s.startsWith('Resistors 0603'));
+    expect(kids && groups).toBeTruthy();
+    expect(groups!.y).toBeGreaterThan(kids!.y);
+    for (const size of C) {
+      const s = buildLabel(FIXTURES.shelf, size);
+      const content = texts(s).filter((p) => p.s.startsWith('Category group'));
+      expect(content.length).toBeLessThanOrEqual(2);
+      expect(texts(s).some((p) => /\+\d+$/.test(p.s))).toBe(true);
+    }
+  });
+  it('no WORKSHOP header when header_text is empty; path and date stay', () => {
+    const f = { ...FIXTURES.groupcrate, header_text: '', owner_initials: '' };
+    for (const size of C) {
+      const b = buildLabel(f, size);
+      expect(b.zpl).not.toContain('WORKSHOP');
+      expect(b.zpl).toContain('Shelf 2');
+      expect(b.zpl).toContain('printed 2026-10-16');
+    }
+  });
+  it('landscape 4x6: laid out 1800x1200, emitted into ^PW1200 ^LL1800 with rotated fields inside the margin', () => {
+    const b = buildLabel(FIXTURES.room, C[1]);
+    expect(b.design.id).toBe('container-4x6l');
+    expect(b.orientation).toBe('landscape');
+    expect(b.layout).toEqual({ w: 1800, h: 1200 });
+    expect(b.size).toEqual({ w: 1200, h: 1800 });
+    expect(b.zpl).toContain('^PW1200');
+    expect(b.zpl).toContain('^LL1800');
+    expect(b.zpl).toMatch(/\^A0R,/);
+    expect(b.zpl).not.toMatch(/\^A0N,/);
+    expect(validatePrimitives(b.primitives, b.size, { measure: measureTextPrim })).toEqual([]);
+    expect(lintZpl(b.zpl, { size: b.size }).errors).toEqual([]);
+    // the plate (left column of the layout) ends up across the top of the physical label
+    const plate = b.primitives.find((p) => p.t === 'box' && p.th >= Math.min(p.w, p.h))!;
+    expect(plate.t === 'box' && plate.y).toBe(48);
+    expect(plate.t === 'box' && plate.w).toBe(1104);
+    // QR is square and unrotated, on the physical bottom-right → layout right edge
+    const q = b.primitives.find((p): p is QrPrim => p.t === 'qr')!;
+    expect(q.x + q.mag * qrModules(q.data, q.ecc)).toBeLessThanOrEqual(1200 - 12);
+    const svg = renderSvg(b.primitives, b.size);
+    expect(svg).toContain('rotate(90)');
+    expect(svg).toContain('viewBox="0 0 1200 1800"');
   });
 });

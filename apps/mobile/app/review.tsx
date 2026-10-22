@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { composeName, type Category } from '@inventory/shared';
 import { thumbUrl } from '@/api/client';
 import { imageHeaders } from '@/api/endpoints';
-import { useCategories, useCategoryForm, useContainer, useLabelSizes } from '@/api/queries';
+import { useCategories, useCategoryForm, useContainer, useLabelSizes, useItemLabelsEnabled } from '@/api/queries';
 import { ParamForm } from '@/components/ParamForm';
 import { QuantityStepper } from '@/components/QuantityStepper';
 import { Button, Card, Chip, IconButton, Input, Row, Screen, Txt } from '@/components/ui';
@@ -40,7 +40,8 @@ export default function ReviewScreen() {
   const pickContainer = useContainerPicker();
   const pickCategory = useCategoryPicker();
   const save = useSaveDraft();
-  const wantPrint = printOnSave || autoPrintSetting;
+  const itemLabelsEnabled = useItemLabelsEnabled();
+  const wantPrint = itemLabelsEnabled && (printOnSave || autoPrintSetting);
 
   // resolve a category path guess (identify / lookup without id) to an id
   useEffect(() => {

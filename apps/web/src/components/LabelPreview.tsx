@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, notAvailable } from '../api';
-import { useLabelSizes } from '../lib/queries';
-import { PrintDialog } from './PrintDialog';
+import { useAllLabelSizes, useLabelSizes } from '../lib/queries';
+import { PrintDialog, sizeName } from './PrintDialog';
 import { Spinner } from './Basics';
 
 export interface LabelPreviewProps {
@@ -20,6 +20,7 @@ export interface LabelPreviewProps {
  */
 export function LabelPreview({ kind, id, defaultSizeId, version, compact }: LabelPreviewProps) {
   const sizes = useLabelSizes();
+  const allSizes = useAllLabelSizes();
   const [sizeId, setSizeId] = useState<string>(defaultSizeId ?? '');
   const [mode, setMode] = useState<'svg' | 'png'>('svg');
   const [state, setState] = useState<'loading' | 'ok' | 'missing' | 'error'>('loading');
@@ -29,16 +30,19 @@ export function LabelPreview({ kind, id, defaultSizeId, version, compact }: Labe
   useEffect(() => { if (defaultSizeId && !sizeId) setSizeId(defaultSizeId); }, [defaultSizeId, sizeId]);
   useEffect(() => { setState('loading'); setZpl(null); }, [kind, id, sizeId, mode, version]);
 
+  // offered sizes (containers: 4x6 / 4x6 landscape / 3x3); items get the offered item sizes, else every item size
   const relevantSizes = useMemo(() => {
-    const all = sizes.data ?? [];
-    const wanted = kind === 'item' ? ['item', 'compartment', 'auto'] : ['container-small', 'container-large', 'shelf', 'compartment', 'auto', 'item'];
-    const filtered = all.filter((s) => wanted.includes(s.variant));
-    return filtered.length ? filtered : all;
-  }, [sizes.data, kind]);
+    const offered = sizes.data ?? [];
+    if (kind === 'container') { const extra = defaultSizeId && !offered.some((s) => s.id === defaultSizeId) ? (allSizes.data ?? []).filter((s) => s.id === defaultSizeId) : []; return [...offered, ...extra]; }
+    const itemish = (s: { variant: string }) => s.variant === 'item' || s.variant === 'compartment' || s.variant === 'auto';
+    const o = offered.filter(itemish);
+    return o.length ? o : (allSizes.data ?? []).filter(itemish);
+  }, [sizes.data, allSizes.data, kind, defaultSizeId]);
 
   const url = (mode === 'svg' ? api.labelSvgUrl(kind, id, sizeId || undefined) : api.labelPngUrl(kind, id, sizeId || undefined)) + `${sizeId ? '&' : '?'}v=${version ?? 0}`;
-  const size = sizes.data?.find((s) => s.id === sizeId);
-  const aspect = size ? size.width_in / size.height_in : 1;
+  const size = (allSizes.data ?? sizes.data)?.find((s) => s.id === (sizeId || defaultSizeId));
+  // the SVG/PNG are always the physical label (landscape content is rotated inside), so the box keeps the media aspect
+  const aspect = size ? size.width_in / size.height_in : kind === 'container' ? 1 : 1;
 
   const loadZpl = async () => {
     try { setZpl(await api.labelZpl(kind, id, sizeId || undefined)); setZplErr(null); } catch (e) { setZplErr(notAvailable(e) ? 'ZPL not available yet' : (e as Error).message); }
@@ -48,8 +52,8 @@ export function LabelPreview({ kind, id, defaultSizeId, version, compact }: Labe
     <div className="col" style={{ gap: 8 }}>
       <div className="row">
         <select value={sizeId} onChange={(e) => setSizeId(e.target.value)} aria-label="Label size">
-          <option value="">Default size</option>
-          {relevantSizes.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.variant}</option>)}
+          <option value="">Default size{defaultSizeId ? ` (${sizeName(allSizes.data ?? sizes.data, defaultSizeId)})` : ''}</option>
+          {relevantSizes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
         <div className="tabs" style={{ margin: 0, borderBottom: 0 }}>
           <button className={mode === 'svg' ? 'active' : ''} onClick={() => setMode('svg')} title="Local vector renderer">SVG</button>

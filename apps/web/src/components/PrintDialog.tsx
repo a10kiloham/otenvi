@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { LabelSize, Printer } from '@inventory/shared';
+import { sameMedia } from '@inventory/shared';
 import { api, isMediaMismatch, notAvailable } from '../api';
-import { useLabelSizes, usePrinters } from '../lib/queries';
+import { useAllLabelSizes, useLabelSizes, usePrinters } from '../lib/queries';
 import { useToast } from '../lib/toast';
 import type { MediaMismatch, PrintTarget } from '../types';
 import { Modal } from './Basics';
@@ -12,10 +13,18 @@ export function sizeName(sizes: LabelSize[] | undefined, id: string | null | und
   return sizes?.find((s) => s.id === id)?.name ?? id;
 }
 
+/** Does the printer's loaded media fit `sizeId`? By physical dots when `sizes` is known (4x6 landscape = the 4x6 roll), else by id. */
+export function mediaMatches(printer: Printer, sizeId: string | null | undefined, sizes?: LabelSize[]): boolean {
+  if (!sizeId || !printer.loaded_label_size_id) return false;
+  if (printer.loaded_label_size_id === sizeId) return true;
+  const a = sizes?.find((z) => z.id === printer.loaded_label_size_id), b = sizes?.find((z) => z.id === sizeId);
+  return sameMedia(a, b);
+}
+
 /** Pick the best printer for a label size: loaded media matches → default → first. */
-export function pickPrinter(printers: Printer[] | undefined, sizeId: string | null | undefined): Printer | undefined {
+export function pickPrinter(printers: Printer[] | undefined, sizeId: string | null | undefined, sizes?: LabelSize[]): Printer | undefined {
   if (!printers?.length) return undefined;
-  return printers.find((p) => sizeId && p.loaded_label_size_id === sizeId) ?? printers.find((p) => p.is_default) ?? printers[0];
+  return printers.find((p) => mediaMatches(p, sizeId, sizes)) ?? printers.find((p) => p.is_default) ?? printers[0];
 }
 
 export interface PrintDialogProps {
@@ -34,6 +43,7 @@ export interface PrintDialogProps {
 export function PrintDialog({ targets, sizeId: initialSize, onClose, onPrinted, title }: PrintDialogProps) {
   const printers = usePrinters();
   const sizes = useLabelSizes();
+  const allSizes = useAllLabelSizes();
   const toast = useToast();
   const qc = useQueryClient();
   const [sizeId, setSizeId] = useState<string>(initialSize ?? '');
@@ -43,17 +53,19 @@ export function PrintDialog({ targets, sizeId: initialSize, onClose, onPrinted, 
   const [mismatch, setMismatch] = useState<MediaMismatch | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => { if (!printerId) { const p = pickPrinter(printers.data, sizeId || initialSize); if (p) setPrinterId(p.id); } }, [printers.data, sizeId, initialSize, printerId]);
+  useEffect(() => { if (!printerId) { const p = pickPrinter(printers.data, sizeId || initialSize, allSizes.data); if (p) setPrinterId(p.id); } }, [printers.data, allSizes.data, sizeId, initialSize, printerId]);
   // when the size changes, re-pick a matching printer if the current one does not have that media loaded
   useEffect(() => {
     if (!sizeId || !printers.data) return;
     const cur = printers.data.find((p) => p.id === printerId);
-    if (cur && cur.loaded_label_size_id !== sizeId) { const m = printers.data.find((p) => p.loaded_label_size_id === sizeId); if (m) setPrinterId(m.id); }
-  }, [sizeId, printers.data, printerId]);
+    if (cur && !mediaMatches(cur, sizeId, allSizes.data)) { const m = printers.data.find((p) => mediaMatches(p, sizeId, allSizes.data)); if (m) setPrinterId(m.id); }
+  }, [sizeId, printers.data, allSizes.data, printerId]);
 
   const printer = printers.data?.find((p) => p.id === printerId);
   const effectiveSize = sizeId || printer?.loaded_label_size_id || null;
-  const willMismatch = useMemo(() => !!(printer && effectiveSize && printer.loaded_label_size_id && printer.loaded_label_size_id !== effectiveSize), [printer, effectiveSize]);
+  const willMismatch = useMemo(() => !!(printer && effectiveSize && printer.loaded_label_size_id && !mediaMatches(printer, effectiveSize, allSizes.data)), [printer, effectiveSize, allSizes.data]);
+  // offered sizes, plus the preselected one when it is a hidden size still set on the container
+  const sizeOptions = useMemo(() => { const o = sizes.data ?? []; const extra = initialSize && !o.some((z) => z.id === initialSize) ? allSizes.data?.filter((z) => z.id === initialSize) ?? [] : []; return [...o, ...extra]; }, [sizes.data, allSizes.data, initialSize]);
 
   const send = async (confirm = false) => {
     setBusy(true); setError(null);
@@ -76,7 +88,7 @@ export function PrintDialog({ targets, sizeId: initialSize, onClose, onPrinted, 
       {mismatch ? (
         <div className="col">
           <div className="notice">
-            <b>Media mismatch.</b> Printer <b>{mismatch.printer?.name}</b> has <b>{labelOf(mismatch.loaded, sizes.data)}</b> loaded but these labels want <b>{labelOf(mismatch.requested, sizes.data)}</b>.
+            <b>Media mismatch.</b> Printer <b>{mismatch.printer?.name}</b> has <b>{labelOf(mismatch.loaded, allSizes.data)}</b> loaded but these labels want <b>{labelOf(mismatch.requested, allSizes.data)}</b>.
           </div>
           <p className="muted small">Print anyway if you have swapped the roll, or pick another printer / size.</p>
           <div className="row" style={{ justifyContent: 'flex-end' }}>
@@ -90,17 +102,17 @@ export function PrintDialog({ targets, sizeId: initialSize, onClose, onPrinted, 
             <label className="lbl" htmlFor="pd-printer">Printer</label>
             <select id="pd-printer" value={printerId} onChange={(e) => setPrinterId(e.target.value)} autoFocus>
               {!printers.data?.length && <option value="">No printers configured</option>}
-              {printers.data?.map((p) => <option key={p.id} value={p.id}>{p.name}{p.loaded_label_size_id ? ` · ${sizeName(sizes.data, p.loaded_label_size_id)} loaded` : ''}{p.is_default ? ' · default' : ''}</option>)}
+              {printers.data?.map((p) => <option key={p.id} value={p.id}>{p.name}{p.loaded_label_size_id ? ` · ${sizeName(allSizes.data, p.loaded_label_size_id)} loaded` : ''}{p.is_default ? ' · default' : ''}</option>)}
             </select>
             <label className="lbl" htmlFor="pd-size">Label size</label>
             <select id="pd-size" value={sizeId} onChange={(e) => setSizeId(e.target.value)}>
-              <option value="">Auto (printer's loaded media / entity default)</option>
-              {sizes.data?.map((sz) => <option key={sz.id} value={sz.id}>{sz.name} ({sz.variant})</option>)}
+              <option value="">Auto (container's size, else its kind default)</option>
+              {sizeOptions.map((sz) => <option key={sz.id} value={sz.id}>{sz.name}</option>)}
             </select>
             <label className="lbl" htmlFor="pd-copies">Copies</label>
             <input id="pd-copies" type="number" min={1} max={99} value={copies} onChange={(e) => setCopies(Math.max(1, parseInt(e.target.value || '1', 10)))} style={{ width: 80 }} />
           </div>
-          {willMismatch && <div className="notice small">Heads-up: {printer?.name} has {sizeName(sizes.data, printer?.loaded_label_size_id)} loaded; you chose {sizeName(sizes.data, effectiveSize)}. You will be asked to confirm.</div>}
+          {willMismatch && <div className="notice small">Heads-up: {printer?.name} has {sizeName(allSizes.data, printer?.loaded_label_size_id)} loaded; you chose {sizeName(allSizes.data, effectiveSize)}. You will be asked to confirm.</div>}
           {error && <div className="error-box">{error}</div>}
           <div className="row" style={{ justifyContent: 'flex-end' }}>
             <button type="button" onClick={onClose}>Cancel</button>

@@ -41,14 +41,21 @@ function firstLine(s: string | null | undefined): string {
 }
 
 function common(ctx: Ctx, kind: LabelKind, shortCode: string): Pick<LabelFields, 'kind' | 'short_code' | 'qr_url' | 'printed_date' | 'header_text' | 'owner_initials'> {
+  // header text / initials are optional chrome, off unless `label_show_header` is on
+  const showHeader = getBool(ctx, 'label_show_header');
   return {
     kind,
     short_code: displayCode(kind, shortCode),
     qr_url: qrUrl(publicUrl(ctx), shortCode),
     printed_date: today(),
-    header_text: getSetting(ctx, 'label_header_text') ?? 'WORKSHOP',
-    owner_initials: getSetting(ctx, 'label_owner_initials') ?? '',
+    header_text: showHeader ? (getSetting(ctx, 'label_header_text') ?? '') : '',
+    owner_initials: showHeader ? (getSetting(ctx, 'label_owner_initials') ?? '') : '',
   };
+}
+
+/** Items get labels only when the `item_labels_enabled` setting is on (default off: labels go on containers). */
+export function itemLabelsEnabled(ctx: Ctx): boolean {
+  return getBool(ctx, 'item_labels_enabled');
 }
 
 export function itemLabelFields(ctx: Ctx, item: Item): LabelFields {
@@ -86,8 +93,10 @@ export function containerLabelFields(ctx: Ctx, c: Container): LabelFields {
   const contents: LabelFields['contents'] = [];
   for (const l of (c.content_hint ?? '').split(/\r?\n|;/).map((t) => t.trim()).filter(Boolean)) contents.push({ text: l, qty: '' });
   const summary = containerSummary(ctx.db, c.id);
-  for (const ch of summary.children) contents.push({ text: ch.name + (ch.content_hint ? ' - ' + firstLine(ch.content_hint) : ''), qty: String(ch.item_count), isChild: true });
-  for (const g of summary.groups) contents.push({ text: g.label + (g.packages.length ? ' ' + g.packages.slice(0, 3).join('/') : ''), qty: String(g.count) });
+  // children by item count (the label shows "Bag 1 · Bag 2 · Bag 3"), then category groups by count
+  for (const ch of [...summary.children].sort((a, b) => b.item_count - a.item_count)) contents.push({ text: ch.name, qty: String(ch.item_count), isChild: true });
+  for (const g of summary.groups) contents.push({ text: g.label + (g.packages.length ? ' ' + g.packages.slice(0, 2).join('/') : ''), qty: String(g.count) });
+  void firstLine;
   const ids = [...c.path_ids, c.id];
   const zoneRows = ids.length ? all<{ id: string; kind: string; zone_code: string | null }>(ctx.db, `SELECT id, kind, zone_code FROM containers WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids) : [];
   const byId = new Map(zoneRows.map((r) => [r.id, r]));
@@ -132,7 +141,10 @@ function mustContainer(ctx: Ctx, id: string): Container {
   return c;
 }
 
-/** explicit → container label_size_id → kind default → item default setting → 1x1 */
+/**
+ * explicit → container label_size_id → kind default → 3x3 (containers);
+ * explicit → `default_item_label_size_id` setting → 1x1 (items).
+ */
 export function resolveSize(ctx: Ctx, kind: LabelKind, id: string, sizeId?: string | null): LabelSize {
   if (sizeId) {
     const s = getLabelSize(ctx.db, sizeId);
@@ -144,6 +156,8 @@ export function resolveSize(ctx: Ctx, kind: LabelKind, id: string, sizeId?: stri
     if (c.label_size_id) { const s = getLabelSize(ctx.db, c.label_size_id); if (s) return s; }
     const k = one<{ default_label_size_id: string | null }>(ctx.db, 'SELECT default_label_size_id FROM container_kinds WHERE id = ? OR name = ?', c.kind, c.kind);
     if (k?.default_label_size_id) { const s = getLabelSize(ctx.db, k.default_label_size_id); if (s) return s; }
+    const s3 = getLabelSize(ctx.db, 'ls_3x3');
+    if (s3) return s3;
   } else {
     const def = getSetting(ctx, 'default_item_label_size_id');
     if (def) { const s = getLabelSize(ctx.db, def); if (s) return s; }
@@ -162,7 +176,7 @@ export interface BuiltFor extends BuiltLabel { fields: LabelFields; labelSize: L
 export function buildZplFor(ctx: Ctx, kind: LabelKind, id: string, sizeId?: string | null, printer?: Printer | null, opts: BuildOptions = {}): BuiltFor {
   const labelSize = resolveSize(ctx, kind, id, sizeId);
   const fields = labelFieldsFor(ctx, kind, id, labelSize.id);
-  const built = buildLabel(fields, { w: labelSize.width_dots, h: labelSize.height_dots, variant: labelSize.variant }, { ...emitOptionsFor(printer), ...opts });
+  const built = buildLabel(fields, { w: labelSize.width_dots, h: labelSize.height_dots, variant: labelSize.variant, orientation: labelSize.orientation ?? 'portrait' }, { ...emitOptionsFor(printer), ...opts });
   if (built.problems.length) ctx.log.warn({ kind, id, size: labelSize.name, problems: built.problems }, 'label geometry problems');
   return { ...built, fields, labelSize };
 }

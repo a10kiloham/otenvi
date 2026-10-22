@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ItemStatus } from '@inventory/shared';
 import { api, errorMessage, notAvailable, thumbUrl } from '../api';
-import { keys, useSettings } from '../lib/queries';
+import { keys, useItemLabelsEnabled, useSettings } from '../lib/queries';
 import { useHotkey } from '../lib/hotkeys';
 import { useToast } from '../lib/toast';
 import { fmtDate, fmtMoney } from '../lib/format';
@@ -25,6 +25,7 @@ export default function ItemPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const settings = useSettings();
+  const itemLabels = useItemLabelsEnabled(); // labels go on containers unless Settings → Labels says otherwise
   const q = useQuery({ queryKey: keys.item(id), queryFn: () => api.item(id) });
   const item = q.data;
   const [draft, setDraft] = useState<Draft>({});
@@ -79,7 +80,7 @@ export default function ItemPage() {
   });
   const delSupplier = useMutation({ mutationFn: (sid: string) => api.deleteItemSupplier(id, sid), onSuccess: invalidate, onError: (e) => toast.error(e) });
 
-  useHotkey('p', () => setPrinting(true));
+  useHotkey('p', () => { if (itemLabels) setPrinting(true); });
   useHotkey('m', () => setMoving(true));
   useHotkey('e', (e) => { e.preventDefault(); nameRef.current?.focus(); nameRef.current?.select(); });
 
@@ -219,11 +220,13 @@ export default function ItemPage() {
         </div>
 
         <aside className="col" style={{ gap: 12 }}>
-          <div className="card">
-            <h3>Label</h3>
-            <LabelPreview kind="item" id={id} defaultSizeId={defaultSize} version={`${item.updated_at}-${version}`} />
-            <div className="small faint" style={{ marginTop: 6 }}>{item.label_printed_at ? `Last printed ${fmtDate(item.label_printed_at)}` : 'Never printed'} · <kbd>P</kbd> print</div>
-          </div>
+          {itemLabels && (
+            <div className="card">
+              <h3>Label</h3>
+              <LabelPreview kind="item" id={id} defaultSizeId={defaultSize} version={`${item.updated_at}-${version}`} />
+              <div className="small faint" style={{ marginTop: 6 }}>{item.label_printed_at ? `Last printed ${fmtDate(item.label_printed_at)}` : 'Never printed'} · <kbd>P</kbd> print</div>
+            </div>
+          )}
           <div className="card small">
             <h3>Links</h3>
             <div className="col" style={{ gap: 4 }}>
@@ -235,7 +238,7 @@ export default function ItemPage() {
         </aside>
       </div>
 
-      {printing && <PrintDialog targets={[{ kind: 'item', id }]} sizeId={defaultSize} onClose={() => setPrinting(false)} />}
+      {printing && itemLabels && <PrintDialog targets={[{ kind: 'item', id }]} sizeId={defaultSize} onClose={() => setPrinting(false)} />}
       {moving && <ContainerPickerModal allowNone currentId={item.container_id} onClose={() => setMoving(false)} onPick={(to) => { setMoving(false); move.mutate(to); }} />}
       <Confirm open={deleting} title={`Delete “${item.name}”?`} body="This removes the item and its supplier links." confirmLabel="Delete" danger onCancel={() => setDeleting(false)} onConfirm={() => { setDeleting(false); del.mutate(); }} />
       {patch.error && <div className="error-box" style={{ marginTop: 8 }}>{errorMessage(patch.error)}</div>}

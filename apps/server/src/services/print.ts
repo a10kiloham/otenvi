@@ -2,7 +2,7 @@
  * Raw TCP 9100 printing, media matching, batching, the send log, SSE progress and printer status.
  */
 import net from 'node:net';
-import { newId } from '@inventory/shared';
+import { newId, sameMedia } from '@inventory/shared';
 import type { Printer, PrintJob } from '@inventory/shared';
 import type { Ctx } from '../context.js';
 import { all, one, run } from '../db/index.js';
@@ -76,19 +76,29 @@ export interface PrintResult {
 
 export const BATCH_SIZE = 50;
 
-/** explicit → printer whose loaded size matches → default (media_mismatch) */
+function sizeById(ctx: Ctx, id: string | null): LabelSize | null {
+  return id ? (one<LabelSize>(ctx.db, 'SELECT * FROM label_sizes WHERE id = ?', id) ?? null) : null;
+}
+
+/**
+ * Does the printer's loaded media fit `size`? Sizes match by physical dots, not by id, so 4x6 and
+ * 4x6 landscape (same roll, rotated content) both match a printer loaded with either.
+ */
+export function mediaMatches(ctx: Ctx, printer: Printer, size: LabelSize): boolean {
+  if (!printer.loaded_label_size_id) return false;
+  if (printer.loaded_label_size_id === size.id) return true;
+  return sameMedia(sizeById(ctx, printer.loaded_label_size_id), size);
+}
+
+/** explicit → printer whose loaded media matches (by dots) → size's default printer → default printer (media_mismatch) */
 export function selectPrinter(ctx: Ctx, printerId: string | null | undefined, size: LabelSize): { printer: Printer; mismatch: boolean } {
   const printers = listPrinters(ctx.db);
   if (!printers.length) throw new HttpError(400, 'No printers configured', 'no_printer');
   let printer: Printer | null = null;
   if (printerId) { printer = getPrinter(ctx.db, printerId); if (!printer) throw notFound('Printer not found'); }
-  else printer = printers.find((p) => p.loaded_label_size_id === size.id) ?? printers.find((p) => p.is_default) ?? printers[0];
-  const mismatch = !!printer.loaded_label_size_id && printer.loaded_label_size_id !== size.id;
+  else printer = printers.find((p) => mediaMatches(ctx, p, size)) ?? (size.default_printer_id ? printers.find((p) => p.id === size.default_printer_id) : undefined) ?? printers.find((p) => p.is_default) ?? printers[0];
+  const mismatch = !!printer.loaded_label_size_id && !mediaMatches(ctx, printer, size);
   return { printer, mismatch };
-}
-
-function sizeById(ctx: Ctx, id: string | null): LabelSize | null {
-  return id ? (one<LabelSize>(ctx.db, 'SELECT * FROM label_sizes WHERE id = ?', id) ?? null) : null;
 }
 
 export function logJob(ctx: Ctx, j: Partial<PrintJob> & { target_kind: PrintJob['target_kind']; zpl: string }): string {
@@ -115,7 +125,7 @@ export async function printTargets(ctx: Ctx, req: PrintRequest, onProgress?: (p:
   const first = built[0].labelSize;
   const { printer, mismatch } = selectPrinter(ctx, req.printer_id, first);
   const loaded = sizeById(ctx, printer.loaded_label_size_id);
-  const anyMismatch = mismatch || [...sizes.values()].some((s) => !!printer.loaded_label_size_id && s.id !== printer.loaded_label_size_id);
+  const anyMismatch = mismatch || [...sizes.values()].some((s) => !!printer.loaded_label_size_id && !mediaMatches(ctx, printer, s));
   if (anyMismatch && !req.confirm_mismatch) throw new MediaMismatchError(printer, loaded, first);
   // re-emit with the chosen printer's darkness/speed/ascii settings and lint
   const labels = req.targets.map((t, i) => {

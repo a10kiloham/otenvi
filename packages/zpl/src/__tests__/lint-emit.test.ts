@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { emitZpl, fieldData } from '../emit-zpl.js';
 import { lintZpl } from '../lint.js';
 import { testSheet } from '../test-sheet.js';
-import { validatePrimitives, type Primitive } from '../primitives.js';
+import { bounds, rotatePrimitives, validatePrimitives, type Primitive } from '../primitives.js';
+import { renderSvg } from '../render-svg.js';
 import { measureTextPrim } from '../index.js';
 
 describe('lintZpl', () => {
@@ -72,4 +73,34 @@ describe('test sheet', () => {
       expect(zpl).toContain('Ω µ ×');
     });
   }
+});
+
+describe('rotatePrimitives (landscape → physical label, 90° clockwise)', () => {
+  const layout = { w: 600, h: 300 };
+  it('maps bounds (x, y, w, h) → (H - y - h, x, h, w) for every primitive kind', () => {
+    const prims: Primitive[] = [
+      { t: 'box', x: 10, y: 20, w: 100, h: 40, th: 3 }, { t: 'line', x: 10, y: 20, len: 100, th: 4, dir: 'h' }, { t: 'line', x: 10, y: 20, len: 100, th: 4, dir: 'v' },
+      { t: 'circle', x: 10, y: 20, d: 30, th: 4 }, { t: 'ellipse', x: 10, y: 20, w: 50, h: 20, th: 4 }, { t: 'diagonal', x: 10, y: 20, w: 50, h: 20, th: 4, dir: 'R' },
+      { t: 'qr', x: 10, y: 20, mag: 4, data: 'https://otenvi.example.com/q/ABCDE', ecc: 'M' }, { t: 'code128', x: 10, y: 20, height: 60, module: 3, data: 'AB' },
+      { t: 'text', x: 10, y: 20, h: 30, s: 'Hello' },
+    ];
+    const rot = rotatePrimitives(prims, layout, measureTextPrim);
+    prims.forEach((p, i) => {
+      const b = bounds(p, measureTextPrim), r = bounds(rot[i], measureTextPrim);
+      const expectH = p.t === 'qr' ? b.h - 2 : b.h; // QR slack stays in the physical y direction
+      expect([r.x, r.y, r.w, r.h], p.t).toEqual([layout.h - p.y - expectH, p.x, expectH, b.w + (p.t === 'qr' ? 2 : 0)]);
+    });
+    expect((rot[5] as Extract<Primitive, { t: 'diagonal' }>).dir).toBe('L');
+    expect((rot[1] as Extract<Primitive, { t: 'line' }>).dir).toBe('v');
+    expect((rot[8] as Extract<Primitive, { t: 'text' }>).rot).toBe('R');
+  });
+  it('emits ^A0R / ^BCR for rotated fields and the SVG draws them rotated', () => {
+    const rot = rotatePrimitives([{ t: 'text', x: 10, y: 20, h: 30, s: 'Hi' }, { t: 'code128', x: 10, y: 60, height: 60, module: 3, data: 'AB' }], layout, measureTextPrim);
+    const zpl = emitZpl(rot, { w: 300, h: 600 });
+    expect(zpl).toContain('^A0R,30,30^FDHi^FS');
+    expect(zpl).toMatch(/\^BCR,60,N,N,N,A\^FDAB\^FS/);
+    expect(lintZpl(zpl, { size: { w: 300, h: 600 } }).errors).toEqual([]);
+    const svg = renderSvg(rot, { w: 300, h: 600 });
+    expect(svg).toContain(`translate(${layout.h - 20 - 30 + 30},10) rotate(90)`);
+  });
 });

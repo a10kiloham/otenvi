@@ -6,7 +6,7 @@ import { Alert, ScrollView, View } from 'react-native';
 import { displayCode } from '@inventory/shared';
 import { errorMessage } from '@/api/client';
 import { endpoints } from '@/api/endpoints';
-import { invalidateContainers, useContainer, useContainerContents, useMoveContainerMutation } from '@/api/queries';
+import { invalidateContainers, useContainer, useContainerContents, useContainerKinds, useLabelSizes, useMoveContainerMutation } from '@/api/queries';
 import { ItemRow } from '@/components/ItemRow';
 import { LabelPreview } from '@/components/LabelPreview';
 import { PrintSheet } from '@/components/PrintSheet';
@@ -28,12 +28,18 @@ export default function ContainerScreen() {
   const contents = useContainerContents(id);
   const move = useMoveContainerMutation();
   const pick = useContainerPicker();
+  const kinds = useContainerKinds();
+  const sizes = useLabelSizes();
   const [print, setPrint] = useState(false);
 
   if (c.isLoading && !c.data) return <Screen><Loading /></Screen>;
   if (!c.data) return <Screen><Empty icon="alert-circle-outline" title="Container not found" hint={c.error ? errorMessage(c.error) : undefined} /></Screen>;
   const k = c.data;
   const parents = k.crumbs.slice(0, -1);
+  // label size the server will resolve: explicit → kind default → 3x3; the preview box keeps the media aspect
+  const sizeId = k.label_size_id ?? kinds.data?.find((x) => x.id === k.kind)?.default_label_size_id ?? 'ls_3x3';
+  const size = sizes.data?.find((z) => z.id === sizeId);
+  const aspect = size ? size.width_in / size.height_in : 1;
 
   const addHere = () => {
     setPlace(placeFromContainer(k));
@@ -134,11 +140,12 @@ export default function ContainerScreen() {
 
         <Section title="Label">
           <Card style={{ alignItems: 'center' }}>
-            <LabelPreview kind="container" id={k.id} sizeId={k.label_size_id} width={260} aspect={2} />
+            <LabelPreview kind="container" id={k.id} sizeId={k.label_size_id} width={aspect >= 1 ? 280 : 200} aspect={aspect} />
+            <Txt muted size={12} style={{ marginTop: 6 }}>{size ? size.name : 'default size'}{k.zone_code ? ` · box number ${k.zone_code}` : ' · set a zone code for a big box number'}</Txt>
           </Card>
         </Section>
       </ScrollView>
-      <PrintSheet visible={print} onClose={() => setPrint(false)} target={{ kind: 'container', id: k.id }} defaultSizeId={k.label_size_id} />
+      <PrintSheet visible={print} onClose={() => setPrint(false)} target={{ kind: 'container', id: k.id }} defaultSizeId={k.label_size_id ?? sizeId} />
     </Screen>
   );
 }

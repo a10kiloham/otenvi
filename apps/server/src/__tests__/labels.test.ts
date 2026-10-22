@@ -64,19 +64,43 @@ describe('label fields and rendering', () => {
     expect(f.zone_code).toBe('C5');
     expect(f.zone_cells.slice(-2)).toEqual([{ label: 'shelf', code: 'S1' }, { label: 'crate', code: 'C5' }]);
     expect(f.contents[0]).toEqual({ text: 'SMD passives 0402-1206', qty: '' });
-    expect(f.contents.some((c: any) => c.isChild && c.text.startsWith('Bag 1'))).toBe(true);
+    expect(f.contents.some((c: any) => c.isChild && c.text === 'Bag 1')).toBe(true);
     expect(f.contents.some((c: any) => !c.isChild && /Socket head cap/.test(c.text))).toBe(true);
     expect(f.printed_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(f.header_text).toBe('WORKSHOP');
-    expect(r.body.size.name).toBe('4x6'); // crate kind default
-    expect(r.body.design).toBe('container-4x6');
+    expect(f.header_text).toBe(''); // header text is off unless label_show_header
+    expect(f.owner_initials).toBe('');
+    expect(r.body.size.name).toBe('3x3'); // crate kind default
+    expect(r.body.design).toBe('container-3x3');
+    setSetting(t.ctx, 'label_show_header', '1');
+    expect((await t.api('GET', `/api/labels/container/${S.crate.id}/fields`)).body.fields.header_text).toBe('WORKSHOP');
+    setSetting(t.ctx, 'label_show_header', '0');
   });
-  it('resolves sizes: explicit → container label_size_id → kind default → item default setting', async () => {
-    expect((await t.api('GET', `/api/labels/container/${S.crate.id}/fields?size=3x3`)).body.size.name).toBe('3x3');
+  it('offers exactly 4x6, 4x6 landscape and 3x3; hidden built-ins stay in the full list and can be unhidden', async () => {
+    const offered = (await t.api('GET', '/api/label-sizes?offered=1')).body;
+    expect(offered.map((z: any) => z.id)).toEqual(['ls_4x6', 'ls_4x6l', 'ls_3x3']);
+    expect(offered.find((z: any) => z.id === 'ls_4x6l')).toMatchObject({ orientation: 'landscape', width_dots: 1200, height_dots: 1800, hidden: 0 });
+    const all = (await t.api('GET', '/api/label-sizes')).body;
+    expect(all.find((z: any) => z.id === 'ls_1x1')).toMatchObject({ hidden: 1, orientation: 'portrait' });
+    expect(all.length).toBeGreaterThan(offered.length);
+    expect((await t.api('PATCH', '/api/label-sizes/ls_1x1', { hidden: 0 })).body.hidden).toBe(0);
+    expect((await t.api('GET', '/api/label-sizes?offered=1')).body.map((z: any) => z.id)).toContain('ls_1x1');
+    await t.api('PATCH', '/api/label-sizes/ls_1x1', { hidden: 1 });
+    const kinds = (await t.api('GET', '/api/containers/kinds')).body;
+    expect(kinds.slice(0, 3).map((k: any) => k.id)).toEqual(['building', 'room', 'container']);
+    const by = Object.fromEntries(kinds.map((k: any) => [k.id, k.default_label_size_id]));
+    expect(by).toMatchObject({ building: 'ls_4x6', room: 'ls_4x6', container: 'ls_3x3', box: 'ls_3x3', crate: 'ls_3x3', drawer: 'ls_3x3', shelf: 'ls_4x6', cabinet: 'ls_4x6' });
+    expect((await t.api('GET', '/api/labels/designs')).body.sizes.map((z: any) => z.id)).toEqual(['ls_4x6', 'ls_4x6l', 'ls_3x3']);
+  });
+  it('resolves sizes: explicit → container label_size_id → kind default → 3x3; items use the default setting', async () => {
+    expect((await t.api('GET', `/api/labels/container/${S.crate.id}/fields?size=4x6`)).body.design).toBe('container-4x6');
+    const l = await t.api('GET', `/api/labels/container/${S.crate.id}/fields?size=ls_4x6l`);
+    expect(l.body.size.name).toBe('4x6 landscape');
+    expect(l.body.design).toBe('container-4x6l');
+    expect(l.body.problems).toEqual([]);
     await t.api('PATCH', `/api/containers/${S.crate.id}`, { label_size_id: 'ls_4x2' });
-    expect((await t.api('GET', `/api/labels/container/${S.crate.id}/fields`)).body.size.name).toBe('4x2');
-    expect((await t.api('GET', `/api/labels/container/${S.bag.id}/fields`)).body.size.name).toBe('1x1');
-    expect((await t.api('GET', `/api/labels/container/${S.bag.id}/fields`)).body.design).toBe('container-mini');
+    expect((await t.api('GET', `/api/labels/container/${S.crate.id}/fields`)).body.size.name).toBe('4x2'); // hidden sizes still honoured
+    expect((await t.api('GET', `/api/labels/container/${S.bag.id}/fields`)).body.size.name).toBe('3x3');
+    expect((await t.api('GET', `/api/labels/container/${S.bag.id}/fields`)).body.design).toBe('container-3x3');
     setSetting(t.ctx, 'default_item_label_size_id', 'ls_2x1');
     expect((await t.api('GET', `/api/labels/item/${S.screw.id}/fields`)).body.design).toBe('item-2x1');
     setSetting(t.ctx, 'default_item_label_size_id', 'ls_1x1');
@@ -109,7 +133,7 @@ describe('label fields and rendering', () => {
     const d = await t.api('GET', '/api/labels/designs');
     expect(d.body.designs.map((x: any) => x.id)).toContain('item-2x1');
     expect(d.body.pictograms.some((p: any) => p.name === 'screw-cap')).toBe(true);
-    expect(d.body.sizes.length).toBeGreaterThan(5);
+    expect(d.body.sizes.length).toBe(3); // offered sizes only
     const g = await t.api('GET', '/api/labels/gallery.svg?pictogram=screw-cap&params=thread%3DM3%2Clength%3D0.01%2Cdrive%3Dhex%20socket&size=300');
     expect(g.status).toBe(200);
     expect(String(g.body)).toContain('<svg');
@@ -132,16 +156,23 @@ describe('label fields and rendering', () => {
     expect(lintZpl(r.body, { size: { w: 1200, h: 1800 }, minQrMag: 3 }).errors).toEqual([]);
     expect(r.body).toContain('Ω µ ×');
   });
-  it('print queue groups unprinted targets by label size', async () => {
+  it('print queue groups unprinted containers by label size; items only when item_labels_enabled', async () => {
     const r = await t.api('GET', '/api/print/queue');
     expect(r.status).toBe(200);
-    const sizes = r.body.groups.map((g: any) => g.size.name);
-    expect(sizes).toContain('1x1');
-    const g1 = r.body.groups.find((g: any) => g.size.name === '1x1');
+    expect(r.body.item_labels_enabled).toBe(false);
+    expect(r.body.total_items).toBe(0);
+    expect(r.body.groups.flatMap((g: any) => g.items)).toEqual([]);
+    const g3 = r.body.groups.find((g: any) => g.size.name === '3x3');
+    expect(g3.containers.map((c: any) => c.id)).toContain(S.bag.id);
+    expect(r.body.groups.find((g: any) => g.size.name === '4x2').containers.map((c: any) => c.id)).toContain(S.crate.id);
+    setSetting(t.ctx, 'item_labels_enabled', '1');
+    const on = await t.api('GET', '/api/print/queue');
+    const g1 = on.body.groups.find((g: any) => g.size.name === '1x1');
     expect(g1.items.map((i: any) => i.id)).toEqual(expect.arrayContaining([S.res.id, S.screw.id]));
-    expect(g1.containers.map((c: any) => c.id)).toContain(S.bag.id);
     const filtered = await t.api('GET', `/api/print/queue?category=${(await t.api('GET', '/api/categories')).body.find((c: any) => c.code === 'RES').id}`);
     expect(filtered.body.groups.flatMap((g: any) => g.items).map((i: any) => i.id)).toEqual([S.res.id]);
+    setSetting(t.ctx, 'item_labels_enabled', '0');
+    expect((await t.api('GET', '/api/print/queue?items=1')).body.total_items).toBeGreaterThan(0);
   });
 });
 
@@ -201,6 +232,26 @@ describe('printing against a fake printer', () => {
     await new Promise((res) => setTimeout(res, 50));
     expect(fake.connections[fake.connections.length - 1]).toContain('^PQ2');
     expect((await t.api('GET', `/api/containers/${S.crate.id}`)).body.label_printed_at).toBeTruthy();
+  });
+  it('4x6 landscape matches a printer loaded with 4x6 media (same roll, rotated content)', async () => {
+    const pr = (await t.api('POST', '/api/printers', { name: 'Big', host: '127.0.0.1', port: fake.port, loaded_label_size_id: 'ls_4x6' })).body;
+    await new Promise((res) => setTimeout(res, 50));
+    const r = await t.api('POST', '/api/print', { targets: [{ kind: 'container', id: S.shelf.id }], size_id: 'ls_4x6l' });
+    expect(r.status).toBe(200);
+    expect(r.body.printer.id).toBe(pr.id); // auto-selected by media, not by id
+    expect(r.body.media_mismatch).toBe(false);
+    await new Promise((res) => setTimeout(res, 50));
+    const zpl = fake.connections[fake.connections.length - 1];
+    expect(zpl).toContain('^PW1200');
+    expect(zpl).toContain('^LL1800');
+    expect(zpl).toMatch(/\^A0R,/);
+    expect(lintZpl(zpl, { size: { w: 1200, h: 1800 } }).errors).toEqual([]);
+    // the portrait 4x6 on the same printer: no mismatch either; 3x3 on it: mismatch
+    expect((await t.api('POST', '/api/print', { targets: [{ kind: 'container', id: S.shelf.id }], printer_id: pr.id, size_id: 'ls_4x6' })).body.media_mismatch).toBe(false);
+    const mm = await t.api('POST', '/api/print', { targets: [{ kind: 'container', id: S.bag.id }], printer_id: pr.id });
+    expect(mm.status).toBe(409);
+    expect(mm.body.requested.name).toBe('3x3');
+    await t.api('DELETE', `/api/printers/${pr.id}`);
   });
   it('sends bulk jobs in batches of 50 per connection and streams progress over SSE', async () => {
     const ids: string[] = [];

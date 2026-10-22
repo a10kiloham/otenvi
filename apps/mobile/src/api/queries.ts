@@ -90,6 +90,12 @@ export function serverSetting(data: Awaited<ReturnType<typeof endpoints.settings
   return data?.settings.find((s) => s.key === key)?.value ?? null;
 }
 
+/** Items only get labels when the server setting `item_labels_enabled` is on (default off: labels go on containers). */
+export function useItemLabelsEnabled(): boolean {
+  const server = useServerSettings();
+  return serverSetting(server.data, 'item_labels_enabled') === '1';
+}
+
 export function invalidateItem(qc: QueryClient, id: string, containerIds: Array<string | null | undefined> = []) {
   qc.invalidateQueries({ queryKey: keys.item(id) });
   qc.invalidateQueries({ queryKey: ['search'] });

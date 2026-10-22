@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Container } from '@inventory/shared';
 import { api } from '../api';
-import { keys, useContainerTree, useKinds, useLabelSizes } from '../lib/queries';
+import { keys, useAllLabelSizes, useContainerTree, useItemLabelsEnabled, useKinds, useLabelSizes } from '../lib/queries';
 import { useHotkey } from '../lib/hotkeys';
 import { useToast } from '../lib/toast';
 import { fmtDate } from '../lib/format';
@@ -77,6 +77,7 @@ function ContainerDetail({ id, onEdit, onCreateChild }: { id: string; onEdit: (c
   const toast = useToast();
   const nav = useNavigate();
   const kinds = useKinds();
+  const itemLabels = useItemLabelsEnabled();
   const [subtree, setSubtree] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -92,7 +93,8 @@ function ContainerDetail({ id, onEdit, onCreateChild }: { id: string; onEdit: (c
   useHotkey('m', () => setMoving(true));
   const c = detail.data;
   const kind = kinds.data?.find((k) => k.id === c?.kind);
-  const defaultSize = c?.label_size_id ?? kind?.default_label_size_id ?? null;
+  // explicit size on the container → kind default → 3x3 (the server resolves the same way)
+  const defaultSize = c?.label_size_id ?? kind?.default_label_size_id ?? 'ls_3x3';
   const invalidate = () => { qc.invalidateQueries({ queryKey: ['containers'] }); qc.invalidateQueries({ queryKey: ['container'] }); qc.invalidateQueries({ queryKey: ['search'] }); qc.invalidateQueries({ queryKey: ['stats'] }); };
   const del = useMutation({
     mutationFn: () => api.deleteContainer(id, delMode === 'force' ? { force: true } : { move_to: moveTo ?? c?.parent_id ?? null }),
@@ -153,7 +155,7 @@ function ContainerDetail({ id, onEdit, onCreateChild }: { id: string; onEdit: (c
               <h3 style={{ margin: 0 }}>Items <span className="faint">({contents.data?.total ?? '…'})</span></h3>
               <label className="small"><input type="checkbox" checked={subtree} onChange={(e) => setSubtree(e.target.checked)} /> include sub-containers</label>
               <span className="spacer" />
-              {selected.size > 0 && <><span className="small">{selected.size} selected</span><button className="sm" onClick={() => setPrintItems(true)}>Print labels</button><button className="ghost sm" onClick={() => setSelected(new Set())}>Clear</button></>}
+              {selected.size > 0 && <><span className="small">{selected.size} selected</span>{itemLabels && <button className="sm" onClick={() => setPrintItems(true)}>Print labels</button>}<button className="ghost sm" onClick={() => setSelected(new Set())}>Clear</button></>}
             </div>
             {contents.isLoading && <div style={{ padding: 10 }}><Spinner /></div>}
             {contents.error && <ErrorBox error={contents.error} />}
@@ -178,7 +180,7 @@ function ContainerDetail({ id, onEdit, onCreateChild }: { id: string; onEdit: (c
       </div>
 
       {printing && <PrintDialog targets={[{ kind: 'container', id }]} sizeId={defaultSize} onClose={() => setPrinting(false)} />}
-      {printItems && <PrintDialog targets={[...selected].map((i) => ({ kind: 'item' as const, id: i }))} onClose={() => setPrintItems(false)} onPrinted={() => setSelected(new Set())} />}
+      {printItems && itemLabels && <PrintDialog targets={[...selected].map((i) => ({ kind: 'item' as const, id: i }))} onClose={() => setPrintItems(false)} onPrinted={() => setSelected(new Set())} />}
       {moving && (
         <Modal title={`Move “${c.name}” to…`} onClose={() => setMoving(false)}>
           <ContainerSelect value={c.parent_id} onChange={(p) => moveC.mutate(p)} excludeIds={descendants} style={{ width: '100%' }} />
@@ -204,6 +206,7 @@ function findIn(nodes: ContainerNode[], id: string): ContainerNode | null {
 function ContainerForm({ state, onClose, onSaved }: { state: { mode: 'create'; parentId: string | null } | { mode: 'edit'; container: Container }; onClose: () => void; onSaved: (c: Container) => void }) {
   const kinds = useKinds();
   const sizes = useLabelSizes();
+  const allSizes = useAllLabelSizes();
   const toast = useToast();
   const existing = state.mode === 'edit' ? state.container : null;
   const [f, setF] = useState<ContainerInput & { name: string }>({
@@ -218,7 +221,9 @@ function ContainerForm({ state, onClose, onSaved }: { state: { mode: 'create'; p
     onSuccess: (c) => { toast.ok(existing ? 'Container updated' : `Created ${c.name}`); onSaved(c); },
     onError: (e) => toast.error(e, 'Save failed'),
   });
-  const kindDefault = kinds.data?.find((k) => k.id === f.kind)?.default_label_size_id;
+  const kindDefault = kinds.data?.find((k) => k.id === f.kind)?.default_label_size_id ?? 'ls_3x3';
+  // offered sizes, plus a hidden size when this container still has it set
+  const sizeOptions = [...(sizes.data ?? []), ...((f.label_size_id && !sizes.data?.some((z) => z.id === f.label_size_id)) ? (allSizes.data ?? []).filter((z) => z.id === f.label_size_id) : [])];
   return (
     <Modal title={existing ? `Edit ${existing.name}` : 'New container'} onClose={onClose}>
       <form className="form-grid" onSubmit={(e) => { e.preventDefault(); if (f.name.trim()) m.mutate(); }}>
@@ -231,15 +236,15 @@ function ContainerForm({ state, onClose, onSaved }: { state: { mode: 'create'; p
         <label className="lbl" htmlFor="c-parent">Parent</label>
         <ContainerSelect id="c-parent" value={f.parent_id} onChange={(p) => setF({ ...f, parent_id: p })} excludeIds={existing ? new Set([existing.id]) : undefined} />
         <label className="lbl" htmlFor="c-zone">Zone code</label>
-        <input id="c-zone" value={f.zone_code ?? ''} onChange={(e) => setF({ ...f, zone_code: e.target.value })} placeholder="e.g. S1, C5" style={{ maxWidth: 140 }} />
+        <input id="c-zone" value={f.zone_code ?? ''} onChange={(e) => setF({ ...f, zone_code: e.target.value })} placeholder="e.g. S1, C5 (the big number on the label)" style={{ maxWidth: 260 }} />
         <label className="lbl" htmlFor="c-hint">Content hint</label>
-        <input id="c-hint" value={f.content_hint ?? ''} onChange={(e) => setF({ ...f, content_hint: e.target.value })} placeholder="printed under the name, e.g. “SMD passives 0402–1206”" />
+        <input id="c-hint" value={f.content_hint ?? ''} onChange={(e) => setF({ ...f, content_hint: e.target.value })} placeholder="one or two lines on the label, e.g. “SMD passives 0402-1206”; blank = top categories / sub-containers" />
         <label className="lbl" htmlFor="c-desc">Description</label>
         <input id="c-desc" value={f.description ?? ''} onChange={(e) => setF({ ...f, description: e.target.value })} />
         <label className="lbl" htmlFor="c-size">Label size</label>
         <select id="c-size" value={f.label_size_id ?? ''} onChange={(e) => setF({ ...f, label_size_id: e.target.value || null })}>
-          <option value="">Kind default{kindDefault ? ` (${sizes.data?.find((sz) => sz.id === kindDefault)?.name ?? kindDefault})` : ''}</option>
-          {sizes.data?.map((sz) => <option key={sz.id} value={sz.id}>{sz.name} · {sz.variant}</option>)}
+          <option value="">Kind default ({(allSizes.data ?? sizes.data)?.find((sz) => sz.id === kindDefault)?.name ?? kindDefault})</option>
+          {sizeOptions.map((sz) => <option key={sz.id} value={sz.id}>{sz.name}</option>)}
         </select>
         <div />
         <div className="row" style={{ justifyContent: 'flex-end' }}>

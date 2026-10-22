@@ -9,7 +9,7 @@ import { ScrollView, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorMessage } from '@/api/client';
 import { endpoints } from '@/api/endpoints';
-import { serverSetting, useLabelSizes, usePrinters, useServerSettings } from '@/api/queries';
+import { serverSetting, useItemLabelsEnabled, useLabelSizes, usePrinters, useServerSettings } from '@/api/queries';
 import { Button, Card, Chip, Input, Row, Screen, Section, Title, Txt } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { space, useTheme } from '@/lib/theme';
@@ -87,6 +87,15 @@ export default function SettingsScreen() {
 
   const version = `${Constants.expoConfig?.version ?? '?'} (${Updates.runtimeVersion ?? 'dev'}${Updates.updateId ? ` · ${Updates.updateId.slice(0, 8)}` : ''})`;
   const serverDefaultSize = serverSetting(server.data, 'default_item_label_size_id');
+  const itemLabels = useItemLabelsEnabled();
+  // one row per physical media: 4x6 and 4x6 landscape share a roll, so one printer choice covers both
+  const mediaRows = (sizes.data ?? []).filter((sz, i, arr) => arr.findIndex((o) => o.width_dots === sz.width_dots && o.height_dots === sz.height_dots) === i);
+  const sameMediaIds = (sz: { width_dots: number; height_dots: number }) => (sizes.data ?? []).filter((o) => o.width_dots === sz.width_dots && o.height_dots === sz.height_dots).map((o) => o.id);
+  const setPrinterForMedia = (sz: { width_dots: number; height_dots: number }, printerId: string | null) => {
+    const m = { ...s.printerBySize };
+    for (const id of sameMediaIds(sz)) { if (printerId) m[id] = printerId; else delete m[id]; }
+    updateSettings({ printerBySize: m });
+  };
 
   return (
     <Screen padded={false} style={{ paddingTop: insets.top }}>
@@ -119,32 +128,39 @@ export default function SettingsScreen() {
               {printers.error ? <Txt size={12} color={t.danger}>{errorMessage(printers.error)}</Txt> : null}
             </View>
             <View>
-              <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Printer per label size</Txt>
-              {(sizes.data ?? []).map((sz) => (
+              <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Printer per media</Txt>
+              <Txt muted size={12} style={{ marginBottom: 6 }}>Labels go on containers: 4x6 (portrait or landscape, same roll) and 3x3. "auto" lets the server pick the printer whose loaded media matches.</Txt>
+              {mediaRows.map((sz) => (
                 <Row key={sz.id} style={{ marginBottom: 6 }}>
-                  <Txt size={13} style={{ width: 56 }}>{sz.name}</Txt>
+                  <Txt size={13} style={{ width: 56 }}>{sz.name.replace(/ landscape$/, '')}</Txt>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                    <Chip small label="auto" selected={!s.printerBySize[sz.id]} onPress={() => { const m = { ...s.printerBySize }; delete m[sz.id]; updateSettings({ printerBySize: m }); }} />
+                    <Chip small label="auto" selected={!s.printerBySize[sz.id]} onPress={() => setPrinterForMedia(sz, null)} />
                     {(printers.data ?? []).map((p) => (
-                      <Chip key={p.id} small label={p.name.replace(/\s*\(.*\)$/, '')} selected={s.printerBySize[sz.id] === p.id} onPress={() => updateSettings({ printerBySize: { ...s.printerBySize, [sz.id]: p.id } })} />
+                      <Chip key={p.id} small label={p.name.replace(/\s*\(.*\)$/, '')} selected={s.printerBySize[sz.id] === p.id} onPress={() => setPrinterForMedia(sz, p.id)} />
                     ))}
                   </ScrollView>
                 </Row>
               ))}
             </View>
-            <View>
-              <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Item label size {serverDefaultSize ? `(server default ${serverDefaultSize.replace('ls_', '')})` : ''}</Txt>
-              <Row style={{ flexWrap: 'wrap' }}>
-                <Chip small label="Follow server" selected={s.itemLabelSizeId === null} onPress={() => updateSettings({ itemLabelSizeId: null })} />
-                {(sizes.data ?? []).filter((z) => z.variant === 'item' || z.variant === 'compartment').map((z) => (
-                  <Chip key={z.id} small label={z.name} selected={s.itemLabelSizeId === z.id} onPress={() => updateSettings({ itemLabelSizeId: z.id })} />
-                ))}
+            {itemLabels ? (
+              <View>
+                <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Item label size {serverDefaultSize ? `(server default ${serverDefaultSize.replace('ls_', '')})` : ''}</Txt>
+                <Row style={{ flexWrap: 'wrap' }}>
+                  <Chip small label="Follow server" selected={s.itemLabelSizeId === null} onPress={() => updateSettings({ itemLabelSizeId: null })} />
+                  {(sizes.data ?? []).filter((z) => z.variant === 'item' || z.variant === 'compartment').map((z) => (
+                    <Chip key={z.id} small label={z.name} selected={s.itemLabelSizeId === z.id} onPress={() => updateSettings({ itemLabelSizeId: z.id })} />
+                  ))}
+                </Row>
+              </View>
+            ) : (
+              <Txt muted size={12}>Item labels are off (server setting "Offer item labels"); only containers get labels.</Txt>
+            )}
+            {itemLabels ? (
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Txt>Auto-print label on save</Txt>
+                <Switch value={s.autoPrintOnSave} onValueChange={(v) => updateSettings({ autoPrintOnSave: v })} trackColor={{ true: t.accent }} />
               </Row>
-            </View>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Txt>Auto-print label on save</Txt>
-              <Switch value={s.autoPrintOnSave} onValueChange={(v) => updateSettings({ autoPrintOnSave: v })} trackColor={{ true: t.accent }} />
-            </Row>
+            ) : null}
           </Card>
         </Section>
 

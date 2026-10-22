@@ -3,14 +3,14 @@ import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LabelSize, Printer, PrintJob } from '@inventory/shared';
 import { api, isMediaMismatch, notAvailable, subscribe } from '../api';
-import { useKinds, useLabelSizes, usePrinters, useSettings, useTaxonomy } from '../lib/queries';
+import { useAllLabelSizes, useItemLabelsEnabled, useKinds, useLabelSizes, usePrinters, useSettings, useTaxonomy } from '../lib/queries';
 import { useToast } from '../lib/toast';
 import { fmtDate, groupBy, downloadUrl } from '../lib/format';
 import type { LabelDesign, QueueEntry } from '../types';
 import { ErrorBox, Modal, Spinner } from '../components/Basics';
 import { CategoryPicker } from '../components/CategoryPicker';
 import { ContainerSelect } from '../components/ContainerPicker';
-import { pickPrinter, sizeName } from '../components/PrintDialog';
+import { mediaMatches, pickPrinter, sizeName } from '../components/PrintDialog';
 import s from './LabelsPage.module.css';
 
 type Tab = 'queue' | 'jobs' | 'gallery';
@@ -35,12 +35,14 @@ function Queue() {
   const [category, setCategory] = useState<string | null>(null);
   const [container, setContainer] = useState<string | null>(null);
   const [after, setAfter] = useState('');
-  const sizes = useLabelSizes();
+  const sizes = useAllLabelSizes(); // queue groups may be hidden sizes still set on containers
   const printers = usePrinters();
   const kinds = useKinds();
   const settings = useSettings();
+  const itemLabels = useItemLabelsEnabled();
+  const [withItems, setWithItems] = useState(false);
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['print', 'queue', category, container, after], queryFn: () => api.printQueue({ category: category ?? undefined, container: container ?? undefined, created_after: after || undefined }) });
+  const q = useQuery({ queryKey: ['print', 'queue', category, container, after, withItems], queryFn: () => api.printQueue({ category: category ?? undefined, container: container ?? undefined, created_after: after || undefined, items: withItems ? '1' : undefined }) });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [printerBySize, setPrinterBySize] = useState<Record<string, string>>({});
   const [job, setJob] = useState<{ targets: Array<{ kind: 'item' | 'container'; id: string }>; printer_id: string; size_id: string } | null>(null);
@@ -51,13 +53,13 @@ function Queue() {
     const kindDefault = (k: string | undefined) => kinds.data?.find((x) => x.id === k)?.default_label_size_id ?? '';
     const fromGroups = q.data.groups?.flatMap((g) => g.entries.map((e) => ({ ...e, size_id: e.size_id ?? e.label_size_id ?? g.size_id }))) ?? [];
     const list = fromGroups.length ? fromGroups : [...(q.data.items ?? []).map((e) => ({ ...e, kind: 'item' as const })), ...(q.data.containers ?? []).map((e) => ({ ...e, kind: 'container' as const }))];
-    return list.map((e) => ({ ...e, size_id: e.size_id ?? e.label_size_id ?? (e.kind === 'item' ? defaultItemSize : kindDefault((e as QueueEntry & { container_kind?: string }).container_kind)) ?? '' }));
+    return list.map((e) => ({ ...e, size_id: e.size_id ?? e.label_size_id ?? (e.kind === 'item' ? defaultItemSize : kindDefault((e as QueueEntry & { container_kind?: string }).container_kind) || 'ls_3x3') ?? '' }));
   }, [q.data, kinds.data, defaultItemSize]);
   const bySize = groupBy(entries, (e) => e.size_id ?? '');
   const sizeOrder = Object.keys(bySize).sort((a, b) => (sizes.data?.findIndex((z) => z.id === a) ?? 0) - (sizes.data?.findIndex((z) => z.id === b) ?? 0));
   useEffect(() => { setSelected((sel) => new Set([...sel].filter((k) => entries.some((e) => entryKey(e) === k)))); }, [entries]);
 
-  const printerFor = (sizeId: string): Printer | undefined => printers.data?.find((p) => p.id === printerBySize[sizeId]) ?? pickPrinter(printers.data, sizeId);
+  const printerFor = (sizeId: string): Printer | undefined => printers.data?.find((p) => p.id === printerBySize[sizeId]) ?? pickPrinter(printers.data, sizeId, sizes.data);
   const toggle = (k: string) => setSelected((sel) => { const n = new Set(sel); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const setMany = (ks: string[], on: boolean) => setSelected((sel) => { const n = new Set(sel); ks.forEach((k) => (on ? n.add(k) : n.delete(k))); return n; });
   const selectedEntries = entries.filter((e) => selected.has(entryKey(e)));
@@ -77,6 +79,7 @@ function Queue() {
         <CategoryPicker value={category} onChange={(id) => setCategory(id)} placeholder="any category" />
         <ContainerSelect value={container} onChange={setContainer} />
         <label className="small">added after <input type="date" value={after} onChange={(e) => setAfter(e.target.value)} /></label>
+        {!itemLabels && <label className="small" title="Labels go on containers; tick to also list unprinted items"><input type="checkbox" checked={withItems} onChange={(e) => setWithItems(e.target.checked)} /> include items</label>}
         <span className="spacer" />
         <button className="sm" onClick={() => setMany(entries.map(entryKey), true)}>Select all</button>
         <button className="sm" onClick={() => setSelected(new Set())}>None</button>
@@ -102,7 +105,7 @@ function Queue() {
               <span className="spacer" />
               <label className="small">printer
                 <select value={pr?.id ?? ''} onChange={(e) => setPrinterBySize((m) => ({ ...m, [sizeId]: e.target.value }))} className="sm">
-                  {printers.data?.map((p) => <option key={p.id} value={p.id}>{p.name}{p.loaded_label_size_id === sizeId ? ' ✓ loaded' : p.loaded_label_size_id ? ` (${sizeName(sizes.data, p.loaded_label_size_id)} loaded)` : ''}</option>)}
+                  {printers.data?.map((p) => <option key={p.id} value={p.id}>{p.name}{mediaMatches(p, sizeId, sizes.data) ? ' ✓ loaded' : p.loaded_label_size_id ? ` (${sizeName(sizes.data, p.loaded_label_size_id)} loaded)` : ''}</option>)}
                 </select>
               </label>
               <button className="primary sm" disabled={!nSel || !pr} onClick={() => printSize(sizeId)}>Print selected ({nSel})</button>
@@ -190,7 +193,7 @@ function BulkProgress({ targets, printer_id, size_id, sizes, onClose }: { target
 function Jobs() {
   const q = useQuery({ queryKey: ['print', 'jobs'], queryFn: () => api.printJobs(100), refetchInterval: 10_000 });
   const printers = usePrinters();
-  const sizes = useLabelSizes();
+  const sizes = useAllLabelSizes();
   if (q.isLoading) return <Spinner />;
   if (q.error) return <ErrorBox error={q.error} prefix="Print jobs" />;
   const jobs: PrintJob[] = q.data ?? [];
@@ -220,6 +223,8 @@ function Jobs() {
 function Gallery() {
   const q = useQuery({ queryKey: ['labels', 'designs'], queryFn: api.labelDesigns, retry: false });
   const sizes = useLabelSizes();
+  const allSizes = useAllLabelSizes();
+  const itemLabels = useItemLabelsEnabled();
   const tax = useTaxonomy();
   const [picto, setPicto] = useState('');
   const [pictoFailed, setPictoFailed] = useState(false);
@@ -227,8 +232,9 @@ function Gallery() {
   const designs: LabelDesign[] = useMemo(() => {
     const d = q.data;
     if (!d) return [];
-    return Array.isArray(d) ? d : d.designs ?? [];
-  }, [q.data]);
+    const list = Array.isArray(d) ? d : d.designs ?? [];
+    return itemLabels ? list : list.filter((x) => x.kind !== 'item');
+  }, [q.data, itemLabels]);
   return (
     <div className="col" style={{ gap: 16 }}>
       <section>
@@ -238,11 +244,12 @@ function Gallery() {
         {designs.length === 0 && !q.isLoading && !q.error && <div className="empty">No designs reported.</div>}
         <div className={s.gallery}>
           {designs.flatMap((d) => {
-            const sizeIds = d.sizes?.length ? d.sizes : (sizes.data ?? []).filter((z) => (d.kind === 'container' ? z.variant !== 'item' : z.variant === 'item' || z.variant === 'compartment')).map((z) => z.id);
+            const pool = d.kind === 'container' ? sizes.data ?? [] : (allSizes.data ?? []).filter((z) => z.variant === 'item' || z.variant === 'compartment');
+            const sizeIds = d.sizes?.length ? d.sizes : pool.map((z) => z.id);
             const fixtures = d.fixtures?.length ? d.fixtures : [undefined];
             return sizeIds.flatMap((sz) => fixtures.map((fx) => (
               <div key={`${d.id}-${sz}-${fx ?? ''}`} className={`card ${s.gItem}`}>
-                <div className="small"><b>{d.name ?? d.id}</b> · {sizeName(sizes.data, sz)}{fx ? ` · ${fx}` : ''}</div>
+                <div className="small"><b>{d.name ?? d.id}</b> · {sizeName(allSizes.data, sz)}{fx ? ` · ${fx}` : ''}</div>
                 {d.description && <div className="small faint">{d.description}</div>}
                 <img src={api.designPreviewUrl(d.id, sz, fx)} alt={`${d.id} ${sz}`} loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.opacity = '0.2'; }} />
               </div>

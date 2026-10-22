@@ -147,7 +147,9 @@ export const api = {
   deletePrinter: (id: string) => del<{ ok: true }>(`/api/printers/${id}`),
   testPrinter: (id: string) => post<{ ok?: boolean; sent?: number; error?: string; [k: string]: unknown }>(`/api/printers/${id}/test`),
   printerStatus: (id: string) => get<{ ok?: boolean; reachable?: boolean; status?: unknown; error?: string; [k: string]: unknown }>(`/api/printers/${id}/status`),
-  labelSizes: () => get<LabelSize[]>('/api/label-sizes'),
+  /** offered (non-hidden) sizes for pickers; `labelSizesAll` for Settings → Label sizes */
+  labelSizes: () => get<LabelSize[]>('/api/label-sizes?offered=1'),
+  labelSizesAll: () => get<LabelSize[]>('/api/label-sizes'),
   createLabelSize: (body: Partial<LabelSize> & { name: string; width_in: number; height_in: number }) => post<LabelSize>('/api/label-sizes', body),
   updateLabelSize: (id: string, body: Partial<LabelSize>) => patch<LabelSize>(`/api/label-sizes/${id}`, body),
   deleteLabelSize: (id: string) => del<{ ok: true }>(`/api/label-sizes/${id}`),
@@ -160,7 +162,7 @@ export const api = {
   labelFields: (kind: 'item' | 'container', id: string, size?: string | null) => get<LabelFields>(`/api/labels/${kind}/${id}/fields${qs({ size })}`),
   print: (body: PrintRequest) => post<PrintResponse>('/api/print', body),
   printRaw: (zpl: string, printer_id: string) => post<PrintResponse>('/api/print/raw', { zpl, printer_id }),
-  printQueue: async (p: { category?: string; container?: string; created_after?: string } = {}): Promise<QueueResponse> => {
+  printQueue: async (p: { category?: string; container?: string; created_after?: string; items?: string } = {}): Promise<QueueResponse> => {
     // server shape: { groups: [{ size, items[], containers[] }], total_items, total_containers }
     const raw = await get<any>(`/api/print/queue${qs(p)}`);
     const groups = (raw.groups ?? []).map((g: any) => ({
@@ -171,7 +173,7 @@ export const api = {
         ...(g.containers ?? []).map((e: any) => ({ kind: 'container', ...e, size_id: g.size?.id ?? g.size_id ?? e.label_size_id })),
       ],
     }));
-    return { items: raw.items ?? [], containers: raw.containers ?? [], groups, note: raw.note };
+    return { items: raw.items ?? [], containers: raw.containers ?? [], groups, note: raw.note, item_labels_enabled: raw.item_labels_enabled };
   },
   printJobs: (limit = 50) => get<PrintJob[]>(`/api/print/jobs${qs({ limit })}`),
   printStreamUrl: (targets: Array<{ kind: string; id: string }>, printer_id?: string, size_id?: string, copies?: number) =>

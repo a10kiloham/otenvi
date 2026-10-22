@@ -2,6 +2,29 @@
 
 Everything printable is described once as a list of **primitives in integer printer dots** (12 dots/mm) and emitted twice from the same list: as native ZPL II (`^A0` text, `^GB/^GC/^GE/^GD` shapes, `^BQ/^BC/^BX` barcodes — never `^GF` bitmaps) and as an SVG preview. Labelary PNG previews render the real ZPL for an honest check. The engine lives in `packages/zpl`; the server glue in `apps/server/src/services/labels.ts` and `print.ts`.
 
+## Labels go on containers (milestone 3b)
+
+The hierarchy is Building (optional) → Room → Container → Item(s) and **only containers get labels**. Three sizes are offered: **4x6 portrait**, **4x6 landscape** (the same 4" roll; the label is laid out 1800×1200 and rotated 90° onto the 1200×1800 media) and **3x3**. Every container label has the same four things, designed to be read across a room:
+
+1. **Box identifier** on a black plate: the container's `zone_code` (e.g. `C5`, `B12`), else its short code without the `C-` prefix. Printed as large as the width allows (≥ 300-dot glyphs for a 5-character code on the portrait 4x6, ≥ 200 on the 3x3); the kind (`CRATE`, `ROOM`) sits small in the plate corner.
+2. **Name** in large type (one fitted line, else two wrapped lines, never three).
+3. **One or two content lines**: the `content_hint` lines if set, else the child containers by item count on one line and the top category groups on the other (`Bag 1 · Bag 2 · Bag 3` / `Resistors 0603 · Capacitors · +4`). Terms that do not fit become `+N`.
+4. **One QR code** (`qr_url`) at magnification 10 on 4x6 (330 dots, ECC Q) and ≥ 6 on 3x3 (7 = 231 dots, ECC M), with the human short code `C-XXXXX` large beside it, then two quiet lines: the parent path and `printed <date>` (plus header text · initials only when the `label_show_header` setting is on). No Code 128, no `WORKSHOP · CRATE` header.
+
+Layouts: `container-4x6` (plate on top, name, contents, footer with QR bottom-right), `container-4x6l` (full-height plate on the left; name and contents at the top of the right column; QR on the right edge) and `container-3x3` (plate band, name, two lines, QR bottom-right). Samples of the four fixtures (box with a hint, crate with derived groups, room with child containers, long name without a hint) × three sizes are in `docs/label-samples/containers/` — regenerate with `pnpm --filter @inventory/zpl exec tsx scripts/render-samples.ts`.
+
+Items keep their designs in the engine (tested) but the item label panel, print buttons and queue entries are hidden unless the setting `item_labels_enabled` = `1` (Settings → Labels → "Offer item labels"; `GET /api/print/queue?items=1` lists them regardless).
+
+### Landscape = rotated primitives
+
+`buildLabel()` lays a landscape size out on the swapped size and passes the result through `rotatePrimitives()` (90° clockwise): boxes/lines/ellipses swap axes, diagonals flip `R`↔`L`, text and 1D barcodes get `rot: 'R'` (emitted as `^A0R` / `^BCR`, whose `^FO` is the top-left of the rotated field — verified on Labelary), QR/Data Matrix are square and just move. A point `(x, y, w, h)` maps to `(layoutH − y − h, x, h, w)`. The emitted `^PW/^LL` are always the physical media, `validatePrimitives` runs on the rotated list, and the SVG draws rotated text with `translate(x + h, y) rotate(90)`. `BuiltLabel` exposes `layout`, `orientation` and the physical `size`.
+
+### Sizes, media and kind defaults
+
+`label_sizes` gained `orientation` (`portrait` | `landscape`) and `hidden` (migration `0003_labels.sql`; row data via `applyLabelsV3Data()`, recorded in `schema_migrations` as `0003_labels_data` so it never re-runs over user edits). Built-ins: `ls_4x6`, `ls_4x6l` (landscape), `ls_3x3` offered; `ls_1x1`, `ls_2x1`, `ls_1x05`, `ls_4x2`, `ls_4x1` hidden. `GET /api/label-sizes?offered=1` is what every picker uses; Settings → Label sizes lists everything with an *offered* checkbox and lets you add custom sizes (with orientation). Hidden sizes still resolve when a container has one set.
+
+Two sizes are the **same media when their dots match** (`sameMedia()` in `@inventory/shared`): printer selection and the mismatch check compare the printer's loaded size by dots, so a printer loaded with 4x6 takes both 4x6 and 4x6 landscape. Container kinds: `building`, `room`, `container` (new, listed first), `shelf/rack/cabinet/workspace/vehicle` → 4x6; `container/box/crate/bin/tray/drawer/organiser/toolbox/bag/reel/envelope/compartment` → 3x3. Size resolution for containers: explicit `?size=` → container `label_size_id` → kind default → `3x3`.
+
 ## Package layout (`packages/zpl/src`)
 
 | File | Purpose |
@@ -30,13 +53,16 @@ Sizes are rows in `label_sizes` (user-editable, custom sizes allowed). A design 
 | `item-1x0.5` | 300×150 | item, variant `compartment` or height ≤ 180 dots — QR only when a 4-dot module fits |
 | `container-mini` | 300×300 | container on item-sized media (≤ 2.5 in², or variant `item`/`compartment`) |
 | `container-4x2` | 1200×600 | container, aspect ≥ 1.6 |
-| `container-3x3` | 900×900 | container, variant `container-small` (box style of `box_3x3.zpl`) |
-| `container-4x6` | 1200×1800 | container, variant `container-large` or area ≥ 15 in² (storage style of `storage_4x6.zpl`, zone cells, 1–2 content columns, QR mag 10 ECC H, Code 128) |
+| `container-3x3` | 900×900 | container, variant `container-small` (identifier plate, name, two content lines, QR mag ≥ 6) |
+| `container-4x6` | 1200×1800 | container, variant `container-large` or area ≥ 15 in², portrait layout (plate, name, contents, QR mag 10) |
+| `container-4x6l` | 1800×1200 layout | container, variant `container-large` with a landscape layout (`orientation: 'landscape'` size → `buildLabel` swaps W×H and rotates) |
 | `shelf-4x1` | 1200×300 | variant `shelf` or aspect ≥ 3 |
 
-Every label carries the QR (`qr_url`, short-code URL), the human short code (`I-XXXXX` / `C-XXXXX`) and a category code or kind. Item labels never mention a location; container labels show the parent path and the printed date. Category `label_style` changes the band: `solid` (black band, white text), `double-rule` (black band with a white double rule), `outline`, `black-corner` (outlined band with a solid corner triangle).
+Every label carries the QR (`qr_url`, short-code URL), the human short code (`I-XXXXX` / `C-XXXXX`) and a category code or kind. Item labels never mention a location; container labels show the parent path and the printed date. Category `label_style` changes the band/plate: `solid` (black, white text), `double-rule`, `outline`, `black-corner`.
 
-Size resolution on the server (`resolveSize`): explicit `?size=` (id or name) → container `label_size_id` → container kind default → setting `default_item_label_size_id` → `1x1`.
+Size resolution on the server (`resolveSize`): containers — explicit `?size=` (id or name) → container `label_size_id` → kind default → `3x3`; items — explicit → setting `default_item_label_size_id` → `1x1`.
+
+Design helpers for the container labels live in `designs/common.ts`: `boxId()`, `contentTerms()` / `packTerms()` / `contentLines()`, `nameBlock()`, `idPlate()`, `footerBlock()`.
 
 ### Calibration (why the widths are what they are)
 
@@ -72,7 +98,7 @@ Review loop: `GET /api/labels/gallery.svg?pictogram=screw-cap&params=thread%3DM3
 
 Routes (`apps/server/src/routes/labels.ts`): `GET /api/labels/:kind/:id.zpl?size=&printer_id=&copies=`, `.svg?size=&grid=1`, `/preview.png?size=` (Labelary, cached in `<dataDir>/previews/<kind>-<id>-<size>-<zplhash>.png`; 503 `{error, code:'preview_unavailable', zpl}` when disabled/unreachable), `/fields?size=`; `GET /api/labels/designs`, `GET /api/labels/gallery.svg`, `GET /api/labels/test-sheet.zpl?size=`, `GET /api/labels/export.zpl?ids=item:ID,container:ID&size=`, `GET /api/labels/export.csv?ids=`; `POST /api/print`, `POST /api/print/raw`, `GET /api/print/queue`, `GET /api/print/jobs`, `GET /api/print/stream` (SSE events `start`, `batch`, `error`, `done`, `result`/`mismatch`); `POST /api/printers/:id/test?size=`, `GET /api/printers/:id/status`, `GET /api/printers/:id/jobs`.
 
-Printing: printer = explicit → one whose `loaded_label_size_id` matches → default (then `media_mismatch: true`; 409 unless `confirm_mismatch`). ZPL is re-emitted with the printer's darkness/speed/`ascii_safe`, linted, sent in batches of 50 per TCP connection, logged per target in `print_jobs`, `label_printed_at` set, `label.printed` event written, printer `last_ok_at`/`last_error` recorded. `printerStatus` opens TCP 9100, sends `~HS` and parses paper-out / paused / head-up / ribbon-out / labels-remaining when the printer answers within 2 s.
+Printing: printer = explicit → one whose loaded media matches by dots (`mediaMatches`, so 4x6 landscape prints on the 4x6 printer) → the size's `default_printer_id` → default (then `media_mismatch: true`; 409 unless `confirm_mismatch`). `GET /api/print/queue` lists unprinted containers grouped by resolved size, items only with `item_labels_enabled` or `?items=1`. ZPL is re-emitted with the printer's darkness/speed/`ascii_safe`, linted, sent in batches of 50 per TCP connection, logged per target in `print_jobs`, `label_printed_at` set, `label.printed` event written, printer `last_ok_at`/`last_error` recorded. `printerStatus` opens TCP 9100, sends `~HS` and parses paper-out / paused / head-up / ribbon-out / labels-remaining when the printer answers within 2 s.
 
 CSV export columns (one row per label, for ZebraDesigner templates): `kind, short_code, qr_url, name, primary_value, line2, line3, category_code, category_name, package, qty, mpn, manufacturer, parent_path, zone_code, contents, printed_date, label_style, pictogram, params, container_kind, header_text, owner_initials, zone_cells, size_name`.
 
@@ -82,4 +108,4 @@ CSV export columns (one row per label, for ZebraDesigner templates): `kind, shor
 
 ## Samples
 
-`docs/label-samples/` holds Labelary renders of every design with realistic fixtures (`<design>-<fixture>.png`, with the `.zpl` and the local `.svg` next to each), plus the test sheets.
+`docs/label-samples/` holds Labelary renders of every design with realistic fixtures (`<design>-<fixture>.png`, with the `.zpl` and the local `.svg` next to each), plus the test sheets. `docs/label-samples/containers/` has the current container labels: `hintbox`, `groupcrate`, `room`, `longbox`, `crate`, `emptybox` × `container-4x6`, `container-4x6l`, `container-3x3` (`packages/zpl/scripts/render-samples.ts`).

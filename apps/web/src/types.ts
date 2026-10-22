@@ -155,6 +155,8 @@ export interface QueueResponse {
   containers: QueueEntry[];
   groups?: Array<{ size_id: string; size?: LabelSize; entries: QueueEntry[] }>;
   note?: string;
+  /** false = items are not queued (labels go on containers; Settings → Labels → "Offer item labels") */
+  item_labels_enabled?: boolean;
 }
 
 export interface LabelDesign { id: string; name?: string; kind?: 'item' | 'container'; sizes?: string[]; description?: string; fixtures?: string[]; [k: string]: unknown }

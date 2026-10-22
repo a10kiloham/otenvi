@@ -74,8 +74,9 @@ function emitText(p: TextPrim, ascii: boolean): string {
   const fr = p.rev ? '^FR' : '';
   const w = p.w ?? p.h;
   const align = p.align ?? 'L';
-  if (align === 'L' && !p.width) return `^FO${p.x},${p.y}${fr}^A0N,${p.h},${w}${fieldData(s)}^FS`;
-  return `^FO${p.x},${p.y}${fr}^A0N,${p.h},${w}^FB${p.width},${p.maxLines ?? 1},${p.lineSpacing ?? 0},${align},0${fieldData(s)}^FS`;
+  const o = p.rot ?? 'N';
+  if (align === 'L' && !p.width) return `^FO${p.x},${p.y}${fr}^A0${o},${p.h},${w}${fieldData(s)}^FS`;
+  return `^FO${p.x},${p.y}${fr}^A0${o},${p.h},${w}^FB${p.width},${p.maxLines ?? 1},${p.lineSpacing ?? 0},${align},0${fieldData(s)}^FS`;
 }
 
 export function emitPrimitive(p: Primitive, opts: EmitOptions = {}): string {
@@ -93,12 +94,12 @@ export function emitPrimitive(p: Primitive, opts: EmitOptions = {}): string {
     // Labelary: a preceding ^BY4,3,90 moves the QR down 90 dots). Reset the height to 1 first so the
     // symbol sits at ^FO (+1 dot = QR_Y_SLACK). The 'reference' prologue keeps the raw form.
     case 'qr': { const ecc = p.ecc ?? 'Q'; return `${opts.prologue === 'reference' ? '' : '^BY2,3,1'}^FO${p.x},${p.y}^BQN,2,${p.mag},${ecc}^FD${ecc}A,${p.data}^FS`; }
-    case 'code128': return `^FO${p.x},${p.y}^BY${p.module},3,${p.height}^BCN,${p.height},${p.text ? 'Y' : 'N'},N,N,A^FD${p.data}^FS`;
-    case 'datamatrix': return `${opts.prologue === 'reference' ? '' : '^BY2,3,1'}^FO${p.x},${p.y}^BXN,${p.module},200,0,0,6,~,1^FD${p.data}^FS`;
+    case 'code128': return `^FO${p.x},${p.y}^BY${p.module},3,${p.height}^BC${p.rot ?? 'N'},${p.height},${p.text ? 'Y' : 'N'},N,N,A^FD${p.data}^FS`;
+    case 'datamatrix': return `${opts.prologue === 'reference' ? '' : '^BY2,3,1'}^FO${p.x},${p.y}^BX${p.rot ?? 'N'},${p.module},200,0,0,6,~,1^FD${p.data}^FS`;
   }
 }
 
-/** Full label: prologue + primitives + ^PQ + ^XZ. */
+/** Full label: prologue + primitives + ^PQ + ^XZ. `size` is the physical label (^PW/^LL), never the rotated layout. */
 export function emitZpl(prims: Primitive[], size: Size, opts: EmitOptions = {}): string {
   const eol = opts.eol ?? '\n';
   const out: string[] = ['^XA', '^CI28', `^PW${size.w}`, `^LL${size.h}`, '^LH0,0', '^PON', '^MNY'];

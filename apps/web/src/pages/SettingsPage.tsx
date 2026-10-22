@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LabelSize, Printer, SupplierStatus } from '@inventory/shared';
 import { api, errorMessage, notAvailable } from '../api';
-import { useLabelSizes, usePrinters, useSettings } from '../lib/queries';
+import { useAllLabelSizes, useItemLabelsEnabled, usePrinters, useSettings } from '../lib/queries';
 import { useToast } from '../lib/toast';
 import { fmtAgo, fmtDate, fmtUsd } from '../lib/format';
 import type { SettingRow } from '../types';
@@ -89,7 +89,7 @@ function SelectSetting({ k, label, options, hint }: { k: string; label: string; 
 /* ---------- Printers ---------- */
 function Printers() {
   const q = usePrinters();
-  const sizes = useLabelSizes();
+  const sizes = useAllLabelSizes();
   const qc = useQueryClient();
   const toast = useToast();
   const [editing, setEditing] = useState<Partial<Printer> | null>(null);
@@ -149,7 +149,7 @@ function PrinterForm({ p, sizes, onClose, onSaved }: { p: Partial<Printer>; size
         <label className="lbl" htmlFor="p-name">Name</label><input id="p-name" autoFocus value={f.name ?? ''} onChange={(e) => set('name', e.target.value)} required />
         <label className="lbl" htmlFor="p-host">Host</label><div className="row"><input id="p-host" value={f.host ?? ''} onChange={(e) => set('host', e.target.value)} placeholder="192.168.1.51" required /><input type="number" value={f.port ?? 9100} onChange={(e) => set('port', Number(e.target.value))} style={{ width: 90 }} aria-label="Port" /></div>
         <label className="lbl" htmlFor="p-dpi">DPI</label><select id="p-dpi" value={f.dpi ?? 300} onChange={(e) => set('dpi', Number(e.target.value))}><option value={203}>203</option><option value={300}>300</option><option value={600}>600</option></select>
-        <label className="lbl" htmlFor="p-media">Loaded media</label><select id="p-media" value={f.loaded_label_size_id ?? ''} onChange={(e) => set('loaded_label_size_id', e.target.value || null)}><option value="">unknown</option>{sizes.map((z) => <option key={z.id} value={z.id}>{z.name} · {z.variant}</option>)}</select>
+        <label className="lbl" htmlFor="p-media">Loaded media</label><select id="p-media" value={f.loaded_label_size_id ?? ''} onChange={(e) => set('loaded_label_size_id', e.target.value || null)}><option value="">unknown</option>{sizes.filter((z) => z.orientation !== 'landscape').map((z) => <option key={z.id} value={z.id}>{z.name}{z.hidden ? ' (hidden)' : ''}</option>)}</select>
         <label className="lbl" htmlFor="p-dark">Darkness</label><div className="row"><input id="p-dark" type="range" min={0} max={30} value={f.darkness ?? 20} onChange={(e) => set('darkness', Number(e.target.value))} className="grow" /><b style={{ width: 24 }}>{f.darkness ?? 20}</b></div>
         <label className="lbl" htmlFor="p-speed">Speed (ips)</label><input id="p-speed" type="number" min={1} max={14} value={f.print_speed_ips ?? 3} onChange={(e) => set('print_speed_ips', Number(e.target.value))} style={{ width: 80 }} />
         <div className="lbl">Flags</div>
@@ -162,7 +162,7 @@ function PrinterForm({ p, sizes, onClose, onSaved }: { p: Partial<Printer>; size
 
 /* ---------- Label sizes ---------- */
 function Sizes() {
-  const q = useLabelSizes();
+  const q = useAllLabelSizes();
   const printers = usePrinters();
   const qc = useQueryClient();
   const toast = useToast();
@@ -173,16 +173,17 @@ function Sizes() {
     mutationFn: (f: Partial<LabelSize>) => (f.id ? api.updateLabelSize(f.id, f) : api.createLabelSize(f as Partial<LabelSize> & { name: string; width_in: number; height_in: number })),
     onSuccess: () => { toast.ok('Saved'); setEditing(null); invalidate(); }, onError: (e) => toast.error(e, 'Save failed'),
   });
-  const variants: LabelSize['variant'][] = ['item', 'compartment', 'container-small', 'container-large', 'shelf', 'auto'];
+  const variants: LabelSize['variant'][] = ['container-small', 'container-large', 'item', 'compartment', 'shelf', 'auto'];
+  const toggleHidden = useMutation({ mutationFn: (z: LabelSize) => api.updateLabelSize(z.id, { hidden: z.hidden ? 0 : 1 }), onSuccess: invalidate, onError: (e) => toast.error(e) });
   return (
     <div className="col">
-      <div className="row"><span className="muted small">Sizes in inches; dots are computed at 300 dpi. Built-in sizes cannot be deleted.</span><span className="spacer" /><button className="primary sm" onClick={() => setEditing({ variant: 'item' })}>+ Size</button></div>
+      <div className="row"><span className="muted small">Labels go on containers: <b>4x6</b>, <b>4x6 landscape</b> (same roll, rotated) and <b>3x3</b> are offered. Hidden sizes stay available for data that uses them; tick <i>offered</i> to show one in pickers. Inches; dots at 300 dpi. Built-in sizes cannot be deleted.</span><span className="spacer" /><button className="primary sm" onClick={() => setEditing({ variant: 'container-small', orientation: 'portrait', hidden: 0 })}>+ Size</button></div>
       {q.isLoading && <Spinner />}
       {q.data && (
         <div className="card pad0"><table className="grid">
-          <thead><tr><th>Name</th><th>Size (in)</th><th>Dots</th><th>Variant</th><th>Default printer</th><th></th></tr></thead>
+          <thead><tr><th>Offered</th><th>Name</th><th>Size (in)</th><th>Dots</th><th>Orientation</th><th>Variant</th><th>Default printer</th><th></th></tr></thead>
           <tbody>{q.data.map((z) => (
-            <tr key={z.id}><td><b>{z.name}</b> {z.is_builtin ? <span className="badge">built-in</span> : null}</td><td>{z.width_in} × {z.height_in}</td><td className="faint">{z.width_dots} × {z.height_dots}</td><td>{z.variant}</td>
+            <tr key={z.id} style={z.hidden ? { opacity: 0.6 } : undefined}><td><input type="checkbox" checked={!z.hidden} onChange={() => toggleHidden.mutate(z)} aria-label={`Offer ${z.name}`} /></td><td><b>{z.name}</b> {z.is_builtin ? <span className="badge">built-in</span> : null}</td><td>{z.width_in} × {z.height_in}</td><td className="faint">{z.width_dots} × {z.height_dots}</td><td>{z.orientation ?? 'portrait'}</td><td>{z.variant}</td>
               <td>{printers.data?.find((p) => p.id === z.default_printer_id)?.name ?? <span className="faint">auto</span>}</td>
               <td className="actions"><button className="sm" onClick={() => setEditing(z)}>Edit</button> <button className="ghost sm" disabled={!!z.is_builtin} onClick={() => del.mutate(z.id)} aria-label="Delete size">✕</button></td></tr>
           ))}</tbody>
@@ -193,7 +194,9 @@ function Sizes() {
           <form className="form-grid" onSubmit={(e) => { e.preventDefault(); save.mutate(editing); }}>
             <label className="lbl" htmlFor="z-name">Name</label><input id="z-name" autoFocus value={editing.name ?? ''} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required />
             <label className="lbl">Width × height (in)</label><div className="row"><input type="number" step="0.05" min={0.25} value={editing.width_in ?? ''} onChange={(e) => setEditing({ ...editing, width_in: Number(e.target.value) })} style={{ width: 90 }} required aria-label="Width" /> × <input type="number" step="0.05" min={0.25} value={editing.height_in ?? ''} onChange={(e) => setEditing({ ...editing, height_in: Number(e.target.value) })} style={{ width: 90 }} required aria-label="Height" /></div>
-            <label className="lbl" htmlFor="z-var">Variant</label><select id="z-var" value={editing.variant ?? 'item'} onChange={(e) => setEditing({ ...editing, variant: e.target.value as LabelSize['variant'] })}>{variants.map((v) => <option key={v}>{v}</option>)}</select>
+            <label className="lbl" htmlFor="z-or">Orientation</label><select id="z-or" value={editing.orientation ?? 'portrait'} onChange={(e) => setEditing({ ...editing, orientation: e.target.value as LabelSize['orientation'] })}><option value="portrait">portrait</option><option value="landscape">landscape (content rotated 90° on the same media)</option></select>
+            <label className="lbl" htmlFor="z-var">Variant</label><select id="z-var" value={editing.variant ?? 'container-small'} onChange={(e) => setEditing({ ...editing, variant: e.target.value as LabelSize['variant'] })}>{variants.map((v) => <option key={v}>{v}</option>)}</select>
+            <div className="lbl">Offered</div><label><input type="checkbox" checked={!editing.hidden} onChange={(e) => setEditing({ ...editing, hidden: e.target.checked ? 0 : 1 })} /> show in size pickers</label>
             <label className="lbl" htmlFor="z-pr">Default printer</label><select id="z-pr" value={editing.default_printer_id ?? ''} onChange={(e) => setEditing({ ...editing, default_printer_id: e.target.value || null })}><option value="">auto (by loaded media)</option>{printers.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
             <div /><div className="row" style={{ justifyContent: 'flex-end' }}><button type="button" onClick={() => setEditing(null)}>Cancel</button><button type="submit" className="primary" disabled={save.isPending}>Save</button></div>
           </form>
@@ -339,14 +342,18 @@ function Ai() {
 
 /* ---------- Labels ---------- */
 function LabelSettings() {
-  const sizes = useLabelSizes();
+  const sizes = useAllLabelSizes();
+  const itemLabels = useItemLabelsEnabled();
   return (
     <div className="card form-grid">
-      <SelectSetting k="default_item_label_size_id" label="Default item label size" options={(sizes.data ?? []).map((z) => [z.id, `${z.name} · ${z.variant}`])} />
-      <TextSetting k="label_header_text" label="Header text" placeholder="WORKSHOP" hint="printed on large container labels" />
-      <TextSetting k="label_owner_initials" label="Initials" placeholder="RK" />
+      <div className="notice small" style={{ gridColumn: '1 / -1' }}>Labels go on <b>containers</b> (building → room → container → items): a big box number (zone code, else the short code), the name, one or two content lines and a QR code. Sizes offered: 4x6 portrait, 4x6 landscape, 3x3 — manage them under <b>Label sizes</b>.</div>
+      <BoolSetting k="label_show_header" label="Header text / initials" hint="print the header text and initials below on container labels (off = cleaner label)" />
+      <TextSetting k="label_header_text" label="Header text" placeholder="WORKSHOP" hint="only printed when the switch above is on" />
+      <TextSetting k="label_owner_initials" label="Initials" placeholder="RK" hint="only printed when the switch above is on" />
       <BoolSetting k="labelary_enabled" label="Labelary previews" hint="PNG previews via api.labelary.com (ZPL leaves the LAN); SVG previews are always local" />
-      <BoolSetting k="auto_print_on_save" label="Auto-print on save" hint="print the item label right after saving a new item" />
+      <BoolSetting k="item_labels_enabled" label="Offer item labels" hint="also show label panels / print buttons on items and queue them (off by default: labels go on containers)" />
+      {itemLabels && <SelectSetting k="default_item_label_size_id" label="Default item label size" options={(sizes.data ?? []).filter((z) => z.variant === 'item' || z.variant === 'compartment').map((z) => [z.id, `${z.name}${z.hidden ? ' (hidden)' : ''}`])} />}
+      {itemLabels && <BoolSetting k="auto_print_on_save" label="Auto-print on save" hint="print the item label right after saving a new item" />}
     </div>
   );
 }

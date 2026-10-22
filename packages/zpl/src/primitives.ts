@@ -18,6 +18,8 @@ export type Align = 'L' | 'C' | 'R';
 export const QR_Y_SLACK = 2;
 
 export interface Size { w: number; h: number }
+/** Field rotation: 'R' = 90° clockwise (ZPL ^A0R / ^BCR / ^BXR). ^FO stays the top-left of the rotated field. */
+export type Rot = 'R';
 export interface Box { x: number; y: number; w: number; h: number }
 
 export interface TextPrim {
@@ -39,6 +41,8 @@ export interface TextPrim {
   lineSpacing?: number;
   /** 'code' = short code / tiny caption (min 18 dots), 'body' (default, min 22) */
   role?: 'code' | 'body';
+  /** rotated 90° clockwise (text reads top to bottom); set by rotatePrimitives() */
+  rot?: Rot;
 }
 export interface BoxPrim {
   t: 'box';
@@ -99,6 +103,7 @@ export interface Code128Prim {
   data: string;
   /** print the interpretation line (default false) */
   text?: boolean;
+  rot?: Rot;
 }
 export interface DataMatrixPrim {
   t: 'datamatrix';
@@ -106,6 +111,7 @@ export interface DataMatrixPrim {
   /** module size in dots (^BX element height) */
   module: number;
   data: string;
+  rot?: Rot;
 }
 
 export type Primitive = TextPrim | BoxPrim | LinePrim | CirclePrim | EllipsePrim | DiagonalPrim | QrPrim | Code128Prim | DataMatrixPrim;
@@ -133,7 +139,8 @@ export function bounds(p: Primitive, measure?: (p: TextPrim) => number): Box {
     case 'text': {
       const w = p.width ?? (measure ? measure(p) : Math.round(p.s.length * (p.w ?? p.h) * 0.55));
       const lines = p.maxLines ?? 1;
-      return { x: p.x, y: p.y, w, h: p.h * lines + (p.lineSpacing ?? 0) * (lines - 1) };
+      const h = p.h * lines + (p.lineSpacing ?? 0) * (lines - 1);
+      return p.rot ? { x: p.x, y: p.y, w: h, h: w } : { x: p.x, y: p.y, w, h };
     }
     case 'box': return { x: p.x, y: p.y, w: p.w, h: p.h };
     case 'line': return p.dir === 'h' ? { x: p.x, y: p.y, w: p.len, h: p.th } : { x: p.x, y: p.y, w: p.th, h: p.len };
@@ -142,9 +149,38 @@ export function bounds(p: Primitive, measure?: (p: TextPrim) => number): Box {
     case 'diagonal': return { x: p.x, y: p.y, w: p.w, h: p.h };
     // ^BQ symbols print QR_Y_SLACK dots below the field origin (see emit-zpl.ts)
     case 'qr': { const n = qrModules(p.data, p.ecc ?? 'Q'); return { x: p.x, y: p.y, w: p.mag * n, h: p.mag * n + QR_Y_SLACK }; }
-    case 'code128': { let w: number; try { w = code128Width(p.data) * p.module; } catch { w = p.module * 11 * (p.data.length + 3); } return { x: p.x, y: p.y, w, h: p.height }; }
+    case 'code128': { let w: number; try { w = code128Width(p.data) * p.module; } catch { w = p.module * 11 * (p.data.length + 3); } return p.rot ? { x: p.x, y: p.y, w: p.height, h: w } : { x: p.x, y: p.y, w, h: p.height }; }
     case 'datamatrix': { const n = dataMatrixModules(p.data); return { x: p.x, y: p.y, w: p.module * n, h: p.module * n }; }
   }
+}
+
+/**
+ * Rotate a primitive list laid out on `layout` (e.g. 1800×1200 landscape) 90° clockwise into the
+ * physical label (1200×1800). Boxes/lines/ellipses swap their axes, diagonals flip, text and 1D
+ * barcodes get `rot: 'R'` (^A0R/^BCR: field origin = top-left of the rotated field, verified on
+ * Labelary), QR/Data Matrix are square and simply move. A point (x, y) maps to (layout.h - y - h, x).
+ */
+export function rotatePrimitives(prims: Primitive[], layout: Size, measure?: (p: TextPrim) => number): Primitive[] {
+  const H = layout.h;
+  const rx = (y: number, h: number) => H - y - h;
+  return prims.map((p): Primitive => {
+    switch (p.t) {
+      case 'text': {
+        const b = bounds(p, measure);
+        return { ...p, x: rx(p.y, b.h), y: p.x, rot: 'R' };
+      }
+      case 'box': return { ...p, x: rx(p.y, p.h), y: p.x, w: p.h, h: p.w };
+      case 'line': return p.dir === 'h'
+        ? { ...p, x: rx(p.y, p.th), y: p.x, dir: 'v' }
+        : { ...p, x: rx(p.y, p.len), y: p.x, dir: 'h' };
+      case 'circle': return { ...p, x: rx(p.y, p.d), y: p.x };
+      case 'ellipse': return { ...p, x: rx(p.y, p.h), y: p.x, w: p.h, h: p.w };
+      case 'diagonal': return { ...p, x: rx(p.y, p.h), y: p.x, w: p.h, h: p.w, dir: p.dir === 'R' ? 'L' : 'R' };
+      case 'qr': { const b = bounds(p); return { ...p, x: rx(p.y, b.w), y: p.x }; }
+      case 'code128': return { ...p, x: rx(p.y, p.height), y: p.x, rot: 'R' };
+      case 'datamatrix': { const b = bounds(p); return { ...p, x: rx(p.y, b.h), y: p.x, rot: 'R' }; }
+    }
+  });
 }
 
 export interface ValidateOptions {

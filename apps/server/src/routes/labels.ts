@@ -12,7 +12,7 @@ import { all } from '../db/index.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { getPrinter } from '../services/printers.js';
 import { getLabelSize, listLabelSizes } from '../services/labelSizes.js';
-import { assertZplOk, buildZplFor, labelFieldsCsv, labelFieldsFor, labelSvgFor, parseKind, parseTargets, previewPngFor, resolveSize, testSheetZpl } from '../services/labels.js';
+import { assertZplOk, buildZplFor, itemLabelsEnabled, labelFieldsCsv, labelFieldsFor, labelSvgFor, parseKind, parseTargets, previewPngFor, resolveSize, testSheetZpl } from '../services/labels.js';
 import { MediaMismatchError, listJobs, printRaw, printTargets, printerStatus } from '../services/print.js';
 import { subtreeIds } from '../services/categories.js';
 import { containerSubtreeIds } from '../services/containers.js';
@@ -36,7 +36,8 @@ export const labelRoutes: Plugin = async (app, { ctx }) => {
   /* ---------- single label ---------- */
   app.get('/api/labels/designs', async () => ({
     designs: Object.values(designs).map((d) => ({ id: d.id, kind: d.kind, label: d.label, nominal: d.nominal })),
-    sizes: listLabelSizes(db),
+    sizes: listLabelSizes(db, { offered: true }),
+    item_labels_enabled: itemLabelsEnabled(ctx),
     pictograms: pictogramCatalog,
     styles: ['solid', 'double-rule', 'outline', 'black-corner'],
   }));
@@ -146,26 +147,28 @@ export const labelRoutes: Plugin = async (app, { ctx }) => {
 
   app.get('/api/print/jobs', async (req) => listJobs(ctx, Math.min(500, parseInt(q(req).limit ?? '50', 10) || 50)));
 
+  // Items are queued only when `item_labels_enabled` is on (or `?items=1` asks for them): labels go on containers.
   app.get('/api/print/queue', async (req) => {
-    const { category, container, created_after } = q(req);
+    const { category, container, created_after, items: itemsParam } = q(req);
+    const wantItems = itemsParam === '1' || itemsParam === 'true' || (itemsParam === undefined && itemLabelsEnabled(ctx));
     const where: string[] = ['i.label_printed_at IS NULL', "i.status != 'archived'"];
     const args: unknown[] = [];
     if (category) { const ids = subtreeIds(db, category); where.push(`i.category_id IN (${ids.map(() => '?').join(',')})`); args.push(...ids); }
     let cids: string[] | null = null;
     if (container) { cids = containerSubtreeIds(db, container); where.push(`i.container_id IN (${cids.map(() => '?').join(',')})`); args.push(...cids); }
     if (created_after) { where.push('i.created_at >= ?'); args.push(created_after); }
-    const items = all<any>(db, `SELECT i.id, i.short_code, i.name, i.primary_value, i.category_id, c.code AS category_code, c.path AS category_path, i.container_id, co.path AS container_path, i.created_at FROM items i LEFT JOIN categories c ON c.id = i.category_id LEFT JOIN containers co ON co.id = i.container_id WHERE ${where.join(' AND ')} ORDER BY c.path, i.created_at`, ...args);
+    const items = wantItems ? all<any>(db, `SELECT i.id, i.short_code, i.name, i.primary_value, i.category_id, c.code AS category_code, c.path AS category_path, i.container_id, co.path AS container_path, i.created_at FROM items i LEFT JOIN categories c ON c.id = i.category_id LEFT JOIN containers co ON co.id = i.container_id WHERE ${where.join(' AND ')} ORDER BY c.path, i.created_at`, ...args) : [];
     const cwhere: string[] = ['label_printed_at IS NULL'];
     const cargs: unknown[] = [];
     if (cids) { cwhere.push(`id IN (${cids.map(() => '?').join(',')})`); cargs.push(...cids); }
     if (created_after) { cwhere.push('created_at >= ?'); cargs.push(created_after); }
-    const containers = category ? [] : all<any>(db, `SELECT id, short_code, name, kind, path, zone_code, label_size_id, created_at FROM containers WHERE ${cwhere.join(' AND ')} ORDER BY depth, path`, ...cargs);
+    const containers = category ? [] : all<any>(db, `SELECT id, short_code, name, kind, kind AS container_kind, path, path AS container_path, zone_code, label_size_id, created_at FROM containers WHERE ${cwhere.join(' AND ')} ORDER BY depth, path`, ...cargs);
     const groups = new Map<string, { size: any; items: any[]; containers: any[] }>();
     const grp = (sizeId: string) => { let g = groups.get(sizeId); if (!g) { g = { size: getLabelSize(db, sizeId), items: [], containers: [] }; groups.set(sizeId, g); } return g; };
     for (const it of items) grp(resolveSize(ctx, 'item', it.id).id).items.push(it);
     for (const c of containers) grp(resolveSize(ctx, 'container', c.id).id).containers.push(c);
     const out = [...groups.values()].sort((a, b) => (a.size?.sort_order ?? 0) - (b.size?.sort_order ?? 0));
-    return { groups: out, total_items: items.length, total_containers: containers.length };
+    return { groups: out, total_items: items.length, total_containers: containers.length, item_labels_enabled: wantItems };
   });
 
   app.get('/api/print/stream', async (req, reply) => {
@@ -191,7 +194,7 @@ export const labelRoutes: Plugin = async (app, { ctx }) => {
     const pr = getPrinter(db, p(req, 'id'));
     if (!pr) throw notFound('Printer not found');
     const { size } = q(req);
-    const sizeId = size || pr.loaded_label_size_id || 'ls_1x1';
+    const sizeId = size || pr.loaded_label_size_id || 'ls_3x3';
     const s = getLabelSize(db, sizeId);
     if (!s) throw badRequest(`Unknown label size ${sizeId}`);
     const zpl = testSheetZpl(ctx, s, pr);

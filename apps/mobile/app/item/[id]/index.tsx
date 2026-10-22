@@ -8,7 +8,7 @@ import { Alert, ScrollView, View } from 'react-native';
 import { displayCode } from '@inventory/shared';
 import { absUrl, errorMessage } from '@/api/client';
 import { endpoints, imageHeaders } from '@/api/endpoints';
-import { invalidateItem, useItem, useMoveItemMutation, useQuantityMutation } from '@/api/queries';
+import { invalidateItem, useItem, useItemLabelsEnabled, useMoveItemMutation, useQuantityMutation } from '@/api/queries';
 import { LabelPreview } from '@/components/LabelPreview';
 import { PrintSheet } from '@/components/PrintSheet';
 import { WhereIsIt } from '@/components/WhereIsIt';
@@ -30,6 +30,7 @@ export default function ItemScreen() {
   const move = useMoveItemMutation();
   const pickContainer = useContainerPicker();
   const defaultSize = useDefaultItemSize();
+  const itemLabels = useItemLabelsEnabled(); // labels go on containers unless the server setting says otherwise
   const [print, setPrint] = useState(false);
   const [setQty, setSetQty] = useState<string | null>(null);
 
@@ -89,7 +90,7 @@ export default function ItemScreen() {
               <Badge text={displayCode('item', it.short_code)} />
               {it.package ? <Badge text={it.package} /> : null}
               {it.status !== 'active' ? <Badge text={it.status} tone="danger" /> : null}
-              {it.label_printed_at ? <Badge text="label printed" tone="success" /> : <Badge text="no label" tone="accent" />}
+              {it.label_printed_at ? <Badge text="label printed" tone="success" /> : itemLabels ? <Badge text="no label" tone="accent" /> : null}
             </Row>
             {it.manufacturer || it.mpn ? <Txt size={13} numberOfLines={2}>{[it.manufacturer, it.mpn].filter(Boolean).join(' · ')}</Txt> : null}
           </View>
@@ -158,23 +159,27 @@ export default function ItemScreen() {
           </Section>
         ) : null}
 
-        <Section title="Label">
-          <Card style={{ alignItems: 'center', gap: space.sm }}>
-            <LabelPreview kind="item" id={it.id} sizeId={defaultSize} width={200} />
-            <Txt muted size={12}>Added {relTime(it.created_at)} · {it.source}</Txt>
-          </Card>
-        </Section>
+        {itemLabels ? (
+          <Section title="Label">
+            <Card style={{ alignItems: 'center', gap: space.sm }}>
+              <LabelPreview kind="item" id={it.id} sizeId={defaultSize} width={200} />
+              <Txt muted size={12}>Added {relTime(it.created_at)} · {it.source}</Txt>
+            </Card>
+          </Section>
+        ) : (
+          <Txt muted size={12} style={{ marginTop: space.md }}>Added {relTime(it.created_at)} · {it.source}</Txt>
+        )}
 
         <Row style={{ marginTop: space.lg, flexWrap: 'wrap' }}>
-          <Button title="Print label" icon="print-outline" variant="primary" onPress={() => setPrint(true)} style={{ flex: 1 }} />
-          <Button title="Move" icon="swap-horizontal" onPress={doMove} style={{ flex: 1 }} />
+          {itemLabels ? <Button title="Print label" icon="print-outline" variant="primary" onPress={() => setPrint(true)} style={{ flex: 1 }} /> : null}
+          <Button title="Move" icon="swap-horizontal" variant={itemLabels ? undefined : 'primary'} onPress={doMove} style={{ flex: 1 }} />
         </Row>
         <Row style={{ marginTop: space.sm }}>
           <Button title="Edit" icon="create-outline" onPress={() => router.push({ pathname: '/item/[id]/edit', params: { id: it.id } })} style={{ flex: 1 }} />
           <Button title="Delete" icon="trash-outline" variant="danger" onPress={doDelete} style={{ flex: 1 }} />
         </Row>
       </ScrollView>
-      <PrintSheet visible={print} onClose={() => setPrint(false)} target={{ kind: 'item', id: it.id }} defaultSizeId={defaultSize} />
+      {itemLabels ? <PrintSheet visible={print} onClose={() => setPrint(false)} target={{ kind: 'item', id: it.id }} defaultSizeId={defaultSize} /> : null}
     </Screen>
   );
 }

@@ -37,15 +37,22 @@ function textSvg(p: TextPrim, ascii: boolean): string {
   const fontSize = (h * 1.04).toFixed(1); // cap height of Arial ≈ 0.716 em; font 0 cap = 0.75 h
   const lines = p.width && (p.maxLines ?? 1) > 1 ? wrapText(s, p.width, h, w, p.maxLines ?? 1) : [s];
   const out: string[] = [];
+  // Rotated (^A0R) text: the field origin is the top-left of the rotated field; glyphs run downwards
+  // with their tops facing right. Draw in a local frame and rotate 90° clockwise about the origin,
+  // then shift by the field's rotated width (the font cell spans x ∈ [-h, 0] after rotation).
+  const nLines = lines.length;
+  const cellH = h * nLines + (p.lineSpacing ?? 0) * (nLines - 1);
+  const open = p.rot ? `<g transform="translate(${p.x + cellH},${p.y}) rotate(90)">` : '';
+  const ox = p.rot ? 0 : p.x, oy = p.rot ? 0 : p.y;
   lines.forEach((line, i) => {
     const tw = measureText(line, h, w);
-    let x = p.x, anchor = 'start';
-    if (p.width && p.align === 'C') { x = p.x + p.width / 2; anchor = 'middle'; }
-    else if (p.width && p.align === 'R') { x = p.x + p.width; anchor = 'end'; }
-    const y = p.y + i * (h + (p.lineSpacing ?? 0)) + h * BASELINE;
+    let x = ox, anchor = 'start';
+    if (p.width && p.align === 'C') { x = ox + p.width / 2; anchor = 'middle'; }
+    else if (p.width && p.align === 'R') { x = ox + p.width; anchor = 'end'; }
+    const y = oy + i * (h + (p.lineSpacing ?? 0)) + h * BASELINE;
     out.push(`<text x="${x}" y="${y.toFixed(1)}" font-size="${fontSize}" fill="${fill}" text-anchor="${anchor}" textLength="${tw}" lengthAdjust="spacingAndGlyphs" style="${FONT}">${esc(line)}</text>`);
   });
-  return out.join('');
+  return open + out.join('') + (p.rot ? '</g>' : '');
 }
 
 function qrSvg(p: Extract<Primitive, { t: 'qr' }>): string {
@@ -71,11 +78,12 @@ function code128Svg(p: Extract<Primitive, { t: 'code128' }>): string {
   while (i < mods.length) {
     if (mods[i] === '0') { i++; continue; }
     let e = i; while (e < mods.length && mods[e] === '1') e++;
-    parts.push(`M${p.x + i * p.module} ${p.y}h${(e - i) * p.module}v${p.height}h${-(e - i) * p.module}z`);
+    // ^BCR: bars run down from the field origin, the bar height extends to the right
+    parts.push(p.rot ? `M${p.x} ${p.y + i * p.module}h${p.height}v${(e - i) * p.module}h${-p.height}z` : `M${p.x + i * p.module} ${p.y}h${(e - i) * p.module}v${p.height}h${-(e - i) * p.module}z`);
     i = e;
   }
   let out = `<path d="${parts.join('')}" fill="#000"/>`;
-  if (p.text) {
+  if (p.text && !p.rot) {
     const th = Math.max(18, Math.round(p.height * 0.25));
     const tw = measureText(p.data, th);
     out += `<text x="${p.x + (mods.length * p.module) / 2}" y="${p.y + p.height + th * BASELINE + 4}" font-size="${(th * 1.04).toFixed(1)}" text-anchor="middle" textLength="${tw}" lengthAdjust="spacingAndGlyphs" style="${FONT}">${esc(p.data)}</text>`;

@@ -4,7 +4,7 @@
  */
 import type { LabelFields } from '@inventory/shared';
 import { emitZpl, type EmitOptions } from './emit-zpl.js';
-import { validatePrimitives, type Primitive, type Size, type TextPrim } from './primitives.js';
+import { rotatePrimitives, validatePrimitives, type Primitive, type Size, type TextPrim } from './primitives.js';
 import { chooseDesign, designs, type Design, type SizeLike } from './designs/index.js';
 import { measureText } from './fit-text.js';
 
@@ -31,7 +31,12 @@ export interface BuildOptions extends EmitOptions {
 
 export interface BuiltLabel {
   design: Design;
+  /** physical label size (^PW × ^LL) */
   size: Size;
+  /** the size the design laid out on: equals `size` in portrait, swapped (h × w) in landscape */
+  layout: Size;
+  orientation: 'portrait' | 'landscape';
+  /** primitives in physical label coordinates (already rotated for landscape) */
   primitives: Primitive[];
   zpl: string;
   /** validation problems (empty when clean) */
@@ -40,15 +45,23 @@ export interface BuiltLabel {
 
 export const measureTextPrim = (p: TextPrim) => measureText(p.s, p.h, p.w ?? p.h);
 
-/** Build a label: pick the design, lay out primitives, emit ZPL, validate. */
+/**
+ * Build a label: pick the design, lay out primitives, emit ZPL, validate.
+ * A landscape size (`orientation: 'landscape'`, e.g. the 4x6 landscape built-in) is laid out on the
+ * swapped size (1800×1200) and rotated 90° clockwise into the physical 1200×1800 label, so ^PW/^LL
+ * always equal the media and the preview shows what comes out of the printer.
+ */
 export function buildLabel(fields: LabelFields, size: SizeLike, opts: BuildOptions = {}): BuiltLabel {
-  const design = (opts.design && designs[opts.design]) || chooseDesign(size, fields.kind);
   const sz: Size = { w: Math.round(size.w), h: Math.round(size.h) };
-  const primitives = design.build(fields, sz);
+  const orientation = size.orientation === 'landscape' ? 'landscape' : 'portrait';
+  const layout: Size = orientation === 'landscape' ? { w: sz.h, h: sz.w } : sz;
+  const design = (opts.design && designs[opts.design]) || chooseDesign({ ...layout, variant: size.variant, orientation }, fields.kind);
+  const laid = design.build(fields, layout);
+  const primitives = orientation === 'landscape' ? rotatePrimitives(laid, layout, measureTextPrim) : laid;
   const { design: _d, validate, ...emit } = opts;
   const zpl = emitZpl(primitives, sz, emit);
   const problems = validate === false ? [] : validatePrimitives(primitives, sz, { measure: measureTextPrim, margin: Math.min(12, Math.floor(Math.min(sz.w, sz.h) * 0.04)) });
-  return { design, size: sz, primitives, zpl, problems };
+  return { design, size: sz, layout, orientation, primitives, zpl, problems };
 }
 
 /** Empty LabelFields with sane defaults (handy for tests and the gallery). */

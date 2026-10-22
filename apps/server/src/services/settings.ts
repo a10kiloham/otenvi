@@ -33,6 +33,8 @@ export const SETTING_DEFS: Array<{ key: string; secret: boolean; default?: strin
   { key: 'scrape_user_agent', secret: false, default: '', group: 'suppliers', label: 'Browser user agent for supplier pages' },
   { key: 'scrape_tls_profile', secret: false, default: '', group: 'suppliers', label: 'curl-impersonate profile (blank = newest Chrome)' },
   { key: 'labelary_enabled', secret: false, default: '1', group: 'labels', label: 'Use Labelary for PNG previews' },
+  { key: 'item_labels_enabled', secret: false, default: '0', group: 'labels', label: 'Offer item labels (labels normally go on containers only)' },
+  { key: 'label_show_header', secret: false, default: '0', group: 'labels', label: 'Print header text and initials on container labels' },
 ];
 
 const defByKey = new Map(SETTING_DEFS.map((d) => [d.key, d]));

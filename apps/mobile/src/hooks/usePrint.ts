@@ -21,9 +21,14 @@ export interface PrintTarget {
 
 export type PrintOutcome = { ok: true; res: PrintResponse } | { ok: false; mismatch: MediaMismatch } | { ok: false; error: string };
 
+/**
+ * Printer for a size: the per-media mapping from Settings (set for every size sharing the roll, so
+ * 4x6 landscape follows 4x6) → default printer → undefined (the server then picks by loaded media).
+ */
 export function printerForSize(sizeId: string | null | undefined): string | undefined {
   const s = settingsStore.get();
   if (sizeId && s.printerBySize[sizeId]) return s.printerBySize[sizeId];
+  if (sizeId === 'ls_4x6l' && s.printerBySize.ls_4x6) return s.printerBySize.ls_4x6;
   return s.defaultPrinterId ?? undefined;
 }
 
@@ -77,7 +82,7 @@ export async function shareLabel(target: PrintTarget, sizeId: string | null | un
   }
 }
 
-/** Default item label size: Settings override → server default → 1x1. */
+/** Default item label size (only used when the server offers item labels): Settings override → server default → 1x1. */
 export function useDefaultItemSize(): string {
   const override = useSettings((s) => s.itemLabelSizeId);
   const server = useServerSettings();
