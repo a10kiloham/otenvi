@@ -53,6 +53,8 @@ export APPLE_TEAM_ID=XXXXXXXXXX   # used by eas.json submit profile and by the s
 
 eas build --platform ios --profile production   # autoIncrement build number, App Store distribution
 eas submit --platform ios --latest              # uploads to App Store Connect → TestFlight
+# or, in one step from the repo root (skips the build when the app code has not changed since the last one):
+#   scripts/testflight.sh            (--push-only | --build-only | --force-build | --dry-run)
 ```
 
 Then in App Store Connect → TestFlight → Internal Testing: add testers; the build is available within minutes of
