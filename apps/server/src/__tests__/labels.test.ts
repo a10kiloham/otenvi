@@ -316,3 +316,18 @@ describe('transport helpers', () => {
     expect(parseHostStatus('garbage')).toBeNull();
   });
 });
+
+describe('container contents use the names the user typed', () => {
+  it('lists named items by name (category tag stripped), never "Uncategorised"', async () => {
+    const box = (await t.api('POST', '/api/containers', { name: 'Light Bulbs', kind: 'box' })).body;
+    const cat = (await t.api('GET', '/api/categories')).body.find((c: any) => c.code === 'LED');
+    await t.api('POST', '/api/items', { name: 'Hue white old', container_id: box.id });
+    await t.api('POST', '/api/items', { name: `Led bulbs · ${cat.name}`, category_id: cat.id, container_id: box.id });
+    const texts = (await t.api('GET', `/api/labels/container/${box.id}/fields`)).body.fields.contents.map((c: any) => c.text);
+    expect(texts).toContain('Hue white old');
+    expect(texts).toContain('Led bulbs');
+    expect(JSON.stringify(texts)).not.toMatch(/uncategori/i);
+    const groups = (await t.api('GET', `/api/containers/${box.id}`)).body.summary.groups.map((g: any) => g.label);
+    expect(groups).toEqual(expect.arrayContaining(['Hue white old', 'Led bulbs']));
+  });
+});

@@ -176,19 +176,31 @@ export function deleteContainer(db: DB, id: string, opts: { moveContentsTo?: str
   tx();
 }
 
-/** Derived contents summary: direct child containers + category groups by item count. */
+/** An item's name as the user typed it: without the " · Category" tag the app appends when a category is tapped. */
+export function plainItemName(name: string, categoryName?: string | null): string {
+  const n = (name ?? '').trim();
+  const i = n.lastIndexOf(' · ');
+  if (i > 0 && (!categoryName || n.slice(i + 3).trim().toLowerCase() === categoryName.toLowerCase())) return n.slice(0, i).trim();
+  return n;
+}
+
+/** Derived contents summary: direct child containers + what is inside (named items, category groups for auto-named ones). */
 export function containerSummary(db: DB, id: string): { children: Array<{ id: string; short_code: string; name: string; kind: string; content_hint: string | null; item_count: number }>; groups: Array<{ category_id: string | null; label: string; count: number; qty: number; packages: string[] }>; item_count: number; subtree_item_count: number } {
   const children = all<any>(db, `SELECT c.id, c.short_code, c.name, c.kind, c.content_hint, (SELECT COUNT(*) FROM items i WHERE i.container_id = c.id AND i.status != 'archived') item_count FROM containers c WHERE c.parent_id = ? ORDER BY c.sort_order, c.name`, id);
-  const rows = all<any>(db, `SELECT i.category_id, cat.name cat_name, cat.path cat_path, cat.code cat_code, i.package, COUNT(*) c, SUM(i.quantity) q FROM items i LEFT JOIN categories cat ON cat.id = i.category_id WHERE i.container_id = ? AND i.status != 'archived' GROUP BY i.category_id, i.package ORDER BY c DESC`, id);
+  // Items the user named keep their own words (one entry each, same names merged); auto-named items
+  // (composed from category + parameters) are counted under their category. Nothing is ever "uncategorised".
+  const rows = all<any>(db, `SELECT i.category_id, cat.name cat_name, i.package, i.name, i.name_auto, i.quantity q FROM items i LEFT JOIN categories cat ON cat.id = i.category_id WHERE i.container_id = ? AND i.status != 'archived' ORDER BY i.created_at DESC`, id);
   const groupMap = new Map<string, { category_id: string | null; label: string; count: number; qty: number; packages: string[] }>();
   for (const r of rows) {
-    const key = r.category_id ?? '-';
-    const g = groupMap.get(key) ?? { category_id: r.category_id as string | null, label: (r.cat_name ?? 'Uncategorised') as string, count: 0, qty: 0, packages: [] as string[] };
-    g.count += r.c; g.qty += r.q ?? 0;
-    if (r.package && !g.packages.includes(r.package)) g.packages.push(r.package);
+    const byCategory = !!r.name_auto && !!r.category_id;
+    const label = byCategory ? (r.cat_name as string) : plainItemName(r.name, r.cat_name);
+    const key = byCategory ? `c:${r.category_id}` : `n:${label.toLowerCase()}`;
+    const g = groupMap.get(key) ?? { category_id: r.category_id as string | null, label, count: 0, qty: 0, packages: [] as string[] };
+    g.count += 1; g.qty += r.q ?? 0;
+    if (byCategory && r.package && !g.packages.includes(r.package)) g.packages.push(r.package);
     groupMap.set(key, g);
   }
-  const groups = [...groupMap.values()].sort((a, b) => b.count - a.count);
+  const groups = [...groupMap.values()].sort((a, b) => b.count - a.count); // stable: newest first within a count
   const ids = containerSubtreeIds(db, id);
   const subtree = one<any>(db, `SELECT COUNT(*) c FROM items WHERE status != 'archived' AND container_id IN (${ids.map(() => '?').join(',')})`, ...ids)?.c ?? 0;
   const own = one<any>(db, "SELECT COUNT(*) c FROM items WHERE status != 'archived' AND container_id = ?", id)?.c ?? 0;

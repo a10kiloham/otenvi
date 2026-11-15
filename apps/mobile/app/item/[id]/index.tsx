@@ -86,7 +86,7 @@ export default function ItemScreen() {
           </View>
           <View style={{ flex: 1, gap: 4 }}>
             <Txt size={20} weight="700">{it.name}</Txt>
-            <Txt muted size={13}>{it.category_path ?? 'Uncategorised'}</Txt>
+            {it.category_path ? <Txt muted size={13}>{it.category_path}</Txt> : null}
             <Row style={{ flexWrap: 'wrap' }} gap={6}>
               <Badge text={displayCode('item', it.short_code)} />
               {it.package ? <Badge text={it.package} /> : null}

@@ -111,19 +111,21 @@ export default function ContainerScreen() {
           ) : null}
           {k.content_hint ? <Txt size={14} muted>{k.content_hint}</Txt> : null}
           <Txt muted size={12}>{k.summary.item_count} items here · {k.summary.subtree_item_count} in total</Txt>
-          <Row style={{ marginTop: space.sm }}>
-            <Button title="Add item here" icon="add" variant="primary" onPress={addHere} style={{ flex: 1 }} />
-            <Button title="Print label" icon="print-outline" onPress={() => setPrint(true)} style={{ flex: 1 }} />
-          </Row>
+          <Txt muted size={12} weight="600" style={{ marginTop: space.sm }}>ADD TO {k.name.toUpperCase()}</Txt>
+          <Button title="Add item" icon="add" variant="primary" onPress={addHere} />
           <Row>
-            <Button title="Items from photo" icon="camera-outline" onPress={itemsFromPhoto} style={{ flex: 1.6 }} />
+            <Button title="Items from photo" icon="camera-outline" onPress={itemsFromPhoto} style={{ flex: 1 }} />
+            <Button title="Add container" icon="file-tray-stacked-outline" onPress={() => router.push({ pathname: '/container/new', params: { parent: k.id } })} style={{ flex: 1 }} />
+          </Row>
+          <Txt muted size={12} weight="600" style={{ marginTop: space.sm }}>THIS {k.kind.toUpperCase()}</Txt>
+          <Row>
+            <Button title="Print label" icon="print-outline" onPress={() => setPrint(true)} style={{ flex: 1 }} />
             <Button title={k.photo ? 'Change photo' : 'Add photo'} icon="image-outline" onPress={photoMenu} loading={photoBusy} style={{ flex: 1 }} />
           </Row>
           <Row>
-            <Button title="Move" icon="swap-horizontal" small onPress={doMove} style={{ flex: 1 }} />
             <Button title="Edit" icon="create-outline" small onPress={() => router.push({ pathname: '/container/[id]/edit', params: { id: k.id } })} style={{ flex: 1 }} />
-            <Button title="New inside" icon="folder-open-outline" small onPress={() => router.push({ pathname: '/container/new', params: { parent: k.id } })} style={{ flex: 1 }} />
-            <Button title="Delete" icon="trash-outline" variant="danger" small onPress={doDelete} />
+            <Button title="Move" icon="swap-horizontal" small onPress={doMove} style={{ flex: 1 }} />
+            <Button title="Delete" icon="trash-outline" variant="danger" small onPress={doDelete} style={{ flex: 1 }} />
           </Row>
           {parents.length ? (
             <Section title="Location">
@@ -156,12 +158,12 @@ export default function ContainerScreen() {
         </Section>
 
         {k.summary.groups?.length ? (
-          <Section title="Contents summary (label)">
+          <Section title="What is inside">
             <Card>
               {k.summary.groups.slice(0, 12).map((g, i) => (
                 <Row key={i} style={{ justifyContent: 'space-between', paddingVertical: 3 }}>
                   <Txt size={13}>{g.text}</Txt>
-                  <Txt size={13} muted>{String(g.qty)}</Txt>
+                  <Txt size={13} muted>{g.count > 1 ? `${g.count} items` : g.qty > 1 ? `×${g.qty}` : ''}</Txt>
                 </Row>
               ))}
             </Card>

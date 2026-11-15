@@ -95,7 +95,7 @@ function Queue() {
         const keysHere = list.map(entryKey);
         const nSel = keysHere.filter((k) => selected.has(k)).length;
         const pr = printerFor(sizeId);
-        const byCat = groupBy(list, (e) => e.category_path ?? e.category_code ?? (e.kind === 'container' ? 'Containers' : 'Uncategorised'));
+        const byCat = groupBy(list, (e) => e.category_path ?? e.category_code ?? (e.kind === 'container' ? 'Containers' : 'Other items'));
         return (
           <div key={sizeId} className={`card pad0 ${s.group}`}>
             <div className={s.groupHead}>

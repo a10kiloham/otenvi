@@ -15,7 +15,7 @@ import type { Container, LabelSize } from '@inventory/shared';
 import type { Ctx } from '../context.js';
 import { all, one, run } from '../db/index.js';
 import { nowIso } from '../lib/time.js';
-import { getContainer, containerSubtreeIds } from './containers.js';
+import { getContainer, containerSubtreeIds, plainItemName } from './containers.js';
 import { hasAnyAiKey, resolveProvider, runCompletion } from '../ai/index.js';
 import { extractJsonObject, asString } from '../ai/json.js';
 
@@ -38,7 +38,7 @@ export function contentsSnapshot(ctx: Ctx, c: Container): Snapshot {
   const items = all<{ name: string; quantity: number; path: string | null }>(ctx.db, `SELECT i.name, i.quantity, cat.path FROM items i LEFT JOIN categories cat ON cat.id = i.category_id WHERE i.container_id IN (${ph}) AND i.status != 'archived' ORDER BY i.name, i.id`, ...ids);
   const children = all<{ name: string }>(ctx.db, 'SELECT name FROM containers WHERE parent_id = ? ORDER BY sort_order, name', c.id).map((r) => r.name);
   const hint = (c.content_hint ?? '').trim();
-  const lines = items.map((i) => `${i.name}${i.quantity > 1 ? ` x${i.quantity}` : ''}${i.path ? ` [${i.path}]` : ''}`);
+  const lines = items.map((i) => `${plainItemName(i.name)}${i.quantity > 1 ? ` x${i.quantity}` : ''}${i.path ? ` [${i.path}]` : ''}`);
   const hash = createHash('sha1').update(JSON.stringify([c.name, hint, children, lines])).digest('hex');
   return { hash, empty: !items.length && !children.length && !hint, lines, children, hint };
 }
@@ -80,7 +80,7 @@ export function fitToBudget(text: string, budget: number): string {
 
 const SYSTEM = `You write the contents text printed on a storage container's label in a workshop, so someone can tell from across the room what is inside. You are given the container's name and everything recorded in it.
 
-Write a comma-separated list of the things and themes inside, most important or most numerous first. Group similar items into one term ("M3 to M6 screws", "USB cables", "drill bits 1 to 10 mm") instead of listing each, and keep distinctive single items by name ("Makita drill", "label printer"). Use plain short terms, no sentences, no quantities unless they are the point, no category paths, no brackets, no trailing full stop, and do not repeat the container's name. Do not invent anything that is not in the list.
+Write a comma-separated list of the things and themes inside, most important or most numerous first. Group similar items into one term ("M3 to M6 screws", "USB cables", "drill bits 1 to 10 mm") instead of listing each, and keep distinctive single items by name ("Makita drill", "label printer"). Build the terms from the owner's own words in the item names and note, and always keep brand names, model names and other distinctive words the owner typed (\"Hue\", \"Makita\", \"IKEA\"), because that is what they will look for. Never write filler such as \"miscellaneous\", \"uncategorised\", \"other items\", \"various\" or \"assorted\"; name the things instead. Use plain short terms, no sentences, no quantities unless they are the point, no category paths, no brackets, no trailing full stop, and do not repeat the container's name. Do not invent anything that is not in the list.
 
 Return two versions in one JSON object:
 - "long": for a 4x6 inch label. Use as much of the budget as the contents justify, up to ${SUMMARY_BUDGET.long} characters. A container with few things gets a short text; never pad.

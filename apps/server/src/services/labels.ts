@@ -94,9 +94,9 @@ export function containerLabelFields(ctx: Ctx, c: Container, variant: SummaryVar
   let contents: LabelFields['contents'] = [];
   for (const l of (c.content_hint ?? '').split(/\r?\n|;/).map((t) => t.trim()).filter(Boolean)) contents.push({ text: l, qty: '' });
   const summary = containerSummary(ctx.db, c.id);
-  // children by item count (the label shows "Bag 1 · Bag 2 · Bag 3"), then category groups by count
+  // children by item count (the label shows "Bag 1 · Bag 2 · Bag 3"), then what is inside: the names the user typed, category groups for auto-named items
   for (const ch of [...summary.children].sort((a, b) => b.item_count - a.item_count)) contents.push({ text: ch.name, qty: String(ch.item_count), isChild: true });
-  for (const g of summary.groups) contents.push({ text: g.label + (g.packages.length ? ' ' + g.packages.slice(0, 2).join('/') : ''), qty: String(g.count) });
+  for (const g of summary.groups) contents.push({ text: g.label + (g.packages.length ? ' ' + g.packages.slice(0, 2).join('/') : ''), qty: g.count > 1 ? String(g.count) : '' });
   void firstLine;
   // the AI-written contents text for this label size replaces the plain list while it matches the current contents
   const written = freshSummaryText(ctx, c, variant);
