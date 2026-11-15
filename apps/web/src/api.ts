@@ -12,7 +12,7 @@ import type {
 import type {
   CategoryInput, ContainerDetail, ContainerInput, ContainerKind, ContainerNode, ContentsResponse, Container, FormResponse, Health, ImportResult,
   ItemDetail, ItemInput, LabelDesign, MediaMismatch, PrintRequest, PrintResponse, QueueResponse, SettingsResponse, SpendSummary, Stats, TaxonomyResponse,
- ScrapeInfo } from './types';
+ ScrapeInfo, BackupStatus } from './types';
 
 export class ApiError extends Error {
   status: number;
@@ -140,6 +140,8 @@ export const api = {
   settings: () => get<SettingsResponse>('/api/settings'),
   patchSettings: (body: Record<string, string | boolean | number | null>) => patch<SettingsResponse | { ok: true }>('/api/settings', body),
   testProvider: (provider: string) => post<{ ok: boolean; message?: string; error?: string; [k: string]: unknown }>(`/api/settings/test/${provider}`),
+  backups: () => get<BackupStatus>('/api/backups'),
+  backupNow: () => post<BackupStatus>('/api/backups'),
   aiModels: (provider: string) => get<AiModelsResponse>(`/api/ai/models/${provider}`),
   spend: () => get<SpendSummary>('/api/ai/spend'),
   printers: () => get<Printer[]>('/api/printers'),

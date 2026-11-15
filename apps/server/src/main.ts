@@ -1,9 +1,11 @@
 import { buildApp } from './app.js';
 import { startLabelSummarySweeper } from './services/labelSummary.js';
+import { startBackupScheduler } from './services/backup.js';
 
 const { app, ctx } = await buildApp();
 try {
   await app.listen({ port: ctx.config.port, host: ctx.config.host });
+  startBackupScheduler(ctx); // daily database backup with rotation (Settings → General)
   startLabelSummarySweeper(ctx); // rewrites container label contents text after contents change
   app.log.info({ dataDir: ctx.config.dataDir, publicUrl: ctx.config.publicUrl, web: ctx.config.webDist ?? '(not built)' }, 'Workshop Inventory ready');
 } catch (err) {

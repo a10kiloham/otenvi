@@ -62,7 +62,8 @@ export interface ContainerSummary {
   subtree_item_count: number;
 }
 
-export type ContainerDetail = Container & { crumbs: ContainerCrumb[]; summary: ContainerSummary };
+export type ContainerDetail = Container & { crumbs: ContainerCrumb[]; summary: ContainerSummary; has_label?: boolean };
+export interface BackupStatus { enabled: boolean; dir: string; every_hours: number; retention: string; last: string | null; next: string | null; total_size: number; backups: Array<{ name: string; at: string; size: number }> }
 
 export interface ContentsResponse {
   container: Container;

@@ -64,7 +64,7 @@ export default function PlacesScreen() {
             <Ionicons name={iconForKind(r.node.kind) as any} size={20} color={t.accent} />
             <View style={{ flex: 1 }}>
               <Txt weight="600" numberOfLines={1}>{r.node.name}</Txt>
-              <Txt muted size={12} numberOfLines={1}>{[r.node.content_hint, r.node.zone_code ? `zone ${r.node.zone_code}` : null].filter(Boolean).join(' · ') || r.node.kind}</Txt>
+              <Txt muted size={12} numberOfLines={1}>{[r.node.content_hint, r.node.zone_code && !['building', 'room', 'workspace', 'vehicle'].includes(r.node.kind) ? `zone ${r.node.zone_code}` : null].filter(Boolean).join(' · ') || r.node.kind}</Txt>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
               <Txt weight="600" size={13}>{r.node.subtree_item_count ?? r.node.item_count ?? 0}</Txt>

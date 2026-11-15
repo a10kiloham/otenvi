@@ -60,7 +60,7 @@ export function applyLabelsV3Data(db: DB): boolean {
     CONTAINER_KIND_SEED.forEach(([name, size, icon], i) => {
       const existing = one<{ id: string; icon: string | null }>(db, 'SELECT id, icon FROM container_kinds WHERE id = ? OR name = ?', name, name);
       if (existing) run(db, 'UPDATE container_kinds SET default_label_size_id = ?, sort_order = ? WHERE id = ?', size, i * 10, existing.id);
-      else run(db, 'INSERT INTO container_kinds (id, name, default_label_size_id, icon, sort_order) VALUES (?, ?, ?, ?, ?)', name, name, size, icon, i * 10);
+      else run(db, 'INSERT INTO container_kinds (id, name, default_label_size_id, icon, sort_order, has_label) VALUES (?, ?, ?, ?, ?, ?)', name, name, size, icon, i * 10, ['building', 'room', 'workspace', 'vehicle'].includes(name) ? 0 : 1);
     });
     // user-defined kinds keep their size unless it is now hidden; those fall back to 3x3
     run(db, "UPDATE container_kinds SET default_label_size_id = 'ls_3x3' WHERE default_label_size_id IN (SELECT id FROM label_sizes WHERE hidden = 1)");

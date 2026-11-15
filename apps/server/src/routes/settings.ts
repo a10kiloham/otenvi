@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { backupDir, backupStatus, isBackupName, runBackup } from '../services/backup.js';
 import { z } from 'zod';
 import type { Plugin } from './_util.js';
 import { p, q, zStrN } from './_util.js';
@@ -74,4 +77,15 @@ export const settingsRoutes: Plugin = async (app, { ctx }) => {
     return listModels(ctx, provider, ai.providerKey(ctx, provider));
   });
   void getSetting;
+
+  /* ---------- backups ---------- */
+  app.get('/api/backups', async () => backupStatus(ctx));
+  app.post('/api/backups', async () => { const backup = await runBackup(ctx); return { backup, ...backupStatus(ctx) }; });
+  app.get('/api/backups/:name', async (req, reply) => {
+    const name = (req.params as { name: string }).name;
+    const file = path.join(backupDir(ctx), name);
+    if (!isBackupName(name) || !fs.existsSync(file)) throw notFound('Backup not found');
+    reply.header('Content-Type', 'application/gzip').header('Content-Disposition', `attachment; filename="${name}"`);
+    return reply.send(fs.createReadStream(file));
+  });
 };

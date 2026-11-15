@@ -75,6 +75,8 @@ export interface ContainerKind {
   default_label_size_id: string | null;
   icon: string | null;
   sort_order: number;
+  /** 0 for places (building, room…): no label is made or queued for them */
+  has_label?: number | boolean;
 }
 
 export interface LabelSize {

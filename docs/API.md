@@ -118,3 +118,15 @@ Types live in `packages/shared/src/types.ts` — **treat that file as the source
 | `GET /api/import/columns` |  |
 | `POST /api/import/csv?dry_run=1` multipart `file` (+`mapping` JSON, `default_container_id`) | or JSON `{csv, mapping, dry_run}` |
 | `GET /api/export.csv` / `GET /api/export.json` |  |
+
+## Backups
+
+- `GET /api/backups` — status: `enabled`, `dir`, `last`, `next`, `retention`, `total_size`, `backups[] { name, at, size }`.
+- `POST /api/backups` — take a backup now (also thins out old ones).
+- `GET /api/backups/:name` — download one (`inventory-YYYYMMDDTHHMMSSZ.db.gz`, a gzipped SQLite file).
+
+The server takes one every 24 hours while the `backup_enabled` setting is on. Kept: every backup of the last 7 days, one per week for the 5 weeks before that, one per month up to 1 year. Stored in `<data>/backups`, or in `BACKUP_DIR` when that environment variable is set. Restore: stop the server, gunzip the file over `<data>/inventory.db`, start it again (the same `INVENTORY_SECRET` is needed to read saved API keys). Photos and images are files under the data directory and are not in the snapshot.
+
+## Places have no label
+
+Container kinds carry `has_label` (0 for building, room, workspace, vehicle). Containers of those kinds are left out of the print queue and of the AI label text, and `GET /api/containers/:id` returns `has_label: false` so clients hide the label preview and Print button.

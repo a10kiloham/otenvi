@@ -43,6 +43,7 @@ export default function ContainerScreen() {
   if (!c.data) return <Screen><Empty icon="alert-circle-outline" title="Container not found" hint={c.error ? errorMessage(c.error) : undefined} /></Screen>;
   const k = c.data;
   const parents = k.crumbs.slice(0, -1);
+  const hasLabel = k.has_label !== false; // places (building, room…) get no label
   // label size the server will resolve: explicit → kind default → 3x3; the preview box keeps the media aspect
   const sizeId = k.label_size_id ?? kinds.data?.find((x) => x.id === k.kind)?.default_label_size_id ?? 'ls_3x3';
   const size = sizes.data?.find((z) => z.id === sizeId);
@@ -99,8 +100,8 @@ export default function ContainerScreen() {
               <Row style={{ flexWrap: 'wrap' }} gap={6}>
                 <Badge text={displayCode('container', k.short_code)} />
                 <Badge text={k.kind} />
-                {k.zone_code ? <Badge text={`zone ${k.zone_code}`} tone="accent" /> : null}
-                {k.label_printed_at ? <Badge text="label printed" tone="success" /> : <Badge text="no label" tone="accent" />}
+                {hasLabel && k.zone_code ? <Badge text={`zone ${k.zone_code}`} tone="accent" /> : null}
+                {!hasLabel ? null : k.label_printed_at ? <Badge text="label printed" tone="success" /> : <Badge text="no label" tone="accent" />}
               </Row>
             </View>
           </Row>
@@ -119,7 +120,7 @@ export default function ContainerScreen() {
           </Row>
           <Txt muted size={12} weight="600" style={{ marginTop: space.sm }}>THIS {k.kind.toUpperCase()}</Txt>
           <Row>
-            <Button title="Print label" icon="print-outline" onPress={() => setPrint(true)} style={{ flex: 1 }} />
+            {hasLabel ? <Button title="Print label" icon="print-outline" onPress={() => setPrint(true)} style={{ flex: 1 }} /> : null}
             <Button title={k.photo ? 'Change photo' : 'Add photo'} icon="image-outline" onPress={photoMenu} loading={photoBusy} style={{ flex: 1 }} />
           </Row>
           <Row>
@@ -162,7 +163,7 @@ export default function ContainerScreen() {
             <Card>
               {k.summary.groups.slice(0, 12).map((g, i) => (
                 <Row key={i} style={{ justifyContent: 'space-between', paddingVertical: 3 }}>
-                  <Txt size={13}>{g.text}</Txt>
+                  <Txt size={13} style={{ flex: 1 }} numberOfLines={1}>{g.label}</Txt>
                   <Txt size={13} muted>{g.count > 1 ? `${g.count} items` : g.qty > 1 ? `×${g.qty}` : ''}</Txt>
                 </Row>
               ))}
@@ -170,12 +171,14 @@ export default function ContainerScreen() {
           </Section>
         ) : null}
 
+        {hasLabel ? (
         <Section title="Label">
           <Card style={{ alignItems: 'center' }}>
             <LabelPreview kind="container" id={k.id} sizeId={k.label_size_id} width={aspect >= 1 ? 280 : 200} aspect={aspect} />
             <Txt muted size={12} style={{ marginTop: 6 }}>{size ? size.name : 'default size'}{k.zone_code ? ` · box number ${k.zone_code}` : ' · set a zone code for a big box number'}</Txt>
           </Card>
         </Section>
+        ) : null}
       </ScrollView>
       <PrintSheet visible={print} onClose={() => setPrint(false)} target={{ kind: 'container', id: k.id }} defaultSizeId={k.label_size_id ?? sizeId} />
       <ItemsFromPhotoSheet containerId={k.id} containerName={k.name} uris={scanUris} onClose={() => { setScanUris(null); void contents.refetch(); }} />

@@ -22,6 +22,7 @@ export function ContainerForm({ value, onChange, lockParent }: { value: Containe
   const pick = useContainerPicker();
   const set = (p: Partial<ContainerFormValue>) => onChange({ ...value, ...p });
   const kind = kinds.data?.find((k) => k.id === value.kind);
+  const noLabel = kind ? kind.has_label === 0 || kind.has_label === false : ['building', 'room', 'workspace', 'vehicle'].includes(value.kind);
   return (
     <View style={{ gap: space.sm }}>
       <Section title="Name" style={{ marginTop: 0 }}>
@@ -44,11 +45,12 @@ export function ContainerForm({ value, onChange, lockParent }: { value: Containe
       </Section>
       <Section title="Details">
         <Card style={{ gap: space.sm }}>
-          <Input value={value.content_hint} onChangeText={(content_hint) => set({ content_hint })} placeholder="Content hint (shown on the label)" />
-          <Input value={value.zone_code} onChangeText={(zone_code) => set({ zone_code })} placeholder="Zone code (e.g. S1, C5)" autoCapitalize="characters" autoCorrect={false} />
+          <Input value={value.content_hint} onChangeText={(content_hint) => set({ content_hint })} placeholder={noLabel ? 'What is kept here' : 'Content hint (shown on the label)'} />
+          <Input value={value.zone_code} onChangeText={(zone_code) => set({ zone_code })} placeholder={noLabel ? 'Short code for this place (starts the codes of containers inside, e.g. K)' : 'Zone code (e.g. S1, C5)'} autoCapitalize="characters" autoCorrect={false} />
           <Input value={value.description} onChangeText={(description) => set({ description })} placeholder="Description" />
         </Card>
       </Section>
+      {noLabel ? <Txt muted size={12} style={{ paddingHorizontal: space.lg }}>A {value.kind} is a place, so no label is made for it. Labels go on the containers inside.</Txt> : (
       <Section title={`Label size${kind?.default_label_size_id ? ` (kind default ${kind.default_label_size_id.replace('ls_', '')})` : ''}`}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           <Chip small label="Kind default" selected={value.label_size_id === null} onPress={() => set({ label_size_id: null })} />
@@ -57,6 +59,7 @@ export function ContainerForm({ value, onChange, lockParent }: { value: Containe
           ))}
         </ScrollView>
       </Section>
+      )}
     </View>
   );
 }

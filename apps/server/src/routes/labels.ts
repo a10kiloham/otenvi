@@ -158,7 +158,7 @@ export const labelRoutes: Plugin = async (app, { ctx }) => {
     if (container) { cids = containerSubtreeIds(db, container); where.push(`i.container_id IN (${cids.map(() => '?').join(',')})`); args.push(...cids); }
     if (created_after) { where.push('i.created_at >= ?'); args.push(created_after); }
     const items = wantItems ? all<any>(db, `SELECT i.id, i.short_code, i.name, i.primary_value, i.category_id, c.code AS category_code, c.path AS category_path, i.container_id, co.path AS container_path, i.created_at FROM items i LEFT JOIN categories c ON c.id = i.category_id LEFT JOIN containers co ON co.id = i.container_id WHERE ${where.join(' AND ')} ORDER BY c.path, i.created_at`, ...args) : [];
-    const cwhere: string[] = ['label_printed_at IS NULL'];
+    const cwhere: string[] = ['label_printed_at IS NULL', 'kind NOT IN (SELECT id FROM container_kinds WHERE has_label = 0)']; // places get no label
     const cargs: unknown[] = [];
     if (cids) { cwhere.push(`id IN (${cids.map(() => '?').join(',')})`); cargs.push(...cids); }
     if (created_after) { cwhere.push('created_at >= ?'); cargs.push(created_after); }

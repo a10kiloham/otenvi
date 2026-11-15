@@ -208,14 +208,21 @@ export function containerSummary(db: DB, id: string): { children: Array<{ id: st
 }
 
 /* ---------- kinds ---------- */
+/** Kinds that are places, not containers: created without a label. */
+export const PLACE_KINDS = ['building', 'room', 'workspace', 'vehicle'];
+/** Places (building, room, workspace…) have no label; unknown kinds do. */
+export function kindHasLabel(db: DB, kind: string): boolean {
+  const r = one<{ has_label: number }>(db, 'SELECT has_label FROM container_kinds WHERE id = ? OR name = ?', kind, kind);
+  return r ? !!r.has_label : !PLACE_KINDS.includes(kind);
+}
 export function listKinds(db: DB): ContainerKind[] {
   return all(db, 'SELECT * FROM container_kinds ORDER BY sort_order, name');
 }
 export function upsertKind(db: DB, k: Partial<ContainerKind> & { name: string }): ContainerKind {
   const id = k.id ?? k.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  run(db, `INSERT INTO container_kinds (id, name, default_label_size_id, icon, sort_order) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET name = excluded.name, default_label_size_id = excluded.default_label_size_id, icon = excluded.icon, sort_order = excluded.sort_order`,
-    id, k.name, k.default_label_size_id ?? null, k.icon ?? null, k.sort_order ?? 100);
+  run(db, `INSERT INTO container_kinds (id, name, default_label_size_id, icon, sort_order, has_label) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET name = excluded.name, default_label_size_id = excluded.default_label_size_id, icon = excluded.icon, sort_order = excluded.sort_order, has_label = excluded.has_label`,
+    id, k.name, k.default_label_size_id ?? null, k.icon ?? null, k.sort_order ?? 100, k.has_label === undefined ? (kindHasLabel(db, id) ? 1 : 0) : (k.has_label ? 1 : 0));
   return one(db, 'SELECT * FROM container_kinds WHERE id = ?', id)!;
 }
 export function deleteKind(db: DB, id: string): void {

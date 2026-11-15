@@ -53,12 +53,12 @@ export type ContainerNode = Container & { children: ContainerNode[]; subtree_ite
 
 export interface ContainerSummary {
   children: Array<{ id: string; short_code: string; name: string; kind: string; content_hint: string | null; item_count: number }>;
-  groups: Array<{ text: string; qty: string | number; count?: number }>;
+  groups: Array<{ label: string; count: number; qty: number; category_id?: string | null }>;
   item_count: number;
   subtree_item_count: number;
 }
 
-export type ContainerDetail = Container & { crumbs: ContainerCrumb[]; summary: ContainerSummary; photo?: Photo | null };
+export type ContainerDetail = Container & { crumbs: ContainerCrumb[]; summary: ContainerSummary; photo?: Photo | null; /** false for places (building, room…): no label */ has_label?: boolean };
 
 export interface ContainerContents {
   container: Container;
@@ -148,7 +148,7 @@ export const endpoints = {
 
   containers: () => api<Container[]>('/api/containers'),
   containerTree: () => api<ContainerNode[]>('/api/containers/tree'),
-  containerKinds: () => api<Array<{ id: string; name: string; default_label_size_id: string | null; icon: string | null }>>('/api/containers/kinds'),
+  containerKinds: () => api<Array<{ id: string; name: string; default_label_size_id: string | null; icon: string | null; has_label?: number | boolean }>>('/api/containers/kinds'),
   container: (id: string) => api<ContainerDetail>(`/api/containers/${id}`),
   containerContents: (id: string) => api<ContainerContents>(`/api/containers/${id}/contents`),
   createContainer: (body: Record<string, unknown>) => api<Container>('/api/containers', { method: 'POST', body }),

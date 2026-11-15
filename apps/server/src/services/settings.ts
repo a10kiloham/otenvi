@@ -6,6 +6,7 @@ import type { SettingPublic } from '@inventory/shared';
 /** Known settings with defaults. Secrets never leave the server. */
 export const SETTING_DEFS: Array<{ key: string; secret: boolean; default?: string; env?: string; group: string; label: string }> = [
   { key: 'public_url', secret: false, group: 'general', label: 'Public URL' },
+  { key: 'backup_enabled', secret: false, default: '1', group: 'general', label: 'Back up the database every 24 hours' },
   { key: 'default_item_label_size_id', secret: false, default: 'ls_1x1', group: 'labels', label: 'Default item label size' },
   { key: 'label_owner_initials', secret: false, default: '', group: 'labels', label: 'Initials printed on container labels' },
   { key: 'label_header_text', secret: false, default: 'WORKSHOP', group: 'labels', label: 'Header text on large container labels' },

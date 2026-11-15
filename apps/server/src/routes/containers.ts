@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Plugin } from './_util.js';
 import { p, q, zStrN } from './_util.js';
-import { containerSummary, containerTree, createContainer, deleteContainer, deleteKind, getContainer, listContainers, listKinds, moveContainer, updateContainer, upsertKind, containerCrumbs, containerSubtreeIds } from '../services/containers.js';
+import { kindHasLabel, containerSummary, containerTree, createContainer, deleteContainer, deleteKind, getContainer, listContainers, listKinds, moveContainer, updateContainer, upsertKind, containerCrumbs, containerSubtreeIds } from '../services/containers.js';
 import { listItems, reindexItemsInContainers } from '../services/items.js';
 import { notFound } from '../lib/errors.js';
 import { one } from '../db/index.js';
@@ -20,7 +20,7 @@ export const containerRoutes: Plugin = async (app, { ctx }) => {
   });
   app.get('/api/containers/tree', async () => containerTree(db));
   app.get('/api/containers/kinds', async () => listKinds(db));
-  app.post('/api/containers/kinds', async (req) => upsertKind(db, z.object({ id: z.string().optional(), name: z.string(), default_label_size_id: zStrN, icon: zStrN, sort_order: z.coerce.number().optional() }).parse(req.body)));
+  app.post('/api/containers/kinds', async (req) => upsertKind(db, z.object({ id: z.string().optional(), name: z.string(), default_label_size_id: zStrN, icon: zStrN, sort_order: z.coerce.number().optional(), has_label: z.coerce.boolean().optional() }).parse(req.body)));
   app.delete('/api/containers/kinds/:id', async (req) => { deleteKind(db, p(req, 'id')); return { ok: true }; });
 
   app.post('/api/containers', async (req, reply) => {
@@ -31,7 +31,7 @@ export const containerRoutes: Plugin = async (app, { ctx }) => {
   app.get('/api/containers/:id', async (req) => {
     const c = getContainer(db, p(req, 'id'));
     if (!c) throw notFound('Container not found');
-    return { ...c, crumbs: containerCrumbs(db, c.id), summary: containerSummary(db, c.id), photo: containerPhoto(ctx, c.id) };
+    return { ...c, crumbs: containerCrumbs(db, c.id), summary: containerSummary(db, c.id), photo: containerPhoto(ctx, c.id), has_label: kindHasLabel(db, c.kind) };
   });
   app.patch('/api/containers/:id', async (req) => updateContainer(db, p(req, 'id'), body.parse(req.body ?? {}) as any, reindex));
   app.delete('/api/containers/:id', async (req) => {

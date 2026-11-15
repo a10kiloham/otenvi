@@ -418,7 +418,41 @@ function General() {
       <div className="card form-grid">
         <TextSetting k="public_url" label="Public URL" placeholder={health.data?.publicUrl ?? 'https://inventory.example.com'} hint="used in QR codes; overrides PUBLIC_URL from the environment" type="url" />
       </div>
+      <Backups />
       {health.data && <div className="small faint">server {health.data.version} · {health.data.counts.items} items · {health.data.counts.containers} containers · {health.data.counts.categories} categories · time {fmtDate(health.data.time)}</div>}
+    </div>
+  );
+}
+
+function fmtSize(n: number): string { return n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} kB`; }
+
+/** Daily database backup: on/off, back up now, and the kept backups with download links. */
+function Backups() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const st = useQuery({ queryKey: ['backups'], queryFn: api.backups });
+  const run = useMutation({ mutationFn: api.backupNow, onSuccess: () => { toast.ok('Backup written'); qc.invalidateQueries({ queryKey: ['backups'] }); }, onError: (e) => toast.error(e, 'Backup failed') });
+  const b = st.data;
+  return (
+    <div className="card col" style={{ gap: 8 }}>
+      <h3 style={{ margin: 0 }}>Backups</h3>
+      <div className="form-grid">
+        <BoolSetting k="backup_enabled" label="Daily backup" hint="a snapshot of the database every 24 hours" />
+      </div>
+      {b && (
+        <>
+          <div className="small faint">
+            Kept: {b.retention}. Stored in <code>{b.dir}</code> on the server. {b.last ? `Last backup ${fmtDate(b.last)}` : 'No backup yet'}{b.enabled && b.next ? ` · next ${fmtDate(b.next)}` : b.enabled ? '' : ' · daily backup is off'} · {b.backups.length} kept, {fmtSize(b.total_size)}.
+            Photos and images are files in the data folder and are not inside the snapshot.
+          </div>
+          <div className="row"><button className="primary sm" disabled={run.isPending} onClick={() => run.mutate()}>{run.isPending ? 'Backing up…' : 'Back up now'}</button></div>
+          {b.backups.length > 0 && (
+            <div className="col" style={{ gap: 2, maxHeight: 220, overflow: 'auto' }}>
+              {b.backups.map((x) => <div key={x.name} className="row small"><span>{fmtDate(x.at)}</span><span className="faint">{fmtSize(x.size)}</span><span className="spacer" /><a href={`/api/backups/${x.name}`} download>Download</a></div>)}
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

@@ -129,7 +129,7 @@ export async function generateLabelSummary(ctx: Ctx, containerId: string): Promi
 export function staleContainers(ctx: Ctx): Array<{ id: string; hash: string }> {
   const stored = new Map(all<{ container_id: string; hash: string }>(ctx.db, 'SELECT container_id, hash FROM label_summaries').map((r) => [r.container_id, r.hash]));
   const out: Array<{ id: string; hash: string }> = [];
-  for (const row of all<{ id: string }>(ctx.db, 'SELECT id FROM containers')) {
+  for (const row of all<{ id: string }>(ctx.db, 'SELECT id FROM containers WHERE kind NOT IN (SELECT id FROM container_kinds WHERE has_label = 0)')) { // places have no label to write for
     const c = getContainer(ctx.db, row.id);
     if (!c) continue;
     const snap = contentsSnapshot(ctx, c);
