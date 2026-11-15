@@ -6,7 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, View } from 'react-native';
+import { Pressable, ScrollView, Switch, View } from 'react-native';
+import { KeyboardAvoid } from '@/components/KeyboardAvoid';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { composeName, nextInSequence, typedName, type Category } from '@inventory/shared';
 import { thumbUrl } from '@/api/client';
@@ -106,8 +107,8 @@ export default function ReviewScreen() {
   return (
     <Screen padded={false}>
       <Stack.Screen options={{ title: d.itemId ? 'Review (editing)' : 'Review', headerRight: () => <Button title="Save" variant="primary" small onPress={() => doSave('save')} loading={saving} /> }} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: insets.bottom + 100 }} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoid>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.lg }} keyboardShouldPersistTaps="handled">
           <Row align="flex-start">
             <Pressable onPress={() => {}} style={{ width: 84, height: 84, borderRadius: 12, backgroundColor: t.elevated, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
               {image ? <Image source={{ uri: image, headers: imageHeaders() }} style={{ width: 84, height: 84 }} contentFit="cover" /> : <Ionicons name="image-outline" size={28} color={t.muted} />}
@@ -172,12 +173,12 @@ export default function ReviewScreen() {
 
           <MoreFields />
         </ScrollView>
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: space.lg, paddingBottom: insets.bottom + space.md, backgroundColor: t.bg, borderTopWidth: 1, borderTopColor: t.border, flexDirection: 'row', gap: space.sm }}>
+        <View style={{ padding: space.lg, paddingBottom: insets.bottom + space.md, backgroundColor: t.bg, borderTopWidth: 1, borderTopColor: t.border, flexDirection: 'row', gap: space.sm }}>
           <Button title={d.itemId ? 'Save changes' : 'Save'} icon="checkmark" onPress={() => doSave('save')} loading={saving} style={{ flex: 1 }} />
           {d.itemId ? null : <Button title="Save and New…" icon="add" variant="primary" onPress={() => doSave('new')} style={{ flex: 1.4 }} />}
           {d.itemId ? null : <Button title="Save and Finish" icon="checkmark-done-outline" onPress={() => doSave('finish')} style={{ flex: 1.3 }} />}
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardAvoid>
     </Screen>
   );
 }

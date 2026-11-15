@@ -5,16 +5,19 @@
  * the next line, with a trailing number incremented) and Save and Finish (back to the container).
  * A row of recently used categories lets the user tag the line without leaving the screen.
  */
+import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { KeyboardAvoid } from '@/components/KeyboardAvoid';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { nextInSequence, typedName, type Category } from '@inventory/shared';
 import { endpoints } from '@/api/endpoints';
 import { useCategories, useContainer } from '@/api/queries';
-import { Button, Card, Chip, Input, Row, Screen, Txt } from '@/components/ui';
+import { Button, Card, Chip, IconButton, Input, Row, Screen, Txt } from '@/components/ui';
 import { useDebounced } from '@/hooks/useDebounced';
+import { useCategoryPicker } from '@/hooks/usePlacePicker';
 import { fmtSI } from '@/lib/format';
 import { useSaveDraft } from '@/lib/save-item';
 import { space, useTheme } from '@/lib/theme';
@@ -45,6 +48,7 @@ export default function ManualScreen() {
   const usage = usePlace((s) => s.categoryUsage);
   const recent = useMemo(() => recentCategories(categories.data ?? [], usage, RECENT_LIMIT), [categories.data, usage]);
   const save = useSaveDraft();
+  const pickCategory = useCategoryPicker();
   const cat = useMemo(() => {
     const code = parsed.data?.categoryCodes[0];
     return code ? categories.data?.find((c) => c.code === code) : undefined;
@@ -100,8 +104,8 @@ export default function ManualScreen() {
 
   return (
     <Screen padded={false}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <View style={{ flex: 1, padding: space.lg, paddingTop: space.lg, gap: space.md }}>
+      <KeyboardAvoid>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md }} keyboardShouldPersistTaps="handled" keyboardDismissMode="none">
           {containerId ? (
             <Row>
               <Txt muted size={13}>Adding to</Txt>
@@ -122,14 +126,21 @@ export default function ManualScreen() {
             onSubmitEditing={() => { if (canSave) void onSave('new'); }}
             style={{ fontSize: 18 }}
           />
+          <Pressable onPress={() => pickCategory((c) => setChosen(c))} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: chosen ? t.accent : t.border, opacity: pressed ? 0.6 : 1 })}>
+            <Ionicons name="pricetags-outline" size={18} color={t.accent} />
+            <View style={{ flex: 1 }}>
+              <Txt weight="600" numberOfLines={1}>{chosen ? chosen.name : 'Choose category'}</Txt>
+              <Txt muted size={12} numberOfLines={1}>{chosen ? `${chosen.path} · added to the name` : cat ? `optional · looks like ${cat.name}` : 'optional · search all categories'}</Txt>
+            </View>
+            {chosen ? <IconButton name="close-circle" size={20} color={t.muted} onPress={() => setChosen(null)} /> : <Ionicons name="chevron-forward" size={16} color={t.muted} />}
+          </Pressable>
           {recent.length ? (
             <View style={{ gap: 4 }}>
-              <Txt muted size={12}>Category (recently used{chosen ? ` · adds “${chosen.name}” to the name` : ''})</Txt>
+              <Txt muted size={12}>Recently used</Txt>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} keyboardShouldPersistTaps="handled">
                 {recent.map((c) => (
                   <Chip key={c.id} small label={c.name} selected={chosen?.id === c.id} onPress={() => setChosen((cur) => (cur?.id === c.id ? null : c))} />
                 ))}
-                <Chip small muted icon="grid-outline" label="More…" onPress={() => router.replace('/guided')} />
               </ScrollView>
             </View>
           ) : (
@@ -158,14 +169,13 @@ export default function ManualScreen() {
             </Card>
           ) : null}
           <Txt muted size={12} style={{ textAlign: 'center', color: t.muted }}>The line is the item's name. Continue to set parameters and more fields.</Txt>
-          {recent.length ? null : <Button title="Choose category instead" icon="grid-outline" variant="ghost" onPress={() => router.replace('/guided')} />}
-        </View>
+        </ScrollView>
         <View style={{ padding: space.lg, paddingBottom: insets.bottom + space.md, backgroundColor: t.bg, borderTopWidth: 1, borderTopColor: t.border, flexDirection: 'row', gap: space.sm }}>
           <Button title="Continue" icon="options-outline" disabled={!canSave} onPress={() => void onContinue()} style={{ flex: 1 }} />
           <Button title="Save and New…" icon="add" variant="primary" disabled={!canSave} loading={saving} onPress={() => { if (canSave) void onSave('new'); else toast('Type a name first', { kind: 'info' }); }} style={{ flex: 1.5 }} />
           <Button title="Save and Finish" icon="checkmark-done-outline" disabled={!canSave} onPress={() => void onSave('finish')} style={{ flex: 1.3 }} />
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardAvoid>
     </Screen>
   );
 }

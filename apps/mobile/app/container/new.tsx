@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { ScrollView } from 'react-native';
+import { KeyboardAvoid } from '@/components/KeyboardAvoid';
 import { errorMessage } from '@/api/client';
 import { endpoints } from '@/api/endpoints';
 import { invalidateContainers, useContainer } from '@/api/queries';
@@ -43,12 +44,12 @@ export default function NewContainerScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ headerRight: () => <Button title="Create" small variant="primary" loading={saving} onPress={save} /> }} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoid>
         <ScrollView contentContainerStyle={{ paddingVertical: space.lg, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
           <ContainerForm value={v} onChange={setV} />
           <Button title="Create container" variant="primary" icon="checkmark" loading={saving} onPress={save} style={{ marginTop: space.lg }} />
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAvoid>
     </Screen>
   );
 }

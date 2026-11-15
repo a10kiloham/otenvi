@@ -2,7 +2,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Switch, View } from 'react-native';
+import { ScrollView, Switch, View } from 'react-native';
+import { KeyboardAvoid } from '@/components/KeyboardAvoid';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorMessage } from '@/api/client';
 import { endpoints, type ItemInput } from '@/api/endpoints';
@@ -57,7 +58,7 @@ export default function EditItemScreen() {
   return (
     <Screen padded={false}>
       <Stack.Screen options={{ headerRight: () => <Button title="Save" small variant="primary" loading={saving} onPress={save} /> }} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoid>
         <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: insets.bottom + 40, gap: space.sm }} keyboardShouldPersistTaps="handled">
           <Section title="Name" style={{ marginTop: 0 }}>
             <Card style={{ gap: space.sm }}>
@@ -111,7 +112,7 @@ export default function EditItemScreen() {
           </Section>
           <Button title="Save changes" variant="primary" icon="checkmark" loading={saving} onPress={save} style={{ marginTop: space.md }} />
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAvoid>
     </Screen>
   );
 }

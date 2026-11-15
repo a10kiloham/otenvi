@@ -41,9 +41,9 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <div className={s.shell}>
       <header className={s.nav}>
-        <NavLink to="/" className={s.brand} aria-label="Workshop Inventory home">
+        <NavLink to="/" className={s.brand} aria-label="Otenvi home">
           <svg width="20" height="20" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="6" fill="var(--accent)" /><path d="M8 11h16v12H8z" fill="none" stroke="#fff" strokeWidth="2.5" /><path d="M8 11l4-4h8l4 4M16 11v12" stroke="#fff" strokeWidth="2.5" fill="none" /></svg>
-          <span>Inventory</span>
+          <span>Otenvi</span>
         </NavLink>
         <nav className={s.links} aria-label="Main">
           {NAV.map((n) => (
