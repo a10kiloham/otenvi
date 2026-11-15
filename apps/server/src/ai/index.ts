@@ -18,14 +18,21 @@ import { categoryLines, classifySystemPrompt, classifyUserText, identifySystemPr
 import { asRecord, asString, asStringArray, clamp01, extractJsonObject } from './json.js';
 import { anthropicComplete } from './providers/anthropic.js';
 import { googleComplete } from './providers/google.js';
+import { openrouterComplete } from './providers/openrouter.js';
+import { openrouterPrice } from './models.js';
 import type { CompleteFn, CompletionRequest, CompletionResult } from './providers/types.js';
 
-export type ProviderId = 'anthropic' | 'google';
-export const PROVIDERS: ProviderId[] = ['anthropic', 'google'];
+export type ProviderId = 'anthropic' | 'google' | 'openrouter';
+export const PROVIDERS: ProviderId[] = ['anthropic', 'google', 'openrouter'];
+export const isProviderId = (p: unknown): p is ProviderId => typeof p === 'string' && (PROVIDERS as string[]).includes(p);
+const DEFAULT_IMPLS: Record<ProviderId, CompleteFn> = { anthropic: anthropicComplete, google: googleComplete, openrouter: openrouterComplete };
+const KEY_SETTING: Record<ProviderId, string> = { anthropic: 'anthropic_api_key', google: 'google_ai_api_key', openrouter: 'openrouter_api_key' };
+const MODEL_SETTING: Record<ProviderId, string> = { anthropic: 'ai_anthropic_model', google: 'ai_google_model', openrouter: 'ai_openrouter_model' };
+export const DEFAULT_MODEL: Record<ProviderId, string> = { anthropic: 'claude-sonnet-5-5', google: 'gemini-2.5-flash', openrouter: 'anthropic/claude-sonnet-5.5' };
 
-const impls: Record<ProviderId, CompleteFn> = { anthropic: anthropicComplete, google: googleComplete };
+const impls: Record<ProviderId, CompleteFn> = { ...DEFAULT_IMPLS };
 /** test hook: swap a provider implementation */
-export function _setProviderImpl(p: ProviderId, fn: CompleteFn | null): void { impls[p] = fn ?? (p === 'anthropic' ? anthropicComplete : googleComplete); }
+export function _setProviderImpl(p: ProviderId, fn: CompleteFn | null): void { impls[p] = fn ?? DEFAULT_IMPLS[p]; }
 
 export class NoApiKeyError extends HttpError {
   constructor(provider: ProviderId, alternative: ProviderId | null) {
@@ -34,17 +41,17 @@ export class NoApiKeyError extends HttpError {
 }
 
 export function providerKey(ctx: Ctx, p: ProviderId): string | null {
-  return getSetting(ctx, p === 'anthropic' ? 'anthropic_api_key' : 'google_ai_api_key');
+  return getSetting(ctx, KEY_SETTING[p]);
 }
 export function providerModel(ctx: Ctx, p: ProviderId): string {
-  return getSetting(ctx, p === 'anthropic' ? 'ai_anthropic_model' : 'ai_google_model') || (p === 'anthropic' ? 'claude-sonnet-5-5' : 'gemini-2.5-flash');
+  return getSetting(ctx, MODEL_SETTING[p]) || DEFAULT_MODEL[p];
 }
 export function configuredProviders(ctx: Ctx): ProviderId[] { return PROVIDERS.filter((p) => !!providerKey(ctx, p)); }
 export function hasAnyAiKey(ctx: Ctx): boolean { return configuredProviders(ctx).length > 0; }
 
 export function resolveProvider(ctx: Ctx, requested?: string | null): { provider: ProviderId; apiKey: string; model: string } {
   const def = (getSetting(ctx, 'ai_default_provider') as ProviderId) || 'anthropic';
-  const want: ProviderId = requested === 'anthropic' || requested === 'google' ? requested : PROVIDERS.includes(def) ? def : 'anthropic';
+  const want: ProviderId = isProviderId(requested) ? requested : PROVIDERS.includes(def) ? def : 'anthropic';
   const key = providerKey(ctx, want);
   if (!key) {
     const alt = PROVIDERS.find((p) => p !== want && providerKey(ctx, p)) ?? null;
@@ -59,7 +66,13 @@ export interface RunResult { result: CompletionResult; cost_usd: number; provide
 
 export async function runCompletion(ctx: Ctx, provider: ProviderId, req: CompletionRequest, purpose: 'identify' | 'classify' | 'test'): Promise<RunResult> {
   const result = await impls[provider](req);
-  const { cost, known } = estimateCost(pricingTable(ctx), result.model || req.model, result.inputTokens, result.outputTokens);
+  const modelId = result.model || req.model;
+  // provider-reported charge first (OpenRouter), then the OpenRouter catalogue, then the pricing table
+  let cost: number; let known: boolean;
+  const orPrice = provider === 'openrouter' ? openrouterPrice(modelId) ?? openrouterPrice(req.model) : null;
+  if (typeof result.costUsd === 'number') { cost = Math.round(result.costUsd * 1e6) / 1e6; known = true; }
+  else if (orPrice) { cost = Math.round((result.inputTokens * orPrice.input + result.outputTokens * orPrice.output)) / 1e6; known = true; }
+  else ({ cost, known } = estimateCost(pricingTable(ctx), modelId, result.inputTokens, result.outputTokens));
   if (!known) ctx.log.warn({ model: result.model }, 'no pricing entry for model; spend recorded as 0 (set the ai_pricing setting)');
   recordSpend(ctx.db, { provider, model: result.model || req.model, purpose, input_tokens: result.inputTokens, output_tokens: result.outputTokens, cost_usd: cost });
   return { result, cost_usd: cost, provider, model: result.model || req.model };
@@ -163,7 +176,7 @@ export async function classifyWithLlm(ctx: Ctx, part: Pick<NormalizedPart, 'desc
 /* ---------- settings test ---------- */
 
 /** `ok` is typed optional only so callers may spread it after their own `ok`; it is always set. */
-export async function testProvider(ctx: Ctx, provider: 'anthropic' | 'google'): Promise<{ model: string; ok?: boolean; cost_usd: number; reply?: string; error?: string }> {
+export async function testProvider(ctx: Ctx, provider: ProviderId): Promise<{ model: string; ok?: boolean; cost_usd: number; reply?: string; error?: string }> {
   const key = providerKey(ctx, provider);
   const model = providerModel(ctx, provider);
   if (!key) return { model, ok: false, cost_usd: 0, error: `no ${provider} API key configured` };

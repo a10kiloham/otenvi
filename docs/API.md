@@ -60,8 +60,9 @@ Types live in `packages/shared/src/types.ts` — **treat that file as the source
 |---|---|
 | `GET /api/settings` | `{settings: SettingPublic[], defs, spend}` — secrets only as `configured/last4/needs_reentry` |
 | `PATCH /api/settings` `{key: value|null}` | null/empty removes |
-| `POST /api/settings/test/:provider` | `anthropic|google|digikey|mouser|octopart|lcsc|rs|labelary` |
+| `POST /api/settings/test/:provider` | `anthropic|google|openrouter|digikey|mouser|octopart|lcsc|rs|labelary` |
 | `GET /api/ai/spend` | today/week/month/all-time |
+| `GET /api/ai/models/:provider` | `anthropic|google|openrouter` → `{ provider, models: [{ id, name, context_length, input_per_m, output_per_m, image_per_k, vision, created }], source: 'provider'|'pricing-table', fetched_at, error? }`. USD per million tokens. OpenRouter's public catalogue needs no key; Anthropic/Google list once a key is set (prices from the pricing table); otherwise the ids with known prices. Cached 1 h in memory. Feeds the Settings → AI model autocomplete |
 | `GET|POST /api/printers`, `GET|PATCH|DELETE /api/printers/:id` | `Printer` |
 | `POST /api/printers/:id/test` / `GET /api/printers/:id/status` | (label milestone) |
 | `GET|POST /api/label-sizes`, `PATCH|DELETE /api/label-sizes/:id` |  |

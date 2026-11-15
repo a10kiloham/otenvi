@@ -172,6 +172,7 @@ export default function SettingsScreen() {
                 <Chip small label="Server default" selected={s.aiProvider === null} onPress={() => updateSettings({ aiProvider: null })} />
                 <Chip small label="Claude" selected={s.aiProvider === 'anthropic'} onPress={() => updateSettings({ aiProvider: 'anthropic' })} />
                 <Chip small label="Gemini" selected={s.aiProvider === 'google'} onPress={() => updateSettings({ aiProvider: 'google' })} />
+                <Chip small label="OpenRouter" selected={s.aiProvider === 'openrouter'} onPress={() => updateSettings({ aiProvider: 'openrouter' })} />
               </Row>
             </View>
             <Row style={{ justifyContent: 'space-between' }}>
@@ -198,7 +199,7 @@ export default function SettingsScreen() {
             ))}
             {s.serverSync ? (
               <Txt muted size={12}>
-                AI default: {s.serverSync.aiDefaultProvider === 'google' ? `Gemini (${s.serverSync.aiModels.google ?? '?'})` : `Claude (${s.serverSync.aiModels.anthropic ?? '?'})`} · synced {new Date(s.serverSync.at).toLocaleString()}
+                AI default: {s.serverSync.aiDefaultProvider === 'google' ? `Gemini (${s.serverSync.aiModels.google ?? '?'})` : s.serverSync.aiDefaultProvider === 'openrouter' ? `OpenRouter (${s.serverSync.aiModels.openrouter ?? '?'})` : `Claude (${s.serverSync.aiModels.anthropic ?? '?'})`} · synced {new Date(s.serverSync.at).toLocaleString()}
               </Txt>
             ) : (
               <Txt muted size={12}>Not synced yet.</Txt>

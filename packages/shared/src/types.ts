@@ -373,8 +373,35 @@ export interface IdentifyCandidate {
   notes: string;
 }
 
+/** AI providers the server can call. OpenRouter fronts many vendors behind one key. */
+export type AiProviderId = 'anthropic' | 'google' | 'openrouter';
+export const AI_PROVIDERS: AiProviderId[] = ['anthropic', 'google', 'openrouter'];
+export const AI_PROVIDER_LABEL: Record<AiProviderId, string> = { anthropic: 'Anthropic', google: 'Google', openrouter: 'OpenRouter' };
+
+/** One entry of a provider's model catalogue (Settings → AI autocomplete). Prices are USD per million tokens. */
+export interface AiModelInfo {
+  id: string;
+  name: string;
+  context_length: number | null;
+  input_per_m: number | null;
+  output_per_m: number | null;
+  /** USD per thousand input images, when the provider prices images separately */
+  image_per_k: number | null;
+  vision: boolean;
+  /** unix seconds the model was listed, when known */
+  created: number | null;
+}
+export interface AiModelsResponse {
+  provider: AiProviderId;
+  models: AiModelInfo[];
+  /** `provider`: live list from the provider's API; `pricing-table`: the ids we know prices for */
+  source: 'provider' | 'pricing-table';
+  fetched_at: string;
+  error?: string;
+}
+
 export interface IdentifyResponse {
-  provider: 'anthropic' | 'google';
+  provider: AiProviderId;
   model: string;
   candidates: IdentifyCandidate[];
   image_token: string;

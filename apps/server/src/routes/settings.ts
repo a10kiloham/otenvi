@@ -26,9 +26,9 @@ export const settingsRoutes: Plugin = async (app, { ctx }) => {
     const provider = p(req, 'provider');
     const t0 = Date.now();
     try {
-      if (provider === 'anthropic' || provider === 'google') {
-        const { testProvider } = await import('../ai/index.js');
-        const r = await testProvider(ctx, provider);
+      const ai = await import('../ai/index.js');
+      if (ai.isProviderId(provider)) {
+        const r = await ai.testProvider(ctx, provider);
         return { ok: true, ms: Date.now() - t0, ...r };
       }
       if (['digikey', 'mouser', 'octopart', 'lcsc', 'rs'].includes(provider)) {
@@ -65,5 +65,13 @@ export const settingsRoutes: Plugin = async (app, { ctx }) => {
   app.delete('/api/label-sizes/:id', async (req) => { deleteLabelSize(db, p(req, 'id')); return { ok: true }; });
 
   app.get('/api/ai/spend', async () => aiSpendSummary(db));
+  // model catalogue with prices for the Settings → AI autocomplete (OpenRouter needs no key; Anthropic/Google list with one)
+  app.get('/api/ai/models/:provider', async (req) => {
+    const provider = p(req, 'provider');
+    const ai = await import('../ai/index.js');
+    if (!ai.isProviderId(provider)) throw badRequest('unknown provider');
+    const { listModels } = await import('../ai/models.js');
+    return listModels(ctx, provider, ai.providerKey(ctx, provider));
+  });
   void getSetting;
 };

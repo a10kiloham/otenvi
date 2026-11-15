@@ -2,6 +2,7 @@
  * App settings persisted in SecureStore (server URL + optional key header) and AsyncStorage
  * (everything else). Loaded once at startup via `loadSettings()`.
  */
+import type { AiProviderId } from '@inventory/shared';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
@@ -19,7 +20,7 @@ export interface Settings {
   /** override of the server's default_item_label_size_id; null = follow server */
   itemLabelSizeId: string | null;
   autoPrintOnSave: boolean;
-  aiProvider: 'anthropic' | 'google' | null;
+  aiProvider: AiProviderId | null;
   torchDefault: boolean;
   haptics: boolean;
   /** last "Sync from server": key status + AI defaults, so the app knows what the server can do */
@@ -41,9 +42,9 @@ export interface ServerSync {
   at: string;
   serverUrl: string;
   keys: ServerKeyStatus[];
-  configuredProviders: Array<'anthropic' | 'google'>;
-  aiDefaultProvider: 'anthropic' | 'google' | null;
-  aiModels: { anthropic: string | null; google: string | null };
+  configuredProviders: AiProviderId[];
+  aiDefaultProvider: AiProviderId | null;
+  aiModels: Partial<Record<AiProviderId, string | null>>;
   defaultItemLabelSizeId: string | null;
   defaultPrinterId: string | null;
 }

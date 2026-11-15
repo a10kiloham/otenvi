@@ -3,6 +3,7 @@
  * label sizes) into the app. Keys themselves never leave the server (the API only exposes
  * configured / last4); the app only needs to know which providers are usable and the defaults.
  */
+import { AI_PROVIDERS, type AiProviderId } from '@inventory/shared';
 import { endpoints } from '@/api/endpoints';
 import { settingsStore, updateSettings, type ServerKeyStatus, type ServerSync } from './settings';
 
@@ -20,11 +21,12 @@ export async function syncFromServer(): Promise<SyncResult> {
   const keys: ServerKeyStatus[] = settings.settings
     .filter((x) => x.is_secret)
     .map((x) => ({ key: x.key, label: x.label ?? x.key, group: x.group ?? 'other', configured: !!x.configured, last4: x.last4 ?? null, needs_reentry: !!x.needs_reentry, updated_at: x.updated_at ?? null }));
-  const configuredFromApi = (providers.configured ?? []).filter((p): p is 'anthropic' | 'google' => p === 'anthropic' || p === 'google');
-  const configuredFromKeys = ([['anthropic', 'anthropic_api_key'], ['google', 'google_ai_api_key']] as const).filter(([, k]) => keys.find((x) => x.key === k)?.configured).map(([p]) => p);
-  const configuredProviders = configuredFromApi.length ? configuredFromApi : configuredFromKeys;
+  const isProvider = (p: unknown): p is AiProviderId => typeof p === 'string' && (AI_PROVIDERS as string[]).includes(p);
+  const configuredFromApi = (providers.configured ?? []).filter(isProvider);
+  const configuredFromKeys = ([['anthropic', 'anthropic_api_key'], ['google', 'google_ai_api_key'], ['openrouter', 'openrouter_api_key']] as const).filter(([, k]) => keys.find((x) => x.key === k)?.configured).map(([p]) => p);
+  const configuredProviders: AiProviderId[] = configuredFromApi.length ? configuredFromApi : configuredFromKeys;
   const aiDefaultRaw = val('ai_default_provider');
-  const aiDefaultProvider = aiDefaultRaw === 'google' || aiDefaultRaw === 'anthropic' ? aiDefaultRaw : null;
+  const aiDefaultProvider = isProvider(aiDefaultRaw) ? aiDefaultRaw : null;
   const defaultPrinter = printers.find((p) => p.is_default) ?? null;
   const sync: ServerSync = {
     at: new Date().toISOString(),
@@ -32,7 +34,7 @@ export async function syncFromServer(): Promise<SyncResult> {
     keys,
     configuredProviders,
     aiDefaultProvider,
-    aiModels: { anthropic: val('ai_anthropic_model'), google: val('ai_google_model') },
+    aiModels: { anthropic: val('ai_anthropic_model'), google: val('ai_google_model'), openrouter: val('ai_openrouter_model') },
     defaultItemLabelSizeId: val('default_item_label_size_id'),
     defaultPrinterId: defaultPrinter?.id ?? null,
   };
@@ -50,7 +52,7 @@ export async function syncFromServer(): Promise<SyncResult> {
   return { sync, applied };
 }
 
-/** Providers the Identify sheet should offer: configured ones, else both (unknown until synced). */
-export function availableProviders(sync: ServerSync | null): Array<'anthropic' | 'google'> {
-  return sync?.configuredProviders.length ? sync.configuredProviders : ['anthropic', 'google'];
+/** Providers the Identify sheet should offer: configured ones, else all (unknown until synced). */
+export function availableProviders(sync: ServerSync | null): AiProviderId[] {
+  return sync?.configuredProviders.length ? sync.configuredProviders : [...AI_PROVIDERS];
 }

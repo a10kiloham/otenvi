@@ -6,7 +6,7 @@
  * a friendly "not available yet" state.
  */
 import type {
-  Category, ClassifyResult, EventRow, FieldRegistryEntry, IdentifyResponse, Item, ItemSupplier, LabelFields, LabelSize, LookupResponse,
+  AiModelsResponse, Category, ClassifyResult, EventRow, FieldRegistryEntry, IdentifyResponse, Item, ItemSupplier, LabelFields, LabelSize, LookupResponse,
   NormalizedPart, ParsedBarcode, ParsedQuery, PrintJob, Printer, SearchResponse, SupplierStatus,
 } from '@inventory/shared';
 import type {
@@ -140,6 +140,7 @@ export const api = {
   settings: () => get<SettingsResponse>('/api/settings'),
   patchSettings: (body: Record<string, string | boolean | number | null>) => patch<SettingsResponse | { ok: true }>('/api/settings', body),
   testProvider: (provider: string) => post<{ ok: boolean; message?: string; error?: string; [k: string]: unknown }>(`/api/settings/test/${provider}`),
+  aiModels: (provider: string) => get<AiModelsResponse>(`/api/ai/models/${provider}`),
   spend: () => get<SpendSummary>('/api/ai/spend'),
   printers: () => get<Printer[]>('/api/printers'),
   createPrinter: (body: Partial<Printer> & { name: string; host: string }) => post<Printer>('/api/printers', toPrinterBody(body)),

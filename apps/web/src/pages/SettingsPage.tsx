@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { LabelSize, Printer, SupplierStatus } from '@inventory/shared';
+import type { AiModelInfo, AiProviderId, LabelSize, Printer, SupplierStatus } from '@inventory/shared';
+import { AI_PROVIDERS, AI_PROVIDER_LABEL } from '@inventory/shared';
 import { api, errorMessage, notAvailable } from '../api';
 import { useAllLabelSizes, useItemLabelsEnabled, usePrinters, useSettings } from '../lib/queries';
 import { useToast } from '../lib/toast';
@@ -207,7 +208,7 @@ function Sizes() {
 }
 
 /* ---------- API keys ---------- */
-const PROVIDER_FOR: Record<string, string> = { anthropic_api_key: 'anthropic', google_ai_api_key: 'google', digikey_client_id: 'digikey', digikey_client_secret: 'digikey', mouser_api_key: 'mouser', nexar_client_id: 'octopart', nexar_client_secret: 'octopart', lcsc_api_key: 'lcsc', lcsc_api_secret: 'lcsc', rs_api_key: 'rs' };
+const PROVIDER_FOR: Record<string, string> = { anthropic_api_key: 'anthropic', google_ai_api_key: 'google', openrouter_api_key: 'openrouter', digikey_client_id: 'digikey', digikey_client_secret: 'digikey', mouser_api_key: 'mouser', nexar_client_id: 'octopart', nexar_client_secret: 'octopart', lcsc_api_key: 'lcsc', lcsc_api_secret: 'lcsc', rs_api_key: 'rs' };
 
 function ApiKeys() {
   const st = useSettings();
@@ -330,14 +331,65 @@ function Ai() {
         </div>
       )}
       <div className="card form-grid">
-        <SelectSetting k="ai_default_provider" label="Default provider" options={[['anthropic', 'Anthropic'], ['google', 'Google']]} />
-        <TextSetting k="ai_anthropic_model" label="Anthropic model" placeholder="claude-sonnet-4-5" />
-        <TextSetting k="ai_google_model" label="Google model" placeholder="gemini-2.5-flash" />
+        <SelectSetting k="ai_default_provider" label="Default provider" options={AI_PROVIDERS.map((p) => [p, AI_PROVIDER_LABEL[p]])} />
+        <ModelSetting k="ai_anthropic_model" provider="anthropic" label="Anthropic model" placeholder="claude-sonnet-5-5" />
+        <ModelSetting k="ai_google_model" provider="google" label="Google model" placeholder="gemini-2.5-flash" />
+        <ModelSetting k="ai_openrouter_model" provider="openrouter" label="OpenRouter model" placeholder="anthropic/claude-sonnet-5.5" />
         <BoolSetting k="ai_classify_fallback" label="Classify fallback" hint="ask the model to classify supplier results the rules cannot" />
       </div>
-      <p className="small muted">Keys are entered under <b>API keys</b>. Photo identification and classification record their cost per call; totals above come from that log.</p>
+      <p className="small muted">Keys are entered under <b>API keys</b>. Model boxes autocomplete from each provider's live catalogue (OpenRouter needs no key; Anthropic and Google list once a key is saved) with USD per million tokens and the context window. Photo identification and classification record their cost per call; totals above come from that log.</p>
     </div>
   );
+}
+
+/** Model id box with a datalist from `/api/ai/models/:provider`; the chosen (or typed) model's price and context show under it. */
+function ModelSetting({ k, provider, label, placeholder }: { k: string; provider: AiProviderId; label: string; placeholder: string }) {
+  const st = useSettings();
+  const m = useSetting();
+  const row = rowFor(st.data?.settings, k);
+  const [v, setV] = useState('');
+  const [q, setQ] = useState('');
+  useEffect(() => setV(row?.value ?? ''), [row?.value]);
+  const cat = useQuery({ queryKey: ['ai', 'models', provider], queryFn: () => api.aiModels(provider), staleTime: 3600_000, retry: false });
+  const models = cat.data?.models ?? [];
+  const current = models.find((x) => x.id === (v || placeholder)) ?? null;
+  // the datalist takes up to 60 entries: those matching what is typed first, newest first after that
+  const needle = (q || v).toLowerCase();
+  const shown = (needle ? [...models.filter((x) => x.id.toLowerCase().includes(needle) || x.name.toLowerCase().includes(needle)), ...models.filter((x) => !(x.id.toLowerCase().includes(needle) || x.name.toLowerCase().includes(needle)))] : models).slice(0, 60);
+  const listId = `ml-${k}`;
+  return (
+    <>
+      <label className="lbl" htmlFor={`st-${k}`}>{row?.label ?? label}</label>
+      <div className="col" style={{ gap: 2 }}>
+        <div className="row nowrap">
+          <input id={`st-${k}`} list={listId} value={v} onChange={(e) => { setV(e.target.value); setQ(e.target.value); }} placeholder={placeholder} className="grow mono" autoComplete="off" spellCheck={false}
+            onKeyDown={(e) => { if (e.key === 'Enter') m.mutate({ [k]: v || null }); }} />
+          <datalist id={listId}>{shown.map((x) => <option key={x.id} value={x.id}>{modelOptionLabel(x)}</option>)}</datalist>
+          <button className="sm" disabled={v === (row?.value ?? '') || m.isPending} onClick={() => m.mutate({ [k]: v || null })}>Save</button>
+        </div>
+        <span className="small faint">
+          {current ? <>{current.name !== current.id ? <>{current.name} · </> : null}{modelCostLine(current)}</>
+            : cat.isLoading ? 'loading model list…'
+            : v && models.length ? <span className="warn">not in the {cat.data?.source === 'provider' ? 'provider\'s list' : 'pricing table'} — saved as typed; cost will be recorded as 0 unless priced via ai_pricing</span>
+            : cat.data?.error ? cat.data.error
+            : `${models.length} models${cat.data?.source === 'provider' ? '' : ' with known prices'} · type to search`}
+        </span>
+      </div>
+    </>
+  );
+}
+const fmtPerM = (n: number | null) => (n === null ? '?' : n === 0 ? 'free' : n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
+const fmtCtx = (n: number | null) => (n === null ? null : n >= 1_000_000 ? `${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0)}M ctx` : `${Math.round(n / 1000)}k ctx`);
+function modelCostLine(x: AiModelInfo): string {
+  const parts = [x.input_per_m === 0 && x.output_per_m === 0 ? 'free' : `${fmtPerM(x.input_per_m)} in / ${fmtPerM(x.output_per_m)} out per 1M tokens`];
+  const ctx = fmtCtx(x.context_length); if (ctx) parts.push(ctx);
+  if (x.image_per_k) parts.push(`$${x.image_per_k.toFixed(2)} per 1k images`);
+  if (!x.vision) parts.push('no vision');
+  return parts.join(' · ');
+}
+function modelOptionLabel(x: AiModelInfo): string {
+  const price = x.input_per_m === null ? '' : x.input_per_m === 0 && x.output_per_m === 0 ? 'free' : `${fmtPerM(x.input_per_m)}/${fmtPerM(x.output_per_m)} per 1M`;
+  return [x.name !== x.id ? x.name : '', price, fmtCtx(x.context_length) ?? ''].filter(Boolean).join(' · ');
 }
 
 /* ---------- Labels ---------- */

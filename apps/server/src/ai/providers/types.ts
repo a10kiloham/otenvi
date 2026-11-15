@@ -5,7 +5,7 @@ export interface CompletionRequest {
   text: string;
   imageJpeg?: Buffer;
   maxTokens?: number;
-  /** Anthropic effort level (ignored by Google) */
+  /** Anthropic effort level (OpenRouter: `reasoning.effort`; ignored by Google) */
   effort?: 'low' | 'medium' | 'high';
   /** Google: ask for JSON mime type (default true) */
   json?: boolean;
@@ -18,6 +18,8 @@ export interface CompletionResult {
   inputTokens: number;
   outputTokens: number;
   stopReason: string | null;
+  /** USD charged as reported by the provider (OpenRouter `usage.cost`); null/undefined → price from the table */
+  costUsd?: number | null;
 }
 
 export type CompleteFn = (req: CompletionRequest) => Promise<CompletionResult>;

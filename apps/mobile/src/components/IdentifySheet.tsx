@@ -2,6 +2,7 @@
  * Photo → `POST /api/identify` → candidate cards. Each candidate can be looked up (supplier search
  * with its search terms) or added directly as a prefilled manual item.
  */
+import type { AiProviderId } from '@inventory/shared';
 import { Image } from 'expo-image';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -20,7 +21,7 @@ export function IdentifySheet({ imageUri, onClose, onLookup, onAdd }: { imageUri
   const sync = useSettings((s) => s.serverSync);
   const offered = availableProviders(sync);
   const initial = defaultProvider && offered.includes(defaultProvider) ? defaultProvider : sync?.aiDefaultProvider && offered.includes(sync.aiDefaultProvider) ? sync.aiDefaultProvider : offered.length === 1 ? offered[0] : null;
-  const [provider, setProvider] = useState<'anthropic' | 'google' | null>(initial);
+  const [provider, setProvider] = useState<AiProviderId | null>(initial);
   const [res, setRes] = useState<IdentifyResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,6 +54,7 @@ export function IdentifySheet({ imageUri, onClose, onLookup, onAdd }: { imageUri
             <Row>
               {offered.includes('anthropic') ? <Chip small label="Claude" selected={(provider ?? offered[0]) === 'anthropic'} onPress={() => setProvider('anthropic')} /> : null}
               {offered.includes('google') ? <Chip small label="Gemini" selected={(provider ?? offered[0]) === 'google'} onPress={() => setProvider('google')} /> : null}
+              {offered.includes('openrouter') ? <Chip small label="OpenRouter" selected={(provider ?? offered[0]) === 'openrouter'} onPress={() => setProvider('openrouter')} /> : null}
             </Row>
             {res ? <Txt muted size={12}>{res.model} · ${res.usage.cost_usd.toFixed(4)}</Txt> : null}
             <Button title="Add without AI" small icon="create-outline" onPress={() => onAdd({ name: '', category_path_guess: '', params_guess: {}, manufacturer_guess: null, mpn_guess: null, confidence: 0, search_terms: [], notes: '' }, res?.image_token ?? '')} />
