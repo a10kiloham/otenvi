@@ -13,8 +13,8 @@ export function rowToCategory(r: any): Category {
 export function listCategories(db: DB, withCounts = false): Category[] {
   const rows = all(db, 'SELECT * FROM categories ORDER BY depth, sort_order, name').map(rowToCategory);
   if (withCounts) {
-    const counts = new Map<string, number>(all<any>(db, "SELECT category_id, COUNT(*) c FROM items WHERE status != 'archived' GROUP BY category_id").map((r) => [r.category_id, r.c]));
-    for (const c of rows) c.item_count = counts.get(c.id) ?? 0;
+    const stats = new Map<string, { c: number; last: string | null }>(all<any>(db, "SELECT category_id, COUNT(*) c, MAX(created_at) last FROM items WHERE status != 'archived' GROUP BY category_id").map((r) => [r.category_id, { c: r.c, last: r.last ?? null }]));
+    for (const c of rows) { const st = stats.get(c.id); c.item_count = st?.c ?? 0; c.last_used = st?.last ?? null; }
   }
   return rows;
 }

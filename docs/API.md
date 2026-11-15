@@ -49,7 +49,7 @@ Types live in `packages/shared/src/types.ts` — **treat that file as the source
 | Route | Notes |
 |---|---|
 | `GET /api/taxonomy` | `{tree, flat, fields}` |
-| `GET /api/categories?counts=1` / `POST` / `GET|PATCH|DELETE /api/categories/:id` | `DELETE ?merge_into=` |
+| `GET /api/categories?counts=1` / `POST` / `GET|PATCH|DELETE /api/categories/:id` | `?counts=1` (and `/api/taxonomy`) adds `item_count` and `last_used` (ISO `created_at` of the newest live item, null when unused) per category; `DELETE ?merge_into=` |
 | `GET /api/categories/:id/form` (`:id` may be `none`) | `{schema, meta, fields[{...ParamDef, suggestions[{value,count}], usage}], extraKeys[]}` — build entry forms from this |
 | `POST /api/categories/:id/adopt-field` body `ParamDef` | promote an ad-hoc field |
 | `POST /api/categories/restore-defaults` |  |

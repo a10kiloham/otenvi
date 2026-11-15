@@ -72,12 +72,20 @@ export default function ReviewScreen() {
   const nameShown = d.nameAuto ? autoName : d.name;
   const image = d.imageUri ?? thumbUrl(d.imageUrl, 320);
 
-  const doSave = async (another: boolean) => {
+  const doSave = async (mode: 'save' | 'new' | 'finish') => {
     if (saving) return;
     setSaving(true);
     const snapshot = { ...d, name: d.nameAuto ? '' : d.name };
     const opts = { print: wantPrint, sizeId: sizeId ?? defaultSize };
-    if (another) {
+    if (mode === 'finish') {
+      // Save and Finish: back to the container the item went into (or wherever we came from when unplaced)
+      setSaving(false);
+      void save(snapshot, opts);
+      if (d.containerId) router.navigate({ pathname: '/container/[id]', params: { id: d.containerId } });
+      else router.back();
+      return;
+    }
+    if (mode === 'new') {
       setSaving(false);
       void save(snapshot, opts);
       if (d.typedText !== null) {
@@ -97,7 +105,7 @@ export default function ReviewScreen() {
 
   return (
     <Screen padded={false}>
-      <Stack.Screen options={{ title: d.itemId ? 'Review (editing)' : 'Review', headerRight: () => <Button title="Save" variant="primary" small onPress={() => doSave(false)} loading={saving} /> }} />
+      <Stack.Screen options={{ title: d.itemId ? 'Review (editing)' : 'Review', headerRight: () => <Button title="Save" variant="primary" small onPress={() => doSave('save')} loading={saving} /> }} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: insets.bottom + 100 }} keyboardShouldPersistTaps="handled">
           <Row align="flex-start">
@@ -165,8 +173,9 @@ export default function ReviewScreen() {
           <MoreFields />
         </ScrollView>
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: space.lg, paddingBottom: insets.bottom + space.md, backgroundColor: t.bg, borderTopWidth: 1, borderTopColor: t.border, flexDirection: 'row', gap: space.sm }}>
-          <Button title={d.itemId ? 'Save changes' : 'Save'} icon="checkmark" onPress={() => doSave(false)} loading={saving} style={{ flex: 1 }} />
-          {d.itemId ? null : <Button title="Save and New…" icon="add" variant="primary" onPress={() => doSave(true)} style={{ flex: 1.4 }} />}
+          <Button title={d.itemId ? 'Save changes' : 'Save'} icon="checkmark" onPress={() => doSave('save')} loading={saving} style={{ flex: 1 }} />
+          {d.itemId ? null : <Button title="Save and New…" icon="add" variant="primary" onPress={() => doSave('new')} style={{ flex: 1.4 }} />}
+          {d.itemId ? null : <Button title="Save and Finish" icon="checkmark-done-outline" onPress={() => doSave('finish')} style={{ flex: 1.3 }} />}
         </View>
       </KeyboardAvoidingView>
     </Screen>

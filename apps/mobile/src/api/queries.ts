@@ -100,6 +100,7 @@ export function invalidateItem(qc: QueryClient, id: string, containerIds: Array<
   qc.invalidateQueries({ queryKey: keys.item(id) });
   qc.invalidateQueries({ queryKey: ['search'] });
   qc.invalidateQueries({ queryKey: keys.recentItems });
+  qc.invalidateQueries({ queryKey: keys.categories }); // last_used feeds the recent-category row
   for (const c of containerIds) if (c) qc.invalidateQueries({ queryKey: keys.container(c) });
   qc.invalidateQueries({ queryKey: keys.containerTree });
 }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { loadPlace, placeStore, previousValues, rankCategories, rememberValues, setPlace, type KV } from '../store/place';
+import { loadPlace, placeStore, previousValues, rankCategories, recentCategories, rememberValues, setPlace, type KV } from '../store/place';
 
 function memKV(initial: Record<string, string> = {}): KV & { data: Record<string, string> } {
   const data = { ...initial };
@@ -42,5 +42,18 @@ describe('place persistence', () => {
     ];
     expect(rankCategories(cats, { c: 3 }).map((c) => c.id)).toEqual(['c', 'b', 'a']);
     expect(rankCategories(cats, {}).map((c) => c.id)).toEqual(['b', 'a', 'c']);
+  });
+
+  it('lists recently used categories newest first, local taps as tie-break, never unused ones', () => {
+    const cats = [
+      { id: 'a', name: 'A', last_used: '2026-11-10T10:00:00Z' },
+      { id: 'b', name: 'B', last_used: '2026-11-15T09:00:00Z' },
+      { id: 'c', name: 'C', last_used: null },
+      { id: 'd', name: 'D', last_used: '2026-11-15T09:00:00Z' },
+      { id: 'e', name: 'E' },
+    ];
+    expect(recentCategories(cats, { d: 2 }).map((c) => c.id)).toEqual(['d', 'b', 'a']);
+    expect(recentCategories(cats, { e: 1 }, 2).map((c) => c.id)).toEqual(['b', 'd']);
+    expect(recentCategories(cats, { e: 1 }).map((c) => c.id)).toContain('e');
   });
 });

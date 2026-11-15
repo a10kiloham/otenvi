@@ -23,6 +23,7 @@ export interface Prefill extends ItemInput {
 
 type Step = 1 | 2 | 3 | 4;
 const LAST_KEY = 'inv.lastParams.'; // + categoryId
+const RECENT_LIMIT = 12;
 
 export default function ItemNewPage() {
   const [sp] = useSearchParams();
@@ -115,15 +116,21 @@ export default function ItemNewPage() {
     } catch (e) { toast.error(e, 'Parse'); }
   };
 
-  // Category tiles ordered by usage (subtree item counts), ties by sort_order
-  const usage = useMemo(() => {
-    const m = new Map<string, number>();
-    const walk = (n: CategoryNode): number => { const sum = (n.item_count ?? 0) + n.children.reduce((a, c) => a + walk(c), 0); m.set(n.id, sum); return sum; };
+  // Category tiles: most recently used subtree first (the server's last_used per category), then by subtree item count
+  const { usage, recency } = useMemo(() => {
+    const usage = new Map<string, number>(); const recency = new Map<string, string>();
+    const walk = (n: CategoryNode): [number, string] => {
+      let sum = n.item_count ?? 0; let last = n.last_used ?? '';
+      for (const c of n.children) { const [cs, cl] = walk(c); sum += cs; if (cl > last) last = cl; }
+      usage.set(n.id, sum); recency.set(n.id, last); return [sum, last];
+    };
     (tax.data?.tree ?? []).forEach(walk);
-    return m;
+    return { usage, recency };
   }, [tax.data]);
-  const orderTiles = (nodes: CategoryNode[]) => [...nodes].sort((a, b) => (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0) || a.sort_order - b.sort_order || a.name.localeCompare(b.name));
+  const orderTiles = (nodes: CategoryNode[]) => [...nodes].sort((a, b) => (recency.get(b.id) ?? '').localeCompare(recency.get(a.id) ?? '') || (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0) || a.sort_order - b.sort_order || a.name.localeCompare(b.name));
   const currentNodes: CategoryNode[] = catStack.length ? catStack[catStack.length - 1].children : tax.data?.tree ?? [];
+  // Shortcuts to the exact categories used last (any depth), newest first; the taxonomy is refetched after every save
+  const recentCats = useMemo(() => flat.filter((c) => c.last_used).sort((a, b) => (b.last_used ?? '').localeCompare(a.last_used ?? '')).slice(0, RECENT_LIMIT), [flat]);
 
   const chooseCategory = (c: CategoryNode | Category) => {
     setCategoryId(c.id);
@@ -178,7 +185,7 @@ export default function ItemNewPage() {
   });
 
   const save = useMutation({
-    mutationFn: async (mode: 'save' | 'print' | 'new') => {
+    mutationFn: async (mode: 'save' | 'print' | 'new' | 'finish') => {
       let input = buildInput();
       // Saving straight from the typed line: let the parser contribute params / quantity / a category guess first.
       if (step <= 2 && typed && Object.keys(params).length === 0) {
@@ -193,7 +200,7 @@ export default function ItemNewPage() {
     },
     onSuccess: ({ item, mode }) => {
       try { if (categoryId) localStorage.setItem(LAST_KEY + categoryId, JSON.stringify(params)); } catch { /* ignore */ }
-      qc.invalidateQueries({ queryKey: ['search'] }); qc.invalidateQueries({ queryKey: ['stats'] }); qc.invalidateQueries({ queryKey: ['form'] }); qc.invalidateQueries({ queryKey: ['containers'] });
+      qc.invalidateQueries({ queryKey: ['search'] }); qc.invalidateQueries({ queryKey: ['stats'] }); qc.invalidateQueries({ queryKey: ['form'] }); qc.invalidateQueries({ queryKey: ['containers'] }); qc.invalidateQueries({ queryKey: ['taxonomy'] });
       setLastSaved(item);
       setSavedCount((n) => n + 1);
       const autoPrint = itemLabelsEnabled && settings.data?.settings.find((x) => x.key === 'auto_print_on_save')?.value === '1';
@@ -211,7 +218,8 @@ export default function ItemNewPage() {
         return;
       }
       toast.ok(`Saved ${item.name}`);
-      nav(`/items/${item.id}`);
+      // Save and Finish: back to the container the item went into (the item itself when unplaced)
+      nav(mode === 'finish' && item.container_id ? `/containers/${item.container_id}` : `/items/${item.id}`);
     },
     onError: (e) => toast.error(e, 'Save failed'),
   });
@@ -259,6 +267,20 @@ export default function ItemNewPage() {
             <span className="spacer" />
             <CategoryPicker value={null} onChange={(_id, c) => c && chooseCategory(c)} placeholder="…or type to find any category" allowNone={false} />
           </div>
+          {catStack.length === 0 && recentCats.length > 0 && (
+            <div className="col" style={{ gap: 6 }}>
+              <span className="small muted">Recently used</span>
+              <div className={s.recent}>
+                {recentCats.map((c) => (
+                  <button key={c.id} type="button" className={`${s.tile} ${s.tileSm}`} onClick={() => chooseCategory(c)} title={c.path}>
+                    {c.name}
+                    <small>{c.depth > 0 ? c.path.split(' / ').slice(0, -1).join(' / ') : `${c.item_count ?? 0} items`}</small>
+                  </button>
+                ))}
+              </div>
+              <span className="small muted">All categories</span>
+            </div>
+          )}
           <div className={s.grid}>
             {catStack.length > 0 && (
               <button type="button" className={s.tile} style={{ borderStyle: 'dashed' }} onClick={() => chooseCategory(catStack[catStack.length - 1])}>
@@ -340,6 +362,7 @@ export default function ItemNewPage() {
         {itemLabelsEnabled && <button onClick={() => save.mutate('print')} disabled={!canSave}>Save &amp; print</button>}
         <button onClick={() => save.mutate('save')} disabled={!canSave}>Save</button>
         <button className="primary" onClick={() => save.mutate('new')} disabled={!canSave} title="Save this item and start the next one (sequence number pre-filled when the name ends in a number)">Save and New…</button>
+        <button onClick={() => save.mutate('finish')} disabled={!canSave} title={containerId ? 'Save this item and go back to its container' : 'Save this item and open it'}>Save and Finish</button>
       </div>
 
       {pickContainer && <ContainerPickerModal allowNone currentId={containerId} onClose={() => setPickContainer(false)} onPick={(id) => { setContainerId(id); setPickContainer(false); prefilledFor.current = null; }} />}

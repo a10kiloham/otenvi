@@ -213,7 +213,10 @@ table.grid td.actions { white-space: nowrap; text-align: right; }
 .thumb.ph { display: flex; align-items: center; justify-content: center; color: var(--fg-faint); font-size: 10px; }
 
 /* ---------- forms ---------- */
-.form-grid { display: grid; grid-template-columns: 160px 1fr; gap: 8px 12px; align-items: center; }
+.form-grid { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+/* controls take the column, never their widest option (long <select> options were poking out of dialogs) */
+.form-grid > select, .form-grid > input:not([type="number"]):not([type="checkbox"]):not([type="radio"]), .form-grid > textarea { width: 100%; min-width: 0; }
+.form-grid > .row { min-width: 0; }
 .form-grid > label.lbl, .form-grid > .lbl { color: var(--fg-muted); font-size: 13px; justify-self: end; text-align: right; }
 @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } .form-grid > .lbl { justify-self: start; text-align: left; } }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

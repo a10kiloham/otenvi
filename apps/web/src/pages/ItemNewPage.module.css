@@ -9,6 +9,9 @@
 }
 .tile:hover { border-color: var(--accent); background: var(--accent-soft); }
 .tile small { color: var(--fg-muted); font-weight: 400; font-size: 12px; }
+.recent { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+.tileSm { min-height: 54px; padding: 6px 10px; font-size: 14px; }
+.tileSm small { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .smart { font-size: 16px; padding: 8px 12px; min-height: 42px; width: 100%; }
 .summary { display: grid; grid-template-columns: 140px 1fr; gap: 4px 12px; }
 .summary dt { color: var(--fg-muted); }

@@ -9,8 +9,8 @@ Expo SDK 58 · expo-router · TypeScript. Package `@inventory/mobile`, bundle id
 apps/mobile/
   app/                 expo-router routes
     (tabs)/            find · scan · add (centre button) · places · settings
-    review.tsx         Review before save (modal)
-    manual.tsx         "Add manually": the typed line is the item name (+ chosen category); Continue → review, Save, Save and New… (next sequence number pre-filled); container "Add item here" opens it
+    review.tsx         Review before save (modal): header Save, bottom Save and New… / Save and Finish (back to the container)
+    manual.tsx         "Add manually": the typed line is the item name (+ a category tapped in the recently-used row, newest first from the server's last_used); Continue → review, Save and New… (next sequence number pre-filled), Save and Finish (back to the container); container "Add item here" opens it
     guided/            category grid → subcategory → chip form (ranked by usage)
     picker/            container tree picker · category picker (modals)
     item/[id]/         detail · edit

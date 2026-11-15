@@ -1,15 +1,16 @@
 /**
  * "Add manually": one line of text that becomes the item's name, parsed by the server
  * (`GET /api/parse`) into category / params / quantity as a bonus. Bottom bar: Continue (Review:
- * category, parameters, more fields), Save, and Save and New… (the default: saves what was typed
- * and starts the next line, with a trailing number incremented).
+ * category, parameters, more fields), Save and New… (the default: saves what was typed and starts
+ * the next line, with a trailing number incremented) and Save and Finish (back to the container).
+ * A row of recently used categories lets the user tag the line without leaving the screen.
  */
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { nextInSequence, typedName } from '@inventory/shared';
+import { nextInSequence, typedName, type Category } from '@inventory/shared';
 import { endpoints } from '@/api/endpoints';
 import { useCategories, useContainer } from '@/api/queries';
 import { Button, Card, Chip, Input, Row, Screen, Txt } from '@/components/ui';
@@ -19,9 +20,10 @@ import { useSaveDraft } from '@/lib/save-item';
 import { space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { draftFromParsed, setDraft, useDraft, type Draft } from '@/store/draft';
-import { bumpCategoryUsage, usePlace } from '@/store/place';
+import { bumpCategoryUsage, recentCategories, usePlace } from '@/store/place';
 
 const EXAMPLES = ['M3x10 socket cap A2 x100', '10k 0603 1% x50', 'Drill bit 3', 'LM317 TO-220', 'Hinge bag 1'];
+const RECENT_LIMIT = 10;
 
 export default function ManualScreen() {
   const t = useTheme();
@@ -33,12 +35,15 @@ export default function ManualScreen() {
   const containerId = draft.containerId ?? place?.id ?? null;
   const container = useContainer(containerId ?? undefined);
   const [text, setText] = useState(initialText ?? '');
+  const [chosen, setChosen] = useState<Category | null>(null); // category tapped in the recent row: appended to the name
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(0);
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const q = useDebounced(text.trim(), 200);
   const parsed = useQuery({ queryKey: ['parse', q], queryFn: () => endpoints.parse(q), enabled: q.length > 1, staleTime: 60_000 });
   const categories = useCategories();
+  const usage = usePlace((s) => s.categoryUsage);
+  const recent = useMemo(() => recentCategories(categories.data ?? [], usage, RECENT_LIMIT), [categories.data, usage]);
   const save = useSaveDraft();
   const cat = useMemo(() => {
     const code = parsed.data?.categoryCodes[0];
@@ -53,9 +58,10 @@ export default function ManualScreen() {
     if (!line) return null;
     let p = parsed.data && q === line ? parsed.data : null;
     if (!p) { try { p = await endpoints.parse(line); } catch { p = null; } }
-    const c = p?.categoryCodes[0] ? categories.data?.find((x) => x.code === p!.categoryCodes[0]) : undefined;
+    const guessed = p?.categoryCodes[0] ? categories.data?.find((x) => x.code === p!.categoryCodes[0]) : undefined;
+    const c = chosen ?? guessed;
     const d = p ? draftFromParsed(p, { containerId, categoryId: c?.id ?? null, categoryPath: c?.path ?? null }) : { ...draftFromParsed({ params: {}, textParams: {}, packages: [], quantity: null, categoryCodes: [], text: [] } as never, { containerId, categoryId: null, categoryPath: null }) };
-    d.name = typedName(line, null); // the parsed category is a guess, not a choice: not appended
+    d.name = typedName(line, chosen?.name ?? null); // a tapped category is a choice and joins the name; the parser's guess does not
     d.nameAuto = false;
     d.typedText = line;
     d.description = null;
@@ -70,22 +76,24 @@ export default function ManualScreen() {
     router.replace('/review');
   };
 
-  const onSave = async (andNew: boolean) => {
+  const onSave = async (mode: 'new' | 'finish') => {
     if (saving) return;
     setSaving(true);
     const d = await build();
     if (!d) { setSaving(false); return; }
     const line = text.trim();
     setSaving(false);
-    if (andNew) {
+    void save(d, { print: false, sizeId: null });
+    if (mode === 'new') {
+      // same container and chosen category, next number in the sequence pre-typed
       setText(nextInSequence(line));
       setSaved((n) => n + 1);
       requestAnimationFrame(() => inputRef.current?.focus());
-      void save(d, { print: false, sizeId: null });
       return;
     }
-    void save(d, { print: false, sizeId: null });
-    router.back();
+    // Save and Finish: back to the container the item went into
+    if (containerId) router.navigate({ pathname: '/container/[id]', params: { id: containerId } });
+    else router.back();
   };
 
   const canSave = text.trim().length > 0 && !saving;
@@ -111,14 +119,26 @@ export default function ManualScreen() {
             autoCorrect={false}
             returnKeyType="done"
             blurOnSubmit={false}
-            onSubmitEditing={() => { if (canSave) void onSave(true); }}
+            onSubmitEditing={() => { if (canSave) void onSave('new'); }}
             style={{ fontSize: 18 }}
           />
-          <Row style={{ flexWrap: 'wrap' }}>
-            {EXAMPLES.map((e) => (
-              <Chip key={e} small muted label={e} onPress={() => setText(e)} />
-            ))}
-          </Row>
+          {recent.length ? (
+            <View style={{ gap: 4 }}>
+              <Txt muted size={12}>Category (recently used{chosen ? ` · adds “${chosen.name}” to the name` : ''})</Txt>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} keyboardShouldPersistTaps="handled">
+                {recent.map((c) => (
+                  <Chip key={c.id} small label={c.name} selected={chosen?.id === c.id} onPress={() => setChosen((cur) => (cur?.id === c.id ? null : c))} />
+                ))}
+                <Chip small muted icon="grid-outline" label="More…" onPress={() => router.replace('/guided')} />
+              </ScrollView>
+            </View>
+          ) : (
+            <Row style={{ flexWrap: 'wrap' }}>
+              {EXAMPLES.map((e) => (
+                <Chip key={e} small muted label={e} onPress={() => setText(e)} />
+              ))}
+            </Row>
+          )}
           {parsed.data && q.length > 1 ? (
             <Card style={{ gap: 4 }}>
               <Txt size={13} weight="600" muted>Understood</Txt>
@@ -137,13 +157,13 @@ export default function ManualScreen() {
               </Row>
             </Card>
           ) : null}
-          <Txt muted size={12} style={{ textAlign: 'center', color: t.muted }}>The line is the item's name. Continue to pick a category (appended to the name) and parameters.</Txt>
-          <Button title="Choose category instead" icon="grid-outline" variant="ghost" onPress={() => router.replace('/guided')} />
+          <Txt muted size={12} style={{ textAlign: 'center', color: t.muted }}>The line is the item's name. Continue to set parameters and more fields.</Txt>
+          {recent.length ? null : <Button title="Choose category instead" icon="grid-outline" variant="ghost" onPress={() => router.replace('/guided')} />}
         </View>
         <View style={{ padding: space.lg, paddingBottom: insets.bottom + space.md, backgroundColor: t.bg, borderTopWidth: 1, borderTopColor: t.border, flexDirection: 'row', gap: space.sm }}>
           <Button title="Continue" icon="options-outline" disabled={!canSave} onPress={() => void onContinue()} style={{ flex: 1 }} />
-          <Button title="Save" icon="checkmark" disabled={!canSave} onPress={() => void onSave(false)} style={{ flex: 1 }} />
-          <Button title="Save and New…" icon="add" variant="primary" disabled={!canSave} loading={saving} onPress={() => { if (canSave) void onSave(true); else toast('Type a name first', { kind: 'info' }); }} style={{ flex: 1.5 }} />
+          <Button title="Save and New…" icon="add" variant="primary" disabled={!canSave} loading={saving} onPress={() => { if (canSave) void onSave('new'); else toast('Type a name first', { kind: 'info' }); }} style={{ flex: 1.5 }} />
+          <Button title="Save and Finish" icon="checkmark-done-outline" disabled={!canSave} onPress={() => void onSave('finish')} style={{ flex: 1.3 }} />
         </View>
       </KeyboardAvoidingView>
     </Screen>

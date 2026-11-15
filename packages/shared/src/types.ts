@@ -64,6 +64,8 @@ export interface Category {
   name_template: string | null;
   sort_order: number;
   item_count?: number;
+  /** ISO time the newest live item in this category was created (with `?counts=1` / taxonomy); null when unused */
+  last_used?: string | null;
   extra: Record<string, unknown>;
 }
 

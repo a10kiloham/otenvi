@@ -135,3 +135,15 @@ export function rankCategories<T extends { id: string; item_count?: number; sort
     return a.name.localeCompare(b.name);
   });
 }
+
+/**
+ * The categories used most recently (the server's `last_used` per category; local taps break ties and
+ * keep never-synced picks visible), newest first, at most `limit`. Dynamic by design: what you add today is what
+ * the quick row shows tomorrow.
+ */
+export function recentCategories<T extends { id: string; last_used?: string | null; name: string }>(cats: T[], usage: Record<string, number>, limit = 10): T[] {
+  return cats
+    .filter((c) => c.last_used || (usage[c.id] ?? 0) > 0)
+    .sort((a, b) => (b.last_used ?? '').localeCompare(a.last_used ?? '') || (usage[b.id] ?? 0) - (usage[a.id] ?? 0) || a.name.localeCompare(b.name))
+    .slice(0, limit);
+}

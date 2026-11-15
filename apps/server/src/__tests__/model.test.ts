@@ -114,4 +114,15 @@ describe('taxonomy', () => {
     expect((await t.api('DELETE', `/api/categories/${child.id}`)).status).toBe(200);
     expect((await t.api('GET', `/api/items/${it.id}`)).body.category_id).toBe(res.id);
   });
+
+  it('reports item_count and last_used per category with ?counts=1 and in the taxonomy', async () => {
+    const before = (await t.api('GET', '/api/categories?counts=1')).body.find((c: any) => c.code === 'RES');
+    const created = (await t.api('POST', '/api/items', { category_id: before.id, params: { resistance: '4k7' } })).body;
+    const after = (await t.api('GET', '/api/categories?counts=1')).body.find((c: any) => c.code === 'RES');
+    expect(after.item_count).toBe((before.item_count ?? 0) + 1);
+    expect(after.last_used).toBe(created.created_at);
+    const flat = (await t.api('GET', '/api/taxonomy')).body.flat.find((c: any) => c.code === 'RES');
+    expect(flat.last_used).toBe(created.created_at);
+    expect((await t.api('GET', '/api/categories')).body.find((c: any) => c.code === 'RES').last_used).toBeUndefined();
+  });
 });
