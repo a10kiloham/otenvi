@@ -10,7 +10,7 @@ Types live in `packages/shared/src/types.ts` — **treat that file as the source
 | `GET /api/stats` | dashboard counters |
 | `GET /api/search?q=&category=&container=&limit=&status=` | `SearchResponse` (results, containers, facets, parsed) |
 | `GET /api/parse?q=` | `ParsedQuery` (used by "Add manually"); numeric params are SI (lengths in metres) — convert to mm for `params` |
-| `GET /api/resolve/:code` | `{kind:'item'|'container', id, short_code, name}` |
+| `GET /api/resolve/:code` (accepts `I-7KD3M`, `7KD3M`, `US-B001`, `us b001`; old container codes resolve as aliases) | `{kind:'item'|'container', id, short_code, name}` |
 | `GET /api/by-code/:code` | `{kind, item}` or `{kind, container}` fully hydrated |
 | `GET /q/:code` | 302 → `/items/:id` or `/containers/:id` |
 | `GET /.well-known/apple-app-site-association` | universal links (needs `APPLE_TEAM_ID` env) |

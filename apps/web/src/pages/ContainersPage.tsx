@@ -166,7 +166,7 @@ function ContainerDetail({ id, onEdit, onCreateChild }: { id: string; onEdit: (c
         <aside className="col" style={{ gap: 12 }}>
           <div className="card">
             <h3>Label</h3>
-            <LabelPreview kind="container" id={id} defaultSizeId={defaultSize} version={c.updated_at} />
+            <LabelPreview kind="container" id={id} defaultSizeId={defaultSize} version={`${c.updated_at}-${contents.data?.total ?? ""}`} />
             <div className="small faint" style={{ marginTop: 6 }}>{c.label_printed_at ? `Last printed ${fmtDate(c.label_printed_at)}` : 'Never printed'}</div>
           </div>
           <div className="card small">

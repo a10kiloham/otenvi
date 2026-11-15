@@ -5,7 +5,7 @@ import type { DB } from '../db/index.js';
 import { nowIso } from '../lib/time.js';
 import { j, parseJson } from '../lib/json.js';
 import { badRequest, notFound } from '../lib/errors.js';
-import { issueShortCode } from './codes.js';
+import { issueContainerCode } from './codes.js';
 import { logEvent } from './events.js';
 
 export function rowToContainer(r: any): Container {
@@ -18,7 +18,27 @@ export function getContainer(db: DB, id: string): Container | null {
 }
 export function getContainerByCode(db: DB, code: string): Container | null {
   const r = one(db, 'SELECT * FROM containers WHERE short_code = ?', code);
-  return r ? rowToContainer(r) : null;
+  if (r) return rowToContainer(r);
+  // codes issued before the structured scheme stay valid (printed labels): short_codes keeps them as aliases
+  const alias = one<{ target_id: string }>(db, "SELECT target_id FROM short_codes WHERE code = ? AND kind = 'container'", code);
+  return alias ? getContainer(db, alias.target_id) : null;
+}
+
+/**
+ * Zone for a container's structured code: the nearest ancestor's zone code; a root container uses
+ * its own. Null when nothing in the chain has one (the code then starts with `X-`).
+ */
+export function zoneForCode(db: DB, parentId: string | null | undefined, ownZone?: string | null): string | null {
+  let pid = parentId ?? null;
+  const seen = new Set<string>();
+  while (pid && !seen.has(pid)) {
+    seen.add(pid);
+    const r = one<{ parent_id: string | null; zone_code: string | null }>(db, 'SELECT parent_id, zone_code FROM containers WHERE id = ?', pid);
+    if (!r) break;
+    if (r.zone_code) return r.zone_code;
+    pid = r.parent_id;
+  }
+  return parentId ? null : (ownZone ?? null);
 }
 
 export function listContainers(db: DB, opts: { parent_id?: string | null; withCounts?: boolean } = {}): Container[] {
@@ -98,7 +118,7 @@ export function createContainer(db: DB, input: ContainerInput, reindexItems: (id
   const id = newId();
   const now = nowIso();
   if (input.parent_id && !getContainer(db, input.parent_id)) throw badRequest('parent not found');
-  const code = issueShortCode(db, 'container', id);
+  const code = issueContainerCode(db, id, zoneForCode(db, input.parent_id ?? null, input.zone_code), input.kind ?? 'box');
   const sort = input.sort_order ?? ((one<any>(db, 'SELECT MAX(sort_order) m FROM containers WHERE parent_id IS ?', input.parent_id ?? null)?.m ?? 0) + 10);
   run(db, `INSERT INTO containers (id, short_code, name, kind, parent_id, sort_order, description, content_hint, label_size_id, zone_code, tags, extra, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

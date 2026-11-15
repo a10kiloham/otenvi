@@ -14,7 +14,7 @@ describe('containers', () => {
     expect(bag.path).toBe('Workshop / Shelf 1 / Crate 5 / Bag 1');
     expect(bag.depth).toBe(3);
     expect(crate.zone_code).toBe('C5');
-    expect(crate.short_code).toMatch(/^[0-9A-HJKMNP-TV-Z]{5,6}$/);
+    expect(crate.short_code).toMatch(/^[0-9A-Z]{1,4}-C\d{3}$/); // <parent zone>-<kind letter><seq>
     const shelf2 = (await t.api('POST', '/api/containers', { name: 'Shelf 2', kind: 'shelf', parent_id: root.id })).body;
     const item = (await t.api('POST', '/api/items', { category_code: 'RES', params: { resistance: '10k', package: '0603' }, quantity: 50, container_id: bag.id })).body;
     expect(item.container_path).toBe('Workshop / Shelf 1 / Crate 5 / Bag 1');

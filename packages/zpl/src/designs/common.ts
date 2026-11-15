@@ -140,7 +140,8 @@ export function edgeMargin(size: Size): number {
 export function boxId(f: LabelFields): string {
   const z = (f.zone_code ?? '').trim();
   if (z) return z;
-  const sc = (f.short_code ?? '').trim().replace(/^[A-Z]-/, '');
+  // legacy codes are shown as "C-7KD3M": drop the prefix; structured codes (US-B001) are shown whole
+  const sc = (f.short_code ?? '').trim().replace(/^[IC]-(?=[0-9A-Z]{5,6}$)/, '');
   return sc || '?';
 }
 
@@ -243,7 +244,7 @@ export function fitId(text: string, boxWidth: number, maxH: number, minH: number
  * needs (never wider than `maxW`), the identifier white-on-black as large as `h` allows and the
  * kind caption in black to the right of the plate when there is room. Returns the plate width.
  */
-export function idPlate(out: Primitive[], b: { x: number; y: number; maxW: number; h: number }, f: LabelFields, o: { pad: number; capH: number; idMin: number }): number {
+export function idPlate(out: Primitive[], b: { x: number; y: number; maxW: number; h: number }, f: LabelFields, o: { pad: number; capH: number; idMin: number }): { w: number; capBottom: number; inset: number } {
   const th = clamp(Math.round(Math.min(b.maxW, b.h) * 0.07), 3, 8);
   const outlined = f.label_style === 'outline' || f.label_style === 'black-corner';
   const inset = outlined ? th + o.pad : o.pad;
@@ -260,8 +261,50 @@ export function idPlate(out: Primitive[], b: { x: number; y: number; maxW: numbe
   const cap = upper(f.container_kind);
   const capX = b.x + plateW + Math.round(o.pad * 1.2);
   const capW = b.x + b.maxW - capX;
-  if (cap && capW >= measureText(cap, o.capH, o.capH)) push(out, line(capX, b.y + inset, o.capH, cap, capW, { role: 'code' }));
-  return plateW;
+  let capBottom = b.y + inset;
+  if (cap && capW >= measureText(cap, o.capH, o.capH)) { push(out, line(capX, b.y + inset, o.capH, cap, capW, { role: 'code' })); capBottom = b.y + inset + o.capH; }
+  return { w: plateW, capBottom, inset };
+}
+
+/**
+ * Name beside the plate: wrapped lines in the free area right of the plate (under the kind
+ * caption), and when they do not all fit there, one more line under the plate at full width.
+ * The largest height whose lines fit in (beside rows + 1) wins. Returns the y where the content
+ * list starts, or null when the free area is too narrow to be worth it.
+ */
+export function nameBesidePlate(out: Primitive[], f: LabelFields, g: { x: number; y: number; w: number; plateW: number; plateH: number; capBottom: number; pad: number }, n: { maxH: number; minH: number }): number | null {
+  const name = (f.name ?? '').trim();
+  if (!name) return null;
+  const bx = g.x + g.plateW + Math.round(g.pad * 1.2);
+  const bw = g.x + g.w - bx;
+  if (bw < g.w * 0.4) return null;
+  const top = g.capBottom + Math.round(g.pad * 0.5);
+  const bottom = g.y + g.plateH;
+  // pass 1: the largest height at which the whole name fits beside the plate; pass 2: the largest at
+  // which it fits with one overflow line under the plate; else the smallest height, overflow truncated
+  let pick: { h: number; gap: number; beside: string[]; rest: string } | null = null;
+  const attempt = (h: number) => {
+    const gap = Math.round(h * 0.18);
+    const rows = Math.floor((bottom - top + gap) / (h + gap));
+    if (rows < 1) return null;
+    const ls = wrapText(name, bw, h, h, 99);
+    return { h, gap, rows, ls };
+  };
+  for (const extra of [0, 1]) {
+    for (let h = even(n.maxH); h >= even(n.minH) && !pick; h -= 2) {
+      const a = attempt(h);
+      if (a && a.ls.length <= a.rows + extra) pick = { h, gap: a.gap, beside: a.ls.slice(0, a.rows), rest: a.ls.slice(a.rows).join(' ') };
+    }
+    if (pick) break;
+  }
+  if (!pick) { const a = attempt(even(n.minH)); if (!a) return null; pick = { h: a.h, gap: a.gap, beside: a.ls.slice(0, a.rows), rest: a.ls.slice(a.rows).join(' ') }; }
+  // vertically centre the beside rows between caption and plate bottom when they do not fill it
+  const used = pick.beside.length * pick.h + (pick.beside.length - 1) * pick.gap;
+  const y0 = pick.rest ? top : Math.max(top, Math.round((top + bottom - used) / 2));
+  pick.beside.forEach((t, i) => push(out, line(bx, y0 + i * (pick!.h + pick!.gap), pick!.h, t, bw)));
+  let y = g.y + g.plateH + Math.round(g.pad * 1.1);
+  if (pick.rest) { push(out, line(g.x, y, pick.h, pick.rest, g.w)); y += pick.h + Math.round(g.pad * 1.1); }
+  return y;
 }
 
 /**
@@ -315,7 +358,7 @@ export function containerLayout(f: LabelFields, size: Size, p: ContainerScale): 
   const out: Primitive[] = [];
   const M = edgeMargin(size), W = size.w, H = size.h, W2 = W - 2 * M;
 
-  idPlate(out, { x: M, y: M, maxW: W2, h: p.plateH }, f, { pad: p.pad, capH: p.capH, idMin: p.idMin });
+  const plate = idPlate(out, { x: M, y: M, maxW: W2, h: p.plateH }, f, { pad: p.pad, capH: p.capH, idMin: p.idMin });
 
   // footer geometry first, so the list knows where to stop
   const q = qrFit(0, 0, p.qr.side, f.qr_url, p.qr.ecc, p.qr.max);
@@ -326,11 +369,16 @@ export function containerLayout(f: LabelFields, size: Size, p: ContainerScale): 
   footerBlock(out, M, H - M, leftW, f, p.codeH, p.metaH);
   const footTop = H - M - footH;
 
-  // name
-  let y = M + p.plateH + Math.round(p.pad * 1.2);
-  const nb = nameBlock(M, y, f.name, W2, p.name.maxH, p.name.minH, p.name.wrapH);
-  push(out, ...nb.prims);
-  if (nb.height) y += nb.height + Math.round(p.pad * 1.1);
+  // name: beside the plate (wrapping, one overflow line under it) when there is room, else under it
+  let y: number;
+  const beside = nameBesidePlate(out, f, { x: M, y: M, w: W2, plateW: plate.w, plateH: p.plateH, capBottom: plate.capBottom, pad: p.pad }, { maxH: p.name.maxH, minH: p.name.minH });
+  if (beside !== null) y = beside;
+  else {
+    y = M + p.plateH + Math.round(p.pad * 1.2);
+    const nb = nameBlock(M, y, f.name, W2, p.name.maxH, p.name.minH, p.name.wrapH);
+    push(out, ...nb.prims);
+    if (nb.height) y += nb.height + Math.round(p.pad * 1.1);
+  }
 
   // content list: rows full width down to the QR, then beside the QR down to the footer text.
   // The row height is the largest (<= maxLineH) at which every term still fits; otherwise the

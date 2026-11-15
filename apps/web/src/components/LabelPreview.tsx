@@ -27,8 +27,9 @@ export function LabelPreview({ kind, id, defaultSizeId, version, compact }: Labe
   const [zpl, setZpl] = useState<string | null>(null);
   const [zplErr, setZplErr] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [refreshed, setRefreshed] = useState(0); // manual Refresh: contents change without the container's updated_at moving
   useEffect(() => { if (defaultSizeId && !sizeId) setSizeId(defaultSizeId); }, [defaultSizeId, sizeId]);
-  useEffect(() => { setState('loading'); setZpl(null); }, [kind, id, sizeId, mode, version]);
+  useEffect(() => { setState('loading'); setZpl(null); }, [kind, id, sizeId, mode, version, refreshed]);
 
   // offered sizes (containers: 4x6 / 4x6 landscape / 3x3); items get the offered item sizes, else every item size
   const relevantSizes = useMemo(() => {
@@ -39,7 +40,7 @@ export function LabelPreview({ kind, id, defaultSizeId, version, compact }: Labe
     return o.length ? o : (allSizes.data ?? []).filter(itemish);
   }, [sizes.data, allSizes.data, kind, defaultSizeId]);
 
-  const url = (mode === 'svg' ? api.labelSvgUrl(kind, id, sizeId || undefined) : api.labelPngUrl(kind, id, sizeId || undefined)) + `${sizeId ? '&' : '?'}v=${version ?? 0}`;
+  const url = (mode === 'svg' ? api.labelSvgUrl(kind, id, sizeId || undefined) : api.labelPngUrl(kind, id, sizeId || undefined)) + `${sizeId ? '&' : '?'}v=${version ?? 0}-${refreshed}`;
   const size = (allSizes.data ?? sizes.data)?.find((s) => s.id === (sizeId || defaultSizeId));
   // the SVG/PNG are always the physical label (landscape content is rotated inside), so the box keeps the media aspect
   const aspect = size ? size.width_in / size.height_in : kind === 'container' ? 1 : 1;
@@ -60,6 +61,7 @@ export function LabelPreview({ kind, id, defaultSizeId, version, compact }: Labe
           <button className={mode === 'png' ? 'active' : ''} onClick={() => setMode('png')} title="Labelary (actual printer rendering)">PNG</button>
         </div>
         <span className="spacer" />
+        <button className="sm" onClick={() => setRefreshed((n) => n + 1)} title="Re-render the label with the current contents">Refresh</button>
         <button className="primary sm" onClick={() => setPrinting(true)}>Print</button>
       </div>
       <div className="label-frame" style={{ width: '100%', minHeight: compact ? 80 : 120, position: 'relative' }}>

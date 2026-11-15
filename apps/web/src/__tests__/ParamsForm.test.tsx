@@ -50,4 +50,11 @@ describe('ParamsForm', () => {
     await click(screen.getByRole('button', { name: /more…/ }));
     expect(screen.getByText('Tolerance')).toBeInTheDocument();
   });
+
+  it('accepts extraKeys as objects (what /form sends) as well as plain keys, and offers them as chips', async () => {
+    await wrap(<ParamsForm schema={[]} params={{ length: 12.7 }} onChange={() => {}} extraKeys={[{ key: 'length', label: 'Length' } as unknown as string, { key: 'colour', label: 'Colour' } as unknown as string, 'finish']} />);
+    expect(screen.getByText('Colour')).toBeInTheDocument(); // suggested (not yet on the item)
+    expect(screen.getByText('Finish')).toBeInTheDocument();
+    expect(screen.queryByText('[object Object]')).not.toBeInTheDocument();
+  });
 });

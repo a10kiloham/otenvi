@@ -3,6 +3,8 @@ import type {
   Category, Container, ContainerCrumb, ContainerKind, EventRow, Item, LabelSize, ParamDef, PrintJob, Printer, SettingPublic,
 } from '@inventory/shared';
 
+export interface ExtraKey { key: string; label?: string; type?: string; unit?: string | null; count?: number; suggestions?: Array<{ value: string; count: number }> }
+
 export interface FormField extends ParamDef {
   suggestions: Array<{ value: string; count: number; source?: 'category' | 'global' | 'schema' }>;
   usage?: number;
@@ -20,7 +22,8 @@ export interface FormResponse {
     leaf?: Category | null;
   };
   fields: FormField[];
-  extraKeys: string[];
+  /** keys seen on items of this category that are not in the schema (server sends objects; older builds sent plain keys) */
+  extraKeys: ExtraKey[];
 }
 
 export type ItemDetail = Item & { schema: ParamDef[]; form: FormResponse };

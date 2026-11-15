@@ -40,10 +40,10 @@ export interface CategoryForm {
   schema: ParamDef[];
   meta: { label_style?: string | null; pictogram?: string | null; noun?: string | null; code?: string; path?: string; top?: Category; leaf?: Category };
   fields: FormField[];
-  extraKeys: string[];
+  extraKeys: Array<{ key: string; label?: string; type?: string; unit?: string | null; count?: number }>;
 }
 
-export type ItemDetail = Item & { schema: ParamDef[]; form: { fields: FormField[]; extraKeys: string[] } };
+export type ItemDetail = Item & { schema: ParamDef[]; form: { fields: FormField[]; extraKeys: Array<{ key: string; label?: string }> } };
 
 export type ContainerNode = Container & { children: ContainerNode[]; subtree_item_count: number };
 

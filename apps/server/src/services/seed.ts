@@ -3,6 +3,7 @@ import { one, run } from '../db/index.js';
 import { seedTaxonomy } from './categories.js';
 import { createContainer, upsertKind } from './containers.js';
 import { CONTAINER_KIND_SEED, applyLabelsV3Data, seedLabelSizes } from './labelSizes.js';
+import { applyContainerCodesV4 } from './containerCodes.js';
 import { seedPrinters } from './printers.js';
 import { reindexItemsInContainers } from './items.js';
 
@@ -14,6 +15,7 @@ export function seedBase(ctx: Ctx): { categories: number } {
   seedLabelSizes(db);
   KINDS.forEach(([name, size, icon], i) => { if (!one(db, 'SELECT id FROM container_kinds WHERE id = ?', name)) upsertKind(db, { id: name, name, default_label_size_id: size, icon, sort_order: i * 10 }); });
   applyLabelsV3Data(db);
+  applyContainerCodesV4(db);
   const categories = seedTaxonomy(db);
   if (!one(db, 'SELECT id FROM containers LIMIT 1')) {
     createContainer(db, { name: 'Workshop', kind: 'workspace', zone_code: 'W' }, (ids) => reindexItemsInContainers(db, ids));

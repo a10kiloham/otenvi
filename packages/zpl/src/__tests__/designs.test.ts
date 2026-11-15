@@ -176,7 +176,13 @@ describe('container labels for distance reading', () => {
     expect(plate.t === 'box' && plate.w).toBeLessThan(600);
     expect(texts(b).some((p) => p.s === 'CRATE' && !p.rev)).toBe(true); // kind caption beside the plate, black
     const name = texts(b).find((p) => p.s === 'Crate 5')!;
-    expect(name.x).toBe(24);
+    expect(name.x).toBeGreaterThan(plate.t === 'box' ? plate.x + plate.w : 0); // name starts beside the plate
+    expect(name.y + name.h).toBeLessThanOrEqual(24 + (plate.t === 'box' ? plate.h : 0));
+    // a long name wraps beside the plate and overflows onto one full-width line under it
+    const lb = buildLabel(FIXTURES.longbox, C[0]);
+    const nameRows = texts(lb).filter((p) => !p.rev && p.role !== 'code' && p.h >= 60 && /Assorted|brackets|mounting|CNC|enclosure|rebuild|hardware/.test(p.s));
+    expect(nameRows.length).toBeGreaterThanOrEqual(2);
+    expect(nameRows.some((p) => p.x === 24)).toBe(true);
   });
   it('landscape 4x6: laid out 1800x1200, emitted into ^PW1200 ^LL1800 with rotated fields inside the margin', () => {
     const b = buildLabel(FIXTURES.room, C[1]);

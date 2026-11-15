@@ -17,8 +17,8 @@ export interface ParamsFormProps {
   onChange: (params: Record<string, unknown>) => void;
   /** enables "Add to category schema" for unknown keys */
   categoryId?: string | null;
-  /** keys seen on other items in this category that are not in the schema (from form.extraKeys) */
-  extraKeys?: string[];
+  /** keys seen on other items in this category that are not in the schema (from form.extraKeys): plain keys or `{ key, label }` objects */
+  extraKeys?: Array<string | { key: string; label?: string }>;
   /** show only required fields first with a "more…" toggle (guided add) */
   guided?: boolean;
   /** maximum chips before "more…" per field */
@@ -29,7 +29,8 @@ export interface ParamsFormProps {
   hideKeys?: string[];
 }
 
-export function ParamsForm({ schema, fields, params, onChange, categoryId, extraKeys = [], guided, chipLimit = 8, hideKeys = [] }: ParamsFormProps) {
+export function ParamsForm({ schema, fields, params, onChange, categoryId, extraKeys: extraKeysIn = [], guided, chipLimit = 8, hideKeys = [] }: ParamsFormProps) {
+  const extraKeys = useMemo(() => (extraKeysIn ?? []).map((k) => (typeof k === 'string' ? k : k?.key)).filter((k): k is string => typeof k === 'string' && k.length > 0), [extraKeysIn]);
   const [showOptional, setShowOptional] = useState(!guided);
   const defs: FormField[] = useMemo(() => {
     const byKey = new Map((fields ?? []).map((f) => [f.key, f]));

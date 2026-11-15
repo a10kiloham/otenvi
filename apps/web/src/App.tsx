@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
-import { Route, Routes } from 'react-router';
+import { Route, Routes, useLocation } from 'react-router';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
 import { Spinner } from './components/Basics';
 
@@ -15,8 +16,10 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const CodePage = lazy(() => import('./pages/CodePage'));
 
 export function App() {
+  const loc = useLocation();
   return (
     <Layout>
+      <ErrorBoundary resetKey={loc.pathname}>
       <Suspense fallback={<div className="page"><Spinner /> Loading…</div>}>
         <Routes>
           <Route path="/" element={<SearchPage />} />
@@ -34,6 +37,7 @@ export function App() {
           <Route path="*" element={<div className="page"><h1>Not found</h1><p className="muted">No page at this address.</p></div>} />
         </Routes>
       </Suspense>
+      </ErrorBoundary>
     </Layout>
   );
 }
