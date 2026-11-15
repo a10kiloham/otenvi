@@ -12,17 +12,19 @@ exports[`ZPL snapshots per design > container-3x3 (crate) 1`] = `
 ^MMT
 ^PR3
 ~SD20
-^FO36,36^GB828,296,296,B,0^FS
-^FO762,63^FR^A0N,28,28^FDCRATE^FS
-^FO63,93^FR^A0N,242,242^FDC5^FS
-^BY2,3,1^FO632,630^BQN,2,8,M^FDMA,https://otenvi.example.com/q/CR5AB^FS
-^FO36,838^A0N,26,26^FDWORKSHOP · RK · printed 2026-10-16^FS
-^FO36,803^A0N,26,26^FDWorkshop > Shelf 1^FS
-^FO36,730^A0N,64,58^FDC-CR5AB^FS
-^FO36,603^GB828,3,3,B,0^FS
-^FO36,359^A0N,90,90^FDCrate 5^FS
-^FO36,472^A0N,48,48^FDBag 1 · Bag 2 · Bag 3^FS
-^FO36,533^A0N,48,48^FDResistors 0603/0805 · Capacitors 0603 · +5^FS
+^FO18,18^GB270,252,252,B,0^FS
+^FO46,65^FR^A0N,212,212^FDC5^FS
+^FO312,38^A0N,28,28^FDCRATE^FS
+^BY2,3,1^FO650,648^BQN,2,8,M^FDMA,https://otenvi.example.com/q/CR5AB^FS
+^FO18,856^A0N,26,26^FDWORKSHOP · RK^FS
+^FO18,821^A0N,26,26^FDWorkshop > Shelf 1^FS
+^FO18,754^A0N,58,52^FDC-CR5AB^FS
+^FO18,294^A0N,90,90^FDCrate 5^FS
+^FO18,406^A0N,44,44^FDBag 1, Bag 2, Bag 3, Resistors 0603/0805^FS
+^FO18,460^A0N,44,44^FDCapacitors 0603, Ferrite beads 0805^FS
+^FO18,514^A0N,44,44^FDSchottky diodes SOD-123^FS
+^FO18,568^A0N,44,44^FDLDO regulators SOT-223, MOSFETs SOT-23^FS
+^FO18,622^A0N,44,44^FDTactile switches 6 × 6 mm^FS
 ^PQ1
 ^XZ
 "
@@ -40,17 +42,17 @@ exports[`ZPL snapshots per design > container-3x3 (longbox) 1`] = `
 ^MMT
 ^PR3
 ~SD20
-^FO36,36^GB828,296,296,B,0^FS
-^FO790,63^FR^A0N,28,28^FDBOX^FS
-^FO63,93^FR^A0N,242,242^FDLNG77^FS
-^BY2,3,1^FO632,630^BQN,2,8,M^FDMA,https://otenvi.example.com/q/LNG77^FS
-^FO36,838^A0N,26,26^FDWORKSHOP · RK · printed 2026-10-16^FS
-^FO36,803^A0N,26,26^FDWorkshop > Shelf 2 > Some deep > Nested > P...^FS
-^FO36,730^A0N,64,58^FDC-LNG77^FS
-^FO36,603^GB828,3,3,B,0^FS
-^FO36,359^A0N,54,54^FDAssorted mechanical hardware,^FS
-^FO36,423^A0N,54,54^FDbrackets and mounting plates for th...^FS
-^FO36,500^A0N,48,48^FDBrackets · Mounting plates · T-nuts M5^FS
+^FO18,18^GB616,252,252,B,0^FS
+^FO46,65^FR^A0N,212,212^FDLNG77^FS
+^FO658,38^A0N,28,28^FDBOX^FS
+^BY2,3,1^FO650,648^BQN,2,8,M^FDMA,https://otenvi.example.com/q/LNG77^FS
+^FO18,856^A0N,26,26^FDWORKSHOP · RK^FS
+^FO18,821^A0N,26,26^FDWorkshop > Shelf 2 > Some deep > Nested > Path^FS
+^FO18,754^A0N,58,52^FDC-LNG77^FS
+^FO18,294^A0N,54,54^FDAssorted mechanical hardware,^FS
+^FO18,358^A0N,54,54^FDbrackets and mounting plates for the...^FS
+^FO18,434^A0N,64,64^FDBrackets, Mounting plates^FS
+^FO18,513^A0N,64,64^FDT-nuts M5, Hinges^FS
 ^PQ1
 ^XZ
 "
@@ -106,16 +108,17 @@ exports[`ZPL snapshots per design > container-4x6 (hintbox) 1`] = `
 ^MMT
 ^PR3
 ~SD20
-^FO48,48^GB1104,666,666,B,0^FS
-^FO1044,88^FR^A0N,40,40^FDBOX^FS
-^FO88,161^FR^A0N,586,586^FDB12^FS
-^BY2,3,1^FO822,1420^BQN,2,10,Q^FDQA,https://otenvi.example.com/q/B12QX^FS
-^FO48,1716^A0N,36,36^FDWORKSHOP · RK · printed 2026-10-16^FS
-^FO48,1667^A0N,36,36^FDWorkshop > Shelf 1 > Crate 5^FS
-^FO48,1558^A0N,96,86^FDC-B12QX^FS
-^FO48,1384^GB1104,4,4,B,0^FS
-^FO48,762^A0N,168,168^FDSMD passives^FS
-^FO48,978^A0N,78,78^FDResistors & capacitors 0402-1206^FS
+^FO24,24^GB566,378,378,B,0^FS
+^FO66,94^FR^A0N,318,318^FDB12^FS
+^FO626,54^A0N,40,40^FDBOX^FS
+^BY2,3,1^FO846,1444^BQN,2,10,Q^FDQA,https://otenvi.example.com/q/B12QX^FS
+^FO24,1740^A0N,36,36^FDWORKSHOP · RK^FS
+^FO24,1691^A0N,36,36^FDWorkshop > Shelf 1 > Crate 5^FS
+^FO24,1594^A0N,84,76^FDC-B12QX^FS
+^FO24,438^A0N,150,150^FDSMD passives^FS
+^FO24,621^A0N,82,82^FDResistors & capacitors 0402-1206^FS
+^FO24,724^A0N,82,82^FDResistors 0603/0805^FS
+^FO24,827^A0N,82,82^FDCapacitors 0603^FS
 ^PQ1
 ^XZ
 "
@@ -133,17 +136,25 @@ exports[`ZPL snapshots per design > container-4x6 (shelf) 1`] = `
 ^MMT
 ^PR3
 ~SD20
-^FO48,48^GB1104,666,666,B,0^FS
-^FO1007,88^FR^A0N,40,40^FDSHELF^FS
-^FO88,161^FR^A0N,586,586^FDS1^FS
-^BY2,3,1^FO822,1420^BQN,2,10,Q^FDQA,https://otenvi.example.com/q/SH1XY^FS
-^FO48,1716^A0N,36,36^FDWORKSHOP · RK · printed 2026-10-16^FS
-^FO48,1667^A0N,36,36^FDWorkshop^FS
-^FO48,1558^A0N,96,86^FDC-SH1XY^FS
-^FO48,1384^GB1104,4,4,B,0^FS
-^FO48,762^A0N,168,168^FDShelf 1^FS
-^FO48,978^A0N,96,96^FDCategory group num... · +2^FS
-^FO48,1103^A0N,96,96^FDCategory group nu... · +20^FS
+^FO24,24^GB406,378,378,B,0^FS
+^FO66,94^FR^A0N,318,318^FDS1^FS
+^FO466,54^A0N,40,40^FDSHELF^FS
+^BY2,3,1^FO846,1444^BQN,2,10,Q^FDQA,https://otenvi.example.com/q/SH1XY^FS
+^FO24,1740^A0N,36,36^FDWORKSHOP · RK^FS
+^FO24,1691^A0N,36,36^FDWorkshop^FS
+^FO24,1594^A0N,84,76^FDC-SH1XY^FS
+^FO24,438^A0N,150,150^FDShelf 1^FS
+^FO24,621^A0N,66,66^FDCategory group number 1 with a descript...^FS
+^FO24,704^A0N,66,66^FDCategory group number 2 with a descript...^FS
+^FO24,787^A0N,66,66^FDCategory group number 3 with a descript...^FS
+^FO24,870^A0N,66,66^FDCategory group number 4 with a descript...^FS
+^FO24,953^A0N,66,66^FDCategory group number 5 with a descript...^FS
+^FO24,1036^A0N,66,66^FDCategory group number 6 with a descript...^FS
+^FO24,1119^A0N,66,66^FDCategory group number 7 with a descript...^FS
+^FO24,1202^A0N,66,66^FDCategory group number 8 with a descript...^FS
+^FO24,1285^A0N,66,66^FDCategory group number 9 with a descript...^FS
+^FO24,1368^A0N,66,66^FDCategory group number 1...^FS
+^FO24,1451^A0N,66,66^FDCategory group num..., +13^FS
 ^PQ1
 ^XZ
 "
@@ -161,17 +172,16 @@ exports[`ZPL snapshots per design > container-4x6l (room) 1`] = `
 ^MMT
 ^PR3
 ~SD20
-^FO48,48^GB1104,648,648,B,0^FS
-^FO1072,556^FR^A0R,40,40^FDROOM^FS
-^FO241,88^FR^A0R,530,530^FDR1^FS
-^BY2,3,1^FO50,1422^BQN,2,10,Q^FDQA,https://otenvi.example.com/q/RM1AZ^FS
-^FO48,750^A0R,36,36^FDWORKSHOP · RK · printed 2026-10-16^FS
-^FO97,750^A0R,36,36^FDHome^FS
-^FO146,750^A0R,96,86^FDC-RM1AZ^FS
-^FO412,750^GB4,1002,4,B,0^FS
-^FO996,750^A0R,144,144^FDElectronics room^FS
-^FO864,750^A0R,84,84^FDShelf 1 · Shelf 2^FS
-^FO755,750^A0R,84,84^FDBench drawers · Cabinet · +1^FS
+^FO804,24^GB372,418,372,B,0^FS
+^FO795,66^FR^A0R,312,312^FDR1^FS
+^FO1106,478^A0R,40,40^FDROOM^FS
+^BY2,3,1^FO26,1446^BQN,2,10,Q^FDQA,https://otenvi.example.com/q/RM1AZ^FS
+^FO24,24^A0R,36,36^FDWORKSHOP · RK^FS
+^FO73,24^A0R,36,36^FDHome^FS
+^FO122,24^A0R,84,76^FDC-RM1AZ^FS
+^FO630,24^A0R,138,138^FDElectronics room^FS
+^FO495,24^A0R,102,102^FDShelf 1, Shelf 2, Bench drawers, Cabinet^FS
+^FO367,24^A0R,102,102^FDRack^FS
 ^PQ1
 ^XZ
 "

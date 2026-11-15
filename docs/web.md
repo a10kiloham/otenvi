@@ -52,7 +52,7 @@ apps/web/
 | Path | Page |
 |---|---|
 | `/` | Search: debounced query, parsed chips, facets, result table with inline qty, multi-select bulk print/move/delete/export, keyboard nav |
-| `/items/new` | Guided add (category grid by usage → subcategory → chip form → confirm) + "Add manually" smart field (`/api/parse`) |
+| `/items/new` | Add item: the "Add manually" line **is the item name** (the chosen category is appended: `10k 1% 0603 · Resistors`); sticky bottom bar with **Continue →** (parse via `/api/parse` → category grid → chip form → confirm), **Save** and **Save and New…** (default/Enter: saves what is typed, keeps container + chosen category, pre-fills the next number when the name ends in one: `Drill bit 3` → `Drill bit 4`, via `nextInSequence()` in `@inventory/shared`) |
 | `/items/:id` | Item editor: image, name/auto-name, category, params, other fields, qty, location, suppliers, label preview + print |
 | `/containers`, `/containers/:id` | Tree (DnD move with undo) + contents (child containers, sortable items grid, subtree toggle), create/edit/move/delete, label preview |
 | `/lookup` | Supplier lookup over SSE (`/api/lookup/stream`), health strip, "Add to inventory"; photo identify (`/api/identify`) |

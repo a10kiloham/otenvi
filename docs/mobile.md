@@ -10,7 +10,7 @@ apps/mobile/
   app/                 expo-router routes
     (tabs)/            find · scan · add (centre button) · places · settings
     review.tsx         Review before save (modal)
-    manual.tsx         "Add manually" smart text field → /api/parse
+    manual.tsx         "Add manually": the typed line is the item name (+ chosen category); Continue → review, Save, Save and New… (next sequence number pre-filled); container "Add item here" opens it
     guided/            category grid → subcategory → chip form (ranked by usage)
     picker/            container tree picker · category picker (modals)
     item/[id]/         detail · edit

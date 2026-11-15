@@ -8,7 +8,7 @@ import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { composeName, type Category } from '@inventory/shared';
+import { composeName, nextInSequence, typedName, type Category } from '@inventory/shared';
 import { thumbUrl } from '@/api/client';
 import { imageHeaders } from '@/api/endpoints';
 import { useCategories, useCategoryForm, useContainer, useLabelSizes, useItemLabelsEnabled } from '@/api/queries';
@@ -78,10 +78,16 @@ export default function ReviewScreen() {
     const snapshot = { ...d, name: d.nameAuto ? '' : d.name };
     const opts = { print: wantPrint, sizeId: sizeId ?? defaultSize };
     if (another) {
-      // keep category/params/container, clear identity fields
-      setDraft({ ...emptyDraft(), categoryId: d.categoryId, categoryPath: d.categoryPath, params: { ...d.params }, package: d.package, containerId: d.containerId, quantity: d.quantity, focusPrimary: true });
       setSaving(false);
       void save(snapshot, opts);
+      if (d.typedText !== null) {
+        // came from the typed line: back to it with the next number in the sequence pre-filled
+        setDraft({ ...emptyDraft(), containerId: d.containerId });
+        router.replace({ pathname: '/manual', params: { text: nextInSequence(d.typedText) } });
+        return;
+      }
+      // keep category/params/container, clear identity fields
+      setDraft({ ...emptyDraft(), categoryId: d.categoryId, categoryPath: d.categoryPath, params: { ...d.params }, package: d.package, containerId: d.containerId, quantity: d.quantity, focusPrimary: true });
       return;
     }
     // optimistic: back to the camera immediately, network continues in the background
@@ -108,7 +114,7 @@ export default function ReviewScreen() {
                 />
                 {d.nameAuto ? <Chip small label="auto" selected /> : <IconButton name="refresh" size={18} onPress={() => patchDraft({ nameAuto: true, name: '' })} />}
               </Row>
-              <Pressable onPress={() => pickCategory((c) => patchDraft({ categoryId: c.id, categoryPath: c.path }))} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}>
+              <Pressable onPress={() => pickCategory((c) => patchDraft((cur) => ({ categoryId: c.id, categoryPath: c.path, ...(cur.typedText && !cur.nameAuto ? { name: typedName(cur.typedText, c.name) } : {}) })))} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}>
                 <Ionicons name="pricetags-outline" size={14} color={t.accent} />
                 <Txt size={13} color={t.accent} numberOfLines={1} style={{ flex: 1 }}>{category?.path ?? d.categoryPath ?? 'Choose category'}</Txt>
                 <Ionicons name="chevron-forward" size={14} color={t.muted} />
@@ -159,8 +165,8 @@ export default function ReviewScreen() {
           <MoreFields />
         </ScrollView>
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: space.lg, paddingBottom: insets.bottom + space.md, backgroundColor: t.bg, borderTopWidth: 1, borderTopColor: t.border, flexDirection: 'row', gap: space.sm }}>
-          <Button title="Save + another" icon="add" onPress={() => doSave(true)} style={{ flex: 1 }} />
-          <Button title={d.itemId ? 'Save changes' : 'Save'} icon="checkmark" variant="primary" onPress={() => doSave(false)} loading={saving} style={{ flex: 1.4 }} />
+          <Button title={d.itemId ? 'Save changes' : 'Save'} icon="checkmark" onPress={() => doSave(false)} loading={saving} style={{ flex: 1 }} />
+          {d.itemId ? null : <Button title="Save and New…" icon="add" variant="primary" onPress={() => doSave(true)} style={{ flex: 1.4 }} />}
         </View>
       </KeyboardAvoidingView>
     </Screen>

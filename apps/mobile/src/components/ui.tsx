@@ -99,7 +99,7 @@ export function Chip({ label, selected, onPress, icon, style, small, muted }: { 
   );
 }
 
-export function Input(props: TextInputProps & { style?: StyleProp<TextStyle> }) {
+export function Input(props: TextInputProps & { style?: StyleProp<TextStyle>; ref?: React.Ref<React.ComponentRef<typeof TextInput>> }) {
   const t = useTheme();
   return (
     <TextInput

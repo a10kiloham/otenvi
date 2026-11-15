@@ -37,11 +37,12 @@ describe('item labels never show location; container labels show parent path and
       expect(b.zpl).not.toContain('Shelf 1');
     }
   });
-  it('container: parent path and printed date present', () => {
+  it('container: parent path present; the distance-reading designs print no date', () => {
     for (const size of SIZES.filter((s) => s.variant.startsWith('container') || s.variant === 'shelf')) {
       const b = buildLabel(FIXTURES.crate, size);
       expect(b.zpl).toContain('Shelf 1');
-      expect(b.zpl).toContain('2026-10-16');
+      if (['container-4x6', 'container-4x6l', 'container-3x3'].includes(b.design.id)) expect(b.zpl).not.toContain('2026-10-16');
+      else expect(b.zpl).toContain('2026-10-16');
     }
   });
 });
@@ -123,32 +124,59 @@ describe('container labels for distance reading', () => {
       expect(b.problems).toEqual([]);
     }
   });
-  it('content: hint lines win, else children then groups, never more than two lines', () => {
+  it('content: one comma-separated list (hint, then children, then groups) over as many rows as fit, with a +N tail', () => {
     const b = buildLabel(FIXTURES.hintbox, C[0]);
-    expect(texts(b).some((p) => p.s.startsWith('Resistors & capacitors'))).toBe(true);
-    expect(texts(b).some((p) => p.s.includes('Resistors 0603'))).toBe(false);
+    const hint = texts(b).find((p) => p.s.startsWith('Resistors & capacitors'));
+    expect(hint).toBeTruthy();
+    expect(texts(b).some((p) => p.s.includes('Resistors 0603'))).toBe(true); // groups follow the hint now
     const r = buildLabel(FIXTURES.room, C[0]);
-    expect(texts(r).some((p) => p.s.includes('Shelf 1 · Shelf 2'))).toBe(true);
+    expect(texts(r).some((p) => p.s.includes('Shelf 1, Shelf 2'))).toBe(true);
     const cr = buildLabel(FIXTURES.crate, C[0]);
     const kids = texts(cr).find((p) => p.s.startsWith('Bag 1'));
-    const groups = texts(cr).find((p) => p.s.startsWith('Resistors 0603'));
+    const groups = texts(cr).find((p) => p.s.includes('Resistors 0603/0805'));
     expect(kids && groups).toBeTruthy();
-    expect(groups!.y).toBeGreaterThan(kids!.y);
+    expect(groups!.y).toBeGreaterThanOrEqual(kids!.y);
+    expect(kids!.s).toContain(', ');
     for (const size of C) {
       const s = buildLabel(FIXTURES.shelf, size);
-      const content = texts(s).filter((p) => p.s.startsWith('Category group'));
-      expect(content.length).toBeLessThanOrEqual(2);
-      expect(texts(s).some((p) => /\+\d+$/.test(p.s))).toBe(true);
+      const rows = texts(s).filter((p) => p.s.includes('Category group'));
+      expect(rows.length, size.name).toBeGreaterThanOrEqual(size.name === '3x3' ? 3 : size.orientation ? 4 : 5);
+      expect(rows[rows.length - 1].s).toMatch(/, \+\d+$/);
+      // rows never collide with the QR or the short code (checked in portrait coordinates)
+      if (size.orientation === 'landscape') continue;
+      const q = s.primitives.find((p): p is QrPrim => p.t === 'qr')!;
+      const code = texts(s).find((p) => p.s === FIXTURES.shelf.short_code)!;
+      for (const row of rows) {
+        const right = row.x + measureTextPrim(row);
+        if (row.y + row.h > q.y) expect(right, `${size.name} row "${row.s}"`).toBeLessThanOrEqual(q.x);
+        expect(row.y + row.h, `${size.name} row "${row.s}" vs code`).toBeLessThanOrEqual(code.y);
+      }
     }
   });
-  it('no WORKSHOP header when header_text is empty; path and date stay', () => {
+  it('rows grow to use the space when every term fits', () => {
+    const few = buildLabel(FIXTURES.longbox, C[0]);
+    const many = buildLabel(FIXTURES.shelf, C[0]);
+    const rowH = (b: ReturnType<typeof buildLabel>, m: string) => texts(b).find((p) => p.s.includes(m))!.h;
+    expect(rowH(few, 'Brackets')).toBeGreaterThan(rowH(many, 'Category group'));
+  });
+  it('no WORKSHOP header when header_text is empty; path stays, no date ever', () => {
     const f = { ...FIXTURES.groupcrate, header_text: '', owner_initials: '' };
     for (const size of C) {
       const b = buildLabel(f, size);
       expect(b.zpl).not.toContain('WORKSHOP');
       expect(b.zpl).toContain('Shelf 2');
-      expect(b.zpl).toContain('printed 2026-10-16');
+      expect(b.zpl).not.toContain('printed');
     }
+  });
+  it('the identifier plate is only as wide as the identifier (less black), to the 24-dot edge margin', () => {
+    const b = buildLabel(FIXTURES.crate, C[0]);
+    const plate = b.primitives.find((p) => p.t === 'box' && p.th >= Math.min(p.w, p.h))!;
+    expect(plate.t === 'box' && plate.x).toBe(24);
+    expect(plate.t === 'box' && plate.y).toBe(24);
+    expect(plate.t === 'box' && plate.w).toBeLessThan(600);
+    expect(texts(b).some((p) => p.s === 'CRATE' && !p.rev)).toBe(true); // kind caption beside the plate, black
+    const name = texts(b).find((p) => p.s === 'Crate 5')!;
+    expect(name.x).toBe(24);
   });
   it('landscape 4x6: laid out 1800x1200, emitted into ^PW1200 ^LL1800 with rotated fields inside the margin', () => {
     const b = buildLabel(FIXTURES.room, C[1]);
@@ -164,8 +192,8 @@ describe('container labels for distance reading', () => {
     expect(lintZpl(b.zpl, { size: b.size }).errors).toEqual([]);
     // the plate (left column of the layout) ends up across the top of the physical label
     const plate = b.primitives.find((p) => p.t === 'box' && p.th >= Math.min(p.w, p.h))!;
-    expect(plate.t === 'box' && plate.y).toBe(48);
-    expect(plate.t === 'box' && plate.w).toBe(1104);
+    expect(plate.t === 'box' && plate.y).toBe(24);
+    expect(plate.t === 'box' && plate.x + plate.w).toBe(1200 - 24);
     // QR is square and unrotated, on the physical bottom-right → layout right edge
     const q = b.primitives.find((p): p is QrPrim => p.t === 'qr')!;
     expect(q.x + q.mag * qrModules(q.data, q.ecc)).toBeLessThanOrEqual(1200 - 12);

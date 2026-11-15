@@ -44,6 +44,8 @@ export interface Draft {
   focusPrimary: boolean;
   /** raw barcode kept in extra for traceability */
   barcode: ParsedBarcode | null;
+  /** the "add manually" line this draft came from: it is the name, and "Save and New" continues its sequence */
+  typedText: string | null;
 }
 
 export const emptyDraft = (): Draft => ({
@@ -69,6 +71,7 @@ export const emptyDraft = (): Draft => ({
   source: 'manual',
   focusPrimary: false,
   barcode: null,
+  typedText: null,
 });
 
 export const draftStore = createStore<{ draft: Draft }>({ draft: emptyDraft() });

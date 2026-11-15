@@ -17,6 +17,7 @@ import { haptic } from '@/lib/haptics';
 import { placeFromContainer } from '@/lib/place-ref';
 import { iconForKind, space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
+import { emptyDraft, setDraft } from '@/store/draft';
 import { setPlace } from '@/store/place';
 
 export default function ContainerScreen() {
@@ -45,7 +46,10 @@ export default function ContainerScreen() {
     setPlace(placeFromContainer(k));
     haptic.success();
     toast(`Adding to: ${k.name}`, { kind: 'success' });
-    router.navigate('/add');
+    const d = emptyDraft();
+    d.containerId = k.id;
+    setDraft(d);
+    router.push('/manual');
   };
   const doMove = () =>
     pick(

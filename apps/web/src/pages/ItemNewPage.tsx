@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Category, Item, ParamDef } from '@inventory/shared';
-import { composeName, primaryValue } from '@inventory/shared';
+import type { Category, Item, ParamDef, ParsedQuery } from '@inventory/shared';
+import { composeName, nextInSequence, primaryValue, typedName } from '@inventory/shared';
 import { api } from '../api';
 import { useCategoryForm, useContainerTree, useSettings, useTaxonomy, containerAncestors } from '../lib/queries';
 import { useToast } from '../lib/toast';
@@ -43,6 +43,10 @@ export default function ItemNewPage() {
   const [quantity, setQuantity] = useState<number>(1);
   const [fields, setFields] = useState<Pick<ItemInput, 'name' | 'mpn' | 'manufacturer' | 'package' | 'notes' | 'datasheet_url' | 'description' | 'quantity_unit' | 'tags' | 'suppliers'>>({});
   const [nameOverride, setNameOverride] = useState('');
+  const [nameEdited, setNameEdited] = useState(false); // user typed a name (or a lookup/identify prefill set one)
+  const [catChosen, setCatChosen] = useState(!!sp.get('category')); // category picked by the user, not just parsed
+  const [savedCount, setSavedCount] = useState(0);
+  const smartRef = useRef<HTMLInputElement>(null);
   const [imageToken, setImageToken] = useState<string | null>(null);
   const [smart, setSmart] = useState(sp.get('q') ?? '');
   const [pickContainer, setPickContainer] = useState(false);
@@ -73,7 +77,7 @@ export default function ItemNewPage() {
     if (q) setQuantity(q);
     if (container_id) setContainerId(container_id);
     if (image_token) setImageToken(image_token);
-    if (name) setNameOverride(name);
+    if (name) { setNameOverride(name); setNameEdited(true); }
     setFields((f) => ({ ...f, ...rest }));
     let cat: Category | undefined;
     if (category_id) cat = flat.find((c) => c.id === category_id);
@@ -85,20 +89,29 @@ export default function ItemNewPage() {
     if (cat) { setCategoryId(cat.id); setStep(3); } else setStep(1);
   };
 
+  /** What the smart parser understood: params (in form units), package, quantity and a category guess. */
+  const fromParsed = (parsed: ParsedQuery) => {
+    const p: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(parsed.params)) p[k] = fromParsedValue(k, v.value, v.unit);
+    for (const [k, v] of Object.entries(parsed.textParams)) p[k] = v;
+    if (parsed.packages[0]) p.package = parsed.packages[0];
+    const code = parsed.categoryCodes[0];
+    const cat = code ? flat.find((c) => c.code === code) : undefined;
+    return { params: p, package: parsed.packages[0] as string | undefined, quantity: parsed.quantity ?? null, cat };
+  };
+
+  /** "Continue": parse the typed line into params / category and go to the details step. */
   const runSmart = async (text: string) => {
-    if (!text.trim()) return;
+    if (!text.trim()) { setStep(categoryId ? 3 : 1); return; }
     try {
       const parsed = await api.parse(text);
-      const p: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(parsed.params)) p[k] = fromParsedValue(k, v.value, v.unit);
-      for (const [k, v] of Object.entries(parsed.textParams)) p[k] = v;
-      const code = parsed.categoryCodes[0];
-      const cat = code ? flat.find((c) => c.code === code) : undefined;
-      if (parsed.packages[0]) { p.package = parsed.packages[0]; setFields((f) => ({ ...f, package: parsed.packages[0] })); }
-      setParams((cur) => ({ ...cur, ...p }));
-      if (parsed.quantity) setQuantity(parsed.quantity);
-      if (cat) { setCategoryId(cat.id); setStep(3); }
-      else { setStep(1); if (parsed.text.length) toast.info(`No category recognised for “${parsed.text.join(' ')}” — pick one`); }
+      const r = fromParsed(parsed);
+      if (r.package) setFields((f) => ({ ...f, package: r.package }));
+      setParams((cur) => ({ ...cur, ...r.params }));
+      if (r.quantity) setQuantity(r.quantity);
+      if (categoryId) { setStep(3); return; }
+      if (r.cat) { setCategoryId(r.cat.id); setStep(3); }
+      else { setStep(1); if (parsed.text.length) toast.info(`No category recognised for “${parsed.text.join(' ')}” — pick one, or just save`); }
     } catch (e) { toast.error(e, 'Parse'); }
   };
 
@@ -114,6 +127,7 @@ export default function ItemNewPage() {
 
   const chooseCategory = (c: CategoryNode | Category) => {
     setCategoryId(c.id);
+    setCatChosen(true);
     setStep(3);
   };
 
@@ -147,11 +161,14 @@ export default function ItemNewPage() {
   }), [category, form.data, schema, params, fields]);
   const autoName = useMemo(() => { try { return composeName(nameCtx); } catch { return category?.name ?? 'Item'; } }, [nameCtx, category]);
   const primary = useMemo(() => { try { return primaryValue(nameCtx); } catch { return null; } }, [nameCtx]);
+  // The typed "add manually" line is the item's name (plus the category when the user chose one) unless a name was typed/prefilled.
+  const typed = smart.trim();
+  const effectiveName = nameEdited ? nameOverride : typedName(typed, catChosen ? category?.name : null);
   const containerCrumbs = useMemo(() => (tree.data && containerId ? containerAncestors(tree.data, containerId) : []), [tree.data, containerId]);
 
   const buildInput = (): ItemInput => ({
     ...fields,
-    name: nameOverride.trim() || undefined,
+    name: effectiveName.trim() || undefined,
     category_id: categoryId,
     params,
     quantity,
@@ -161,8 +178,16 @@ export default function ItemNewPage() {
   });
 
   const save = useMutation({
-    mutationFn: async (mode: 'save' | 'print' | 'another') => {
-      const item = await api.createItem(buildInput());
+    mutationFn: async (mode: 'save' | 'print' | 'new') => {
+      let input = buildInput();
+      // Saving straight from the typed line: let the parser contribute params / quantity / a category guess first.
+      if (step <= 2 && typed && Object.keys(params).length === 0) {
+        try {
+          const r = fromParsed(await api.parse(typed));
+          input = { ...input, params: { ...r.params, ...input.params }, package: input.package ?? r.package, quantity: r.quantity ?? input.quantity, category_id: input.category_id ?? r.cat?.id ?? null };
+        } catch { /* the typed text still saves as the name */ }
+      }
+      const item = await api.createItem(input);
       if (imageToken) { try { await api.setItemImageToken(item.id, imageToken); } catch (e) { toast.warn(`Saved, but the photo could not be attached: ${(e as Error).message}`); } }
       return { item, mode };
     },
@@ -170,14 +195,19 @@ export default function ItemNewPage() {
       try { if (categoryId) localStorage.setItem(LAST_KEY + categoryId, JSON.stringify(params)); } catch { /* ignore */ }
       qc.invalidateQueries({ queryKey: ['search'] }); qc.invalidateQueries({ queryKey: ['stats'] }); qc.invalidateQueries({ queryKey: ['form'] }); qc.invalidateQueries({ queryKey: ['containers'] });
       setLastSaved(item);
-      const autoPrint = settings.data?.settings.find((x) => x.key === 'auto_print_on_save')?.value === '1';
+      setSavedCount((n) => n + 1);
+      const autoPrint = itemLabelsEnabled && settings.data?.settings.find((x) => x.key === 'auto_print_on_save')?.value === '1';
       if (mode === 'print' || (mode === 'save' && autoPrint)) { setPrintAfter(item); return; }
-      if (mode === 'another') {
+      if (mode === 'new') {
+        // Save and New: same container and chosen category, next number in the sequence pre-typed, everything else fresh.
         toast.ok(`Saved ${item.name}`, { label: 'Open', onClick: () => nav(`/items/${item.id}`) });
-        setParams((p) => { const n = { ...p }; if (primaryKey) delete n[primaryKey]; return n; });
-        setNameOverride(''); setImageToken(null); setFields((f) => ({ ...f, mpn: undefined, manufacturer: undefined, suppliers: undefined }));
-        setStep(3);
-        requestAnimationFrame(() => (primaryRef.current?.querySelector('input') as HTMLInputElement | null)?.focus());
+        const next = nextInSequence(typed);
+        setSmart(next);
+        setParams({}); setQuantity(1); setNameOverride(''); setNameEdited(false); setImageToken(null); setFields({});
+        if (!catChosen) setCategoryId(null);
+        prefilledFor.current = null;
+        setStep(catChosen && categoryId ? 3 : 1); setCatStack([]);
+        requestAnimationFrame(() => { const el = smartRef.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } });
         return;
       }
       toast.ok(`Saved ${item.name}`);
@@ -193,6 +223,9 @@ export default function ItemNewPage() {
   });
 
   const goStep = useCallback((n: Step) => { if (n === 1) { setCatStack([]); } setStep(n); }, []);
+  const canSave = !!(typed || categoryId || effectiveName) && !save.isPending;
+  const itemLabelsEnabled = settings.data?.settings.find((x) => x.key === 'item_labels_enabled')?.value === '1';
+  const onContinue = () => { if (step <= 2) void runSmart(smart); else if (step === 3) setStep(4); };
 
   return (
     <div className="page" style={{ maxWidth: 980 }}>
@@ -203,9 +236,8 @@ export default function ItemNewPage() {
         <Link to="/lookup" className="btn sm">Lookup by part number / photo</Link>
       </div>
 
-      <form className="row nowrap" style={{ marginBottom: 14 }} onSubmit={(e) => { e.preventDefault(); runSmart(smart); }}>
-        <input className={s.smart} value={smart} onChange={(e) => setSmart(e.target.value)} placeholder='Add manually: e.g. "M3x10 socket cap A2 x100" or "4k7 0603 x50"' aria-label="Describe the item" autoFocus={!statePrefill && step === 1} />
-        <button type="submit" className="primary" style={{ minHeight: 42 }}>Parse</button>
+      <form className="row nowrap" style={{ marginBottom: 14 }} onSubmit={(e) => { e.preventDefault(); if (canSave) save.mutate('new'); }}>
+        <input ref={smartRef} className={s.smart} value={smart} onChange={(e) => setSmart(e.target.value)} placeholder='Add manually: e.g. "M3x10 socket cap A2 x100", "Drill bit 3" — this becomes the item name' aria-label="Item name / description" autoFocus={!statePrefill && step === 1} />
       </form>
 
       <div className={s.steps} role="list">
@@ -272,10 +304,9 @@ export default function ItemNewPage() {
             </div>
           </div>
           <div className="row">
-            <span className="muted">Name preview: <b>{nameOverride || autoName}</b>{primary && <> · <span className="badge accent">{primary}</span></>}</span>
+            <span className="muted">Name preview: <b>{effectiveName || autoName}</b>{primary && <> · <span className="badge accent">{primary}</span></>}</span>
             <span className="spacer" />
-            {requiredMissing.length > 0 && <span className="small" style={{ color: 'var(--warn)' }}>Required: {requiredMissing.join(', ')}</span>}
-            <button className="primary" onClick={() => setStep(4)} disabled={requiredMissing.length > 0}>Continue →</button>
+            {requiredMissing.length > 0 && <span className="small" style={{ color: 'var(--warn)' }}>Suggested: {requiredMissing.join(', ')}</span>}
           </div>
         </div>
       )}
@@ -284,8 +315,8 @@ export default function ItemNewPage() {
         <div className="col" style={{ gap: 12 }}>
           <div className="card">
             <div className="row" style={{ marginBottom: 8 }}>
-              <input className={s.name} style={{ flex: 1, fontSize: 18 }} value={nameOverride} onChange={(e) => setNameOverride(e.target.value)} placeholder={autoName} aria-label="Item name" />
-              {nameOverride && <button className="ghost sm" onClick={() => setNameOverride('')}>use auto name</button>}
+              <input className={s.name} style={{ flex: 1, fontSize: 18 }} value={effectiveName} onChange={(e) => { setNameOverride(e.target.value); setNameEdited(true); }} placeholder={autoName} aria-label="Item name" />
+              {effectiveName && <button className="ghost sm" onClick={() => { setNameOverride(''); setNameEdited(true); }} title={`Use the composed name “${autoName}”`}>use auto name</button>}
             </div>
             <dl className={s.summary}>
               <dt>Category</dt><dd>{category?.path ?? <span className="faint">none</span>}</dd>
@@ -299,15 +330,17 @@ export default function ItemNewPage() {
             </dl>
             <p className="small faint" style={{ marginTop: 8 }}>The label preview appears on the item page right after saving (labels need the item's short code).</p>
           </div>
-          <div className="row">
-            <button onClick={() => setStep(3)}>← Back</button>
-            <span className="spacer" />
-            <button className="primary" onClick={() => save.mutate('save')} disabled={save.isPending}>Save</button>
-            <button onClick={() => save.mutate('print')} disabled={save.isPending}>Save &amp; print</button>
-            <button onClick={() => save.mutate('another')} disabled={save.isPending} title="Keeps category and values, clears the primary value">Save &amp; add another</button>
-          </div>
         </div>
       )}
+
+      <div className={s.actions}>
+        {step === 4 ? <button onClick={() => setStep(3)}>← Back</button> : <button onClick={onContinue} disabled={step <= 2 && !typed && !categoryId} title="Add category, parameters and details">Continue →</button>}
+        {savedCount > 0 && <span className="small faint">{savedCount} saved</span>}
+        <span className="spacer" />
+        {itemLabelsEnabled && <button onClick={() => save.mutate('print')} disabled={!canSave}>Save &amp; print</button>}
+        <button onClick={() => save.mutate('save')} disabled={!canSave}>Save</button>
+        <button className="primary" onClick={() => save.mutate('new')} disabled={!canSave} title="Save this item and start the next one (sequence number pre-filled when the name ends in a number)">Save and New…</button>
+      </div>
 
       {pickContainer && <ContainerPickerModal allowNone currentId={containerId} onClose={() => setPickContainer(false)} onPick={(id) => { setContainerId(id); setPickContainer(false); prefilledFor.current = null; }} />}
       {printAfter && (

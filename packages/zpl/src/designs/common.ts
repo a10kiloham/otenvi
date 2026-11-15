@@ -128,6 +128,14 @@ export function qtyText(f: LabelFields): string { return (f.qty ?? '').trim(); }
 
 /* ---------- container labels (distance-reading designs) ---------- */
 
+/** Comma separator of the content list on container labels. */
+export const LIST_SEP = ', ';
+
+/** Edge margin for container labels: 2 % of the short side, 12..24 dots (the ZD621 prints to ~1 mm of the edge). */
+export function edgeMargin(size: Size): number {
+  return clamp(Math.round(Math.min(size.w, size.h) * 0.02), 12, 24);
+}
+
 /** The big box identifier: zone code if set, else the short code without its kind prefix (C-7KD3M → 7KD3M). */
 export function boxId(f: LabelFields): string {
   const z = (f.zone_code ?? '').trim();
@@ -137,69 +145,67 @@ export function boxId(f: LabelFields): string {
 }
 
 /**
- * What goes on the one or two content lines, as term lists: `content_hint` lines (rows without a
- * qty and not a child) win; otherwise child containers by item count on one line and category
- * groups on the other; a single list flows over both lines.
+ * Everything worth listing under the name, most important first: `content_hint` entries (rows
+ * without a qty and not a child), then child containers (already ordered by item count), then
+ * category groups (by count). Duplicates (case-insensitive) are dropped.
  */
-export function contentTerms(f: LabelFields): { lines: string[][]; hint: boolean } {
+export function contentTerms(f: LabelFields): string[] {
   const c = f.contents ?? [];
-  const hints = c.filter((x) => !x.isChild && !(x.qty ?? '').trim()).map((x) => x.text.trim()).filter(Boolean);
-  if (hints.length) return { lines: hints.slice(0, 2).map((h) => [h]), hint: true };
-  const kids = c.filter((x) => x.isChild).map((x) => x.text.trim()).filter(Boolean);
-  const groups = c.filter((x) => !x.isChild).map((x) => x.text.trim()).filter(Boolean);
-  if (kids.length && groups.length) return { lines: [kids, groups], hint: false };
-  const all = kids.length ? kids : groups;
-  return { lines: all.length ? [all] : [], hint: false };
-}
-
-/**
- * Greedy "A · B · C" packing of terms into at most `maxLines` lines that fit `width` at h/w. Terms
- * that do not fit are summarised as "+N" on the last line; a lone term wider than the line is
- * ellipsised.
- */
-export function packTerms(terms: string[], width: number, h: number, w: number, maxLines: number): string[] {
-  const fits = (s: string) => measureText(s, h, w) <= width;
+  const hints = c.filter((x) => !x.isChild && !(x.qty ?? '').trim()).map((x) => x.text.trim());
+  const kids = c.filter((x) => x.isChild).map((x) => x.text.trim());
+  const groups = c.filter((x) => !x.isChild && (x.qty ?? '').trim()).map((x) => x.text.trim());
+  const seen = new Set<string>();
   const out: string[] = [];
-  let i = 0;
-  while (i < terms.length && out.length < maxLines) {
-    const last = out.length === maxLines - 1;
-    let cur = terms[i++];
-    while (i < terms.length) {
-      const cand = cur + SEP + terms[i];
-      const rem = terms.length - i - 1;
-      const probe = last && rem > 0 ? cand + SEP + '+' + rem : cand;
-      if (!fits(probe)) break;
-      cur = cand; i++;
-    }
-    if (last && i < terms.length) {
-      const tail = SEP + '+' + (terms.length - i);
-      cur = fits(cur + tail) ? cur + tail : truncate(cur, Math.max(0, width - measureText(tail, h, w)), h, w) + tail;
-      i = terms.length;
-    }
-    out.push(truncate(cur, width, h, w));
+  for (const t of [...hints, ...kids, ...groups]) {
+    const k = t.toLowerCase();
+    if (!t || seen.has(k)) continue;
+    seen.add(k); out.push(t);
   }
   return out;
 }
 
 /**
- * One or two content lines for a container label at height `h` (hint lines are fitted from `h`
- * down to `minH` instead of being cut). Returns the primitives and the height used.
+ * Greedy "A, B, C" packing of terms into rows whose widths are given by `widths` (one entry per
+ * available row, in order). Terms that do not fit are summarised as "+N" at the end of the last
+ * row; a lone term wider than its row is ellipsised. Returns one string per row used.
  */
-export function contentLines(f: LabelFields, x: number, y: number, width: number, h: number, minH: number, gap: number, o: Partial<TextPrim> = {}): { prims: TextPrim[]; height: number } {
-  const { lines: groups, hint } = contentTerms(f);
-  const prims: TextPrim[] = [];
-  let cy = y;
-  const texts: string[] = hint
-    ? groups.map((g) => g[0])
-    : groups.length === 1 ? packTerms(groups[0], width, h, h, 2) : groups.map((g) => packTerms(g, width, h, h, 1)[0] ?? '');
-  for (const t of texts.filter(Boolean).slice(0, 2)) {
-    const prim = hint ? fitted(x, cy, t, width, h, minH, { ...o, minCondense: 0.85 }) : line(x, cy, h, t, width, o);
-    if (!prim) continue;
-    // keep the baseline grid: a shrunk hint still occupies the full row
-    prims.push(prim);
-    cy += h + gap;
+export function packFlow(terms: string[], widths: number[], h: number, w: number, sep = LIST_SEP): string[] {
+  return packFlowInfo(terms, widths, h, w, sep).rows;
+}
+
+/** packFlow() plus whether every term made it onto a row without a "+N" summary or ellipsis. */
+export function packFlowInfo(terms: string[], widths: number[], h: number, w: number, sep = LIST_SEP): { rows: string[]; complete: boolean } {
+  const out: string[] = [];
+  let i = 0;
+  let complete = true;
+  for (let r = 0; r < widths.length && i < terms.length; r++) {
+    const width = widths[r];
+    const fits = (s: string) => measureText(s, h, w) <= width;
+    const last = r === widths.length - 1;
+    let cur = terms[i++];
+    while (i < terms.length) {
+      const cand = cur + sep + terms[i];
+      const rem = terms.length - i - 1;
+      const probe = last && rem > 0 ? cand + sep + '+' + rem : cand;
+      if (!fits(probe)) break;
+      cur = cand; i++;
+    }
+    if (last && i < terms.length) {
+      const tail = sep + '+' + (terms.length - i);
+      cur = fits(cur + tail) ? cur + tail : truncate(cur, Math.max(0, width - measureText(tail, h, w)), h, w) + tail;
+      i = terms.length;
+      complete = false;
+    }
+    if (!fits(cur)) complete = false;
+    out.push(truncate(cur, width, h, w));
   }
-  return { prims, height: prims.length ? cy - y - gap : 0 };
+  if (i < terms.length) complete = false;
+  return { rows: out, complete };
+}
+
+/** packFlow() over `maxLines` rows of one width. */
+export function packTerms(terms: string[], width: number, h: number, w: number, maxLines: number): string[] {
+  return packFlow(terms, Array.from({ length: maxLines }, () => width), h, w);
 }
 
 /**
@@ -215,56 +221,140 @@ export function nameBlock(x: number, y: number, name: string, width: number, max
 }
 
 /**
- * Identifier plate: band treatment (`label_style`, solid by default) with the kind caption in the
- * top-right corner, the box identifier as large as the plate allows (vertically centred) and,
- * optionally, the name at the foot. Insets are our own (band()'s inner box is for one-line bands).
+ * Identifier fitting prefers height over glyph width: at each height from maxH down, a condensed
+ * width (down to 0.75 h) is tried before giving up a step of height, so a 5-character code stays
+ * tall on a narrow label. Ellipsised at minH / 0.75 as the last resort.
  */
-export function idPlate(out: Primitive[], b: Box, f: LabelFields, o: { pad: number; capH: number; idMin: number; name?: { maxH: number; minH: number; wrapH: number } }): void {
-  const plate = band(out, b.x, b.y, b.w, b.h, f.label_style);
-  const rev = plate.textRev;
-  const th = clamp(Math.round(Math.min(b.w, b.h) * 0.07), 3, 8);
-  const inset = f.label_style === 'outline' || f.label_style === 'black-corner' ? th + o.pad : o.pad;
-  const ix = b.x + inset, iw = b.w - 2 * inset;
-  const top = b.y + inset;
-  const cap = line(ix, top, o.capH, upper(f.container_kind), iw, { rev, role: 'code', align: 'R', width: iw });
-  push(out, cap);
-  let bottom = b.y + b.h - inset;
-  if (o.name) {
-    const nb = nameBlock(ix, 0, f.name, iw, o.name.maxH, o.name.minH, o.name.wrapH, { rev });
-    if (nb.height) {
-      const nt = bottom - nb.height;
-      for (const p of nb.prims) p.y += nt;
-      push(out, ...nb.prims);
-      bottom = nt - Math.round(o.pad * 1.2);
+export function fitId(text: string, boxWidth: number, maxH: number, minH: number): { text: string; h: number; w: number } {
+  const s = text.trim();
+  maxH = even(maxH); minH = Math.min(even(minH), maxH);
+  for (let h = maxH; h >= minH; h -= 2) {
+    for (const ratio of [1, 0.9, 0.8, 0.75]) {
+      const w = even(h * ratio);
+      if (measureText(s, h, w) <= boxWidth) return { text: s, h, w };
     }
   }
-  // the identifier may use the full plate height; it only yields to the caption when it would collide
-  const idW = boxId(f);
-  let id = fitted(ix, top, idW, iw, even(bottom - top), o.idMin, { rev, minCondense: 0.75 });
-  if (id && cap) {
-    const idRight = id.x + measureText(id.s, id.h, id.w ?? id.h);
-    if (idRight > cap.x - o.pad && id.y < cap.y + cap.h + 4) {
-      const t2 = cap.y + cap.h + Math.round(o.pad * 0.4);
-      id = fitted(ix, t2, idW, iw, even(bottom - t2), o.idMin, { rev, minCondense: 0.75 });
-      if (id) id.y = capCentre((t2 + bottom) / 2, id.h);
-    } else id.y = capCentre((top + bottom) / 2, id.h);
-  }
-  push(out, id);
+  const w = even(minH * 0.75);
+  return { text: truncate(s, boxWidth, minH, w), h: minH, w };
 }
 
 /**
- * Footer stacked up from `bottom`: meta line (header text · initials · printed date, when any is
- * set), parent path, then the human short code in large type. Returns the top y of the block.
+ * Identifier plate: a band (`label_style`, solid by default) only as wide as the box identifier
+ * needs (never wider than `maxW`), the identifier white-on-black as large as `h` allows and the
+ * kind caption in black to the right of the plate when there is room. Returns the plate width.
+ */
+export function idPlate(out: Primitive[], b: { x: number; y: number; maxW: number; h: number }, f: LabelFields, o: { pad: number; capH: number; idMin: number }): number {
+  const th = clamp(Math.round(Math.min(b.maxW, b.h) * 0.07), 3, 8);
+  const outlined = f.label_style === 'outline' || f.label_style === 'black-corner';
+  const inset = outlined ? th + o.pad : o.pad;
+  const padX = Math.round(o.pad * 1.4) + (outlined ? th : 0);
+  const idH = even(b.h - 2 * inset);
+  const idText = boxId(f);
+  const fit = fitId(idText, b.maxW - 2 * padX, idH, o.idMin);
+  const tw = measureText(fit.text, fit.h, fit.w);
+  const plateW = Math.min(b.maxW, Math.max(even(tw + 2 * padX), b.h));
+  const plate = band(out, b.x, b.y, plateW, b.h, f.label_style);
+  const rev = plate.textRev;
+  const ix = b.x + Math.round((plateW - tw) / 2);
+  out.push({ t: 'text', x: Math.max(ix, b.x + padX), y: capCentre(b.y + b.h / 2, fit.h), h: fit.h, w: fit.w, s: fit.text, rev });
+  const cap = upper(f.container_kind);
+  const capX = b.x + plateW + Math.round(o.pad * 1.2);
+  const capW = b.x + b.maxW - capX;
+  if (cap && capW >= measureText(cap, o.capH, o.capH)) push(out, line(capX, b.y + inset, o.capH, cap, capW, { role: 'code' }));
+  return plateW;
+}
+
+/**
+ * Footer stacked up from `bottom`: meta line (header text · initials, when the setting is on),
+ * parent path, then the human short code in large type. No date. Returns the top y of the block.
  */
 export function footerBlock(out: Primitive[], x: number, bottom: number, width: number, f: LabelFields, codeH: number, metaH: number): number {
   let y = bottom;
-  const meta = joinParts(f.header_text, f.owner_initials, f.printed_date ? `printed ${f.printed_date}` : '');
+  const meta = joinParts(f.header_text, f.owner_initials);
   const gap = Math.round(metaH * 0.35);
   if (meta) { y -= metaH; push(out, line(x, y, metaH, meta, width, { role: 'code' })); y -= gap; }
   if (f.parent_path) { y -= metaH; push(out, line(x, y, metaH, f.parent_path, width, { role: 'code' })); y -= gap; }
   y -= codeH;
   push(out, line(x, y, codeH, f.short_code, width, { w: even(codeH * 0.9) }));
   return y;
+}
+
+/** Height footerBlock() will use, so the content list can stop above it. */
+export function footerHeight(f: LabelFields, codeH: number, metaH: number): number {
+  const gap = Math.round(metaH * 0.35);
+  let h = codeH;
+  if (joinParts(f.header_text, f.owner_initials)) h += metaH + gap;
+  if (f.parent_path) h += metaH + gap;
+  return h;
+}
+
+export interface ContainerScale {
+  /** identifier plate height */
+  plateH: number;
+  capH: number;
+  idMin: number;
+  pad: number;
+  name: { maxH: number; minH: number; wrapH: number };
+  /** content list row height (the smallest used) and gap; rows grow towards maxLineH when every term fits */
+  lineH: number;
+  lineGap: number;
+  maxLineH?: number;
+  /** QR side budget, ECC and max magnification */
+  qr: { side: number; ecc: Ecc; max: number };
+  codeH: number;
+  metaH: number;
+}
+
+/**
+ * The one container layout, parameterised per size: tight identifier plate top-left (kind caption
+ * beside it), the name, then the comma-separated content list flowing down as many rows as fit,
+ * full width above the QR and narrower beside it, leaving the QR bottom-right and the short code,
+ * parent path (and header meta) bottom-left untouched.
+ */
+export function containerLayout(f: LabelFields, size: Size, p: ContainerScale): Primitive[] {
+  const out: Primitive[] = [];
+  const M = edgeMargin(size), W = size.w, H = size.h, W2 = W - 2 * M;
+
+  idPlate(out, { x: M, y: M, maxW: W2, h: p.plateH }, f, { pad: p.pad, capH: p.capH, idMin: p.idMin });
+
+  // footer geometry first, so the list knows where to stop
+  const q = qrFit(0, 0, p.qr.side, f.qr_url, p.qr.ecc, p.qr.max);
+  const qrTop = q ? H - M - q.reserve : H - M;
+  let leftW = W2;
+  if (q) { q.prim.x = W - M - q.side; q.prim.y = qrTop; out.push(q.prim); leftW = W2 - q.side - p.pad * 2; }
+  const footH = footerHeight(f, p.codeH, p.metaH);
+  footerBlock(out, M, H - M, leftW, f, p.codeH, p.metaH);
+  const footTop = H - M - footH;
+
+  // name
+  let y = M + p.plateH + Math.round(p.pad * 1.2);
+  const nb = nameBlock(M, y, f.name, W2, p.name.maxH, p.name.minH, p.name.wrapH);
+  push(out, ...nb.prims);
+  if (nb.height) y += nb.height + Math.round(p.pad * 1.1);
+
+  // content list: rows full width down to the QR, then beside the QR down to the footer text.
+  // The row height is the largest (<= maxLineH) at which every term still fits; otherwise the
+  // smallest, which gives the most rows and a "+N" tail.
+  const terms = contentTerms(f);
+  if (terms.length) {
+    const gapAboveQr = Math.round(p.pad * 0.8);
+    const rowsAt = (lh: number) => {
+      const rows: Array<{ y: number; w: number }> = [];
+      const step = lh + Math.round(lh * (p.lineGap / p.lineH));
+      for (let ry = y; ry + lh <= qrTop - gapAboveQr; ry += step) rows.push({ y: ry, w: W2 });
+      let ry = rows.length ? rows[rows.length - 1].y + step : y;
+      for (; ry + lh <= footTop - gapAboveQr; ry += step) rows.push({ y: ry, w: leftW });
+      return rows;
+    };
+    let lh = p.lineH, rows = rowsAt(lh), texts = packFlow(terms, rows.map((r) => r.w), lh, lh);
+    for (let cand = even(p.maxLineH ?? p.lineH); cand > p.lineH; cand -= 4) {
+      const r = rowsAt(cand);
+      const packed = packFlowInfo(terms, r.map((x) => x.w), cand, cand);
+      if (packed.complete) { lh = cand; rows = r; texts = packed.rows; break; }
+    }
+    texts.forEach((t, i) => push(out, line(M, rows[i].y, lh, t, rows[i].w)));
+  }
+  return out;
 }
 
 /** "M3×10" → ["M3", "10 mm"] for fasteners with thread + length; otherwise null */

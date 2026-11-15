@@ -4,16 +4,14 @@ Everything printable is described once as a list of **primitives in integer prin
 
 ## Labels go on containers (milestone 3b)
 
-The hierarchy is Building (optional) → Room → Container → Item(s) and **only containers get labels**. Three sizes are offered: **4x6 portrait**, **4x6 landscape** (the same 4" roll; the label is laid out 1800×1200 and rotated 90° onto the 1200×1800 media) and **3x3**. Every container label has the same four things, designed to be read across a room:
+The hierarchy is Building (optional) → Room → Container → Item(s) and **only containers get labels**. Three sizes are offered: **4x6 portrait**, **4x6 landscape** (the same 4" roll; the label is laid out 1800×1200 and rotated 90° onto the 1200×1800 media) and **3x3**. All three share one layout (`containerLayout()` in `designs/common.ts`, parameterised per size), designed to be read across a room and to use the whole label:
 
-1. **Box identifier** on a black plate: the container's `zone_code` (e.g. `C5`, `B12`), else its short code without the `C-` prefix. Printed as large as the width allows (≥ 300-dot glyphs for a 5-character code on the portrait 4x6, ≥ 200 on the 3x3); the kind (`CRATE`, `ROOM`) sits small in the plate corner.
-2. **Name** in large type (one fitted line, else two wrapped lines, never three).
-3. **One or two content lines**: the `content_hint` lines if set, else the child containers by item count on one line and the top category groups on the other (`Bag 1 · Bag 2 · Bag 3` / `Resistors 0603 · Capacitors · +4`). Terms that do not fit become `+N`.
-4. **One QR code** (`qr_url`) at magnification 10 on 4x6 (330 dots, ECC Q) and ≥ 6 on 3x3 (7 = 231 dots, ECC M), with the human short code `C-XXXXX` large beside it, then two quiet lines: the parent path and `printed <date>` (plus header text · initials only when the `label_show_header` setting is on). No Code 128, no `WORKSHOP · CRATE` header.
+1. **Box identifier** white on a black plate that is only as wide as the identifier needs (less plain black): the container's `zone_code` (e.g. `C5`, `B12`), else its short code without the `C-` prefix. Glyphs ≥ 300 dots on 4x6 (both orientations) and ≥ 200 on 3x3; a long code condenses (down to 0.75 width) before it shrinks (`fitId()`). The kind (`CRATE`, `ROOM`) sits small and black beside the plate when there is room.
+2. **Name** in large type under the plate (one fitted line, else two wrapped lines).
+3. **Contents as one comma-separated list** flowing over as many rows as fit: `content_hint` entries first, then child containers (by item count), then category groups (by count), de-duplicated; what does not fit ends in `+N`. Rows run the full width down to the QR, then continue beside it down to the short code. The row height grows (up to `maxLineH`) when every term already fits, so a short list is not tiny.
+4. **One QR code** (`qr_url`) bottom-right: magnification 10 on 4x6 (330 dots, ECC Q), 8 on 3x3 (264 dots, ECC M), with the human short code `C-XXXXX` and the parent path bottom-left (plus header text · initials only when the `label_show_header` setting is on). **No printed date**, no Code 128, no header band.
 
-Layouts: `container-4x6` (plate on top, name, contents, footer with QR bottom-right), `container-4x6l` (full-height plate on the left; name and contents at the top of the right column; QR on the right edge) and `container-3x3` (plate band, name, two lines, QR bottom-right). Samples of the four fixtures (box with a hint, crate with derived groups, room with child containers, long name without a hint) × three sizes are in `docs/label-samples/containers/` — regenerate with `pnpm --filter @inventory/zpl exec tsx scripts/render-samples.ts`.
-
-Items keep their designs in the engine (tested) but the item label panel, print buttons and queue entries are hidden unless the setting `item_labels_enabled` = `1` (Settings → Labels → "Offer item labels"; `GET /api/print/queue?items=1` lists them regardless).
+Edge margin is 2 % of the short side (24 dots on 4x6, 18 on 3x3; `edgeMargin()`), so text reaches close to the label edge. Samples of six fixtures (crate with children + groups, box with a hint, room with child containers, long name, grouped crate, empty box) × three sizes are in `docs/label-samples/containers/` — regenerate with `pnpm --filter @inventory/zpl exec tsx scripts/render-samples.ts`.
 
 ### Landscape = rotated primitives
 
@@ -53,8 +51,8 @@ Sizes are rows in `label_sizes` (user-editable, custom sizes allowed). A design 
 | `item-1x0.5` | 300×150 | item, variant `compartment` or height ≤ 180 dots — QR only when a 4-dot module fits |
 | `container-mini` | 300×300 | container on item-sized media (≤ 2.5 in², or variant `item`/`compartment`) |
 | `container-4x2` | 1200×600 | container, aspect ≥ 1.6 |
-| `container-3x3` | 900×900 | container, variant `container-small` (identifier plate, name, two content lines, QR mag ≥ 6) |
-| `container-4x6` | 1200×1800 | container, variant `container-large` or area ≥ 15 in², portrait layout (plate, name, contents, QR mag 10) |
+| `container-3x3` | 900×900 | container, variant `container-small` (shared container layout: tight plate, name, comma list, QR mag 8) |
+| `container-4x6` | 1200×1800 | container, variant `container-large` or area ≥ 15 in² (shared container layout, QR mag 10) |
 | `container-4x6l` | 1800×1200 layout | container, variant `container-large` with a landscape layout (`orientation: 'landscape'` size → `buildLabel` swaps W×H and rotates) |
 | `shelf-4x1` | 1200×300 | variant `shelf` or aspect ≥ 3 |
 
