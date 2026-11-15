@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { KeyboardAvoid } from '@/components/KeyboardAvoid';
 import { FlashList } from '@shopify/flash-list';
 import { useCategories } from '@/api/queries';
 import { Input, Loading, Screen, Txt } from '@/components/ui';
@@ -27,10 +28,12 @@ export default function CategoryPicker() {
         <Input value={filter} onChangeText={setFilter} placeholder="Search categories" autoFocus autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" />
       </View>
       {cats.isLoading ? <Loading /> : null}
+      <KeyboardAvoid>
       <FlashList
         data={rows}
         keyExtractor={(c) => c.id}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         renderItem={({ item: c }) => (
           <Pressable onPress={() => { bumpCategoryUsage(c.id); resolveCategoryPicker(c); router.back(); }} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: space.lg, paddingLeft: space.lg + c.depth * 14, gap: 8, backgroundColor: pressed ? t.elevated : 'transparent' })}>
             <Ionicons name={c.depth === 0 ? 'folder-outline' : 'pricetag-outline'} size={16} color={t.accent} />
@@ -44,6 +47,7 @@ export default function CategoryPicker() {
         )}
         contentContainerStyle={{ paddingBottom: 40 }}
       />
+      </KeyboardAvoid>
     </Screen>
   );
 }

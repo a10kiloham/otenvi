@@ -147,3 +147,33 @@ export function recentCategories<T extends { id: string; last_used?: string | nu
     .sort((a, b) => (b.last_used ?? '').localeCompare(a.last_used ?? '') || (usage[b.id] ?? 0) - (usage[a.id] ?? 0) || a.name.localeCompare(b.name))
     .slice(0, limit);
 }
+
+/**
+ * Best category guesses for a typed line: the server parser's codes first, then categories whose
+ * name, synonyms or path match the typed words (whole word beats prefix beats path), most-used first
+ * on ties. Pure text analysis; no network.
+ */
+export function guessCategories<T extends { id: string; code: string; name: string; path: string; synonyms?: string[]; item_count?: number }>(text: string, cats: T[], parsedCodes: string[] = [], limit = 3): T[] {
+  const out: T[] = [];
+  for (const code of parsedCodes) { const c = cats.find((x) => x.code === code); if (c && !out.includes(c)) out.push(c); }
+  const stem = (w: string) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
+  const words = text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !/^\d/.test(w)).map(stem);
+  if (words.length) {
+    const scored: Array<{ c: T; score: number }> = [];
+    for (const c of cats) {
+      if (out.includes(c)) continue;
+      const own = [c.name, ...(c.synonyms ?? [])].join(' ').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(stem);
+      const path = c.path.toLowerCase();
+      let score = 0;
+      for (const w of words) {
+        if (own.includes(w)) score += 3;
+        else if (own.some((o) => o.startsWith(w) || (o.length >= 4 && w.startsWith(o)))) score += 2;
+        else if (path.includes(w)) score += 1;
+      }
+      if (score > 0) scored.push({ c, score });
+    }
+    scored.sort((a, b) => b.score - a.score || (b.c.item_count ?? 0) - (a.c.item_count ?? 0) || a.c.name.localeCompare(b.c.name));
+    for (const x of scored) out.push(x.c);
+  }
+  return out.slice(0, limit);
+}

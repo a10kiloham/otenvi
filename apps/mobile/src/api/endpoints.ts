@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import type {
   Category,
   Container,
@@ -200,10 +201,14 @@ export function imageHeaders(): Record<string, string> {
   return authHeaders();
 }
 
-/** Multipart body for an image file captured on the device. */
+/**
+ * Multipart body for an image file captured on the device. Expo's fetch (the global one since SDK 54)
+ * rejects React Native's `{ uri, name, type }` file parts, so the part is an object it does accept:
+ * a name, a type and `bytes()` read from the file when the request is built.
+ */
 export function imageFormData(uri: string, field = 'file', name = 'photo.jpg'): FormData {
   const fd = new FormData();
-  // React Native accepts {uri, name, type} objects in FormData.
-  fd.append(field, { uri, name, type: 'image/jpeg' } as unknown as Blob);
+  const part = { name, type: 'image/jpeg', bytes: () => new File(uri).bytes() };
+  fd.append(field, part as unknown as Blob);
   return fd;
 }

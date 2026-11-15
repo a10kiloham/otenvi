@@ -57,3 +57,24 @@ describe('place persistence', () => {
     expect(recentCategories(cats, { e: 1 }).map((c) => c.id)).toContain('e');
   });
 });
+
+import { guessCategories } from '../store/place';
+describe('guessCategories', () => {
+  const cats = [
+    { id: '1', code: 'DRL', name: 'Drill bits', path: 'Tools / Drill bits', synonyms: ['twist drill'], item_count: 2 },
+    { id: '2', code: 'HNG', name: 'Hinges', path: 'Hardware / Hinges', synonyms: [], item_count: 5 },
+    { id: '3', code: 'SHC', name: 'Socket head cap screws', path: 'Fasteners / Screws / Socket head cap screws', synonyms: ['allen bolt'], item_count: 9 },
+    { id: '4', code: 'WSH', name: 'Washers', path: 'Fasteners / Washers', synonyms: [], item_count: 1 },
+    { id: '5', code: 'PWR', name: 'Power tools', path: 'Tools / Power tools', synonyms: ['drill driver'], item_count: 0 },
+  ];
+  it('puts the parser codes first, then text matches, at most three', () => {
+    const g = guessCategories('drill bit 3', cats, ['HNG']);
+    expect(g.map((c) => c.code)).toEqual(['HNG', 'DRL', 'PWR']);
+  });
+  it('matches plurals and synonyms, and returns nothing for an empty line', () => {
+    expect(guessCategories('hinge bag 1', cats)[0].code).toBe('HNG');
+    expect(guessCategories('allen bolt M3', cats)[0].code).toBe('SHC');
+    expect(guessCategories('', cats)).toEqual([]);
+    expect(guessCategories('zz 12', cats)).toEqual([]);
+  });
+});

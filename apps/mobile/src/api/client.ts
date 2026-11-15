@@ -67,8 +67,10 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
     });
   } catch (e: any) {
     clearTimeout(timer);
-    if (e?.name === 'AbortError') throw new ApiError(0, 'aborted', 'Request cancelled');
-    throw new ApiError(0, 'network', e?.message ?? 'Network error');
+    if (e?.name === 'AbortError') throw new ApiError(0, 'aborted', signal?.aborted ? 'Request cancelled' : 'The server took too long to answer');
+    // only a real transport failure is "cannot reach the server"; anything else (a body that could not be built) keeps its own message
+    const m = String(e?.message ?? 'Network error');
+    throw new ApiError(0, /network|internet|connect|offline|timed out|host|ssl|tls/i.test(m) ? 'network' : 'request', m);
   }
   clearTimeout(timer);
   const text = await res.text();
@@ -96,6 +98,7 @@ export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 404) return 'Not available on this server yet (404)';
     if (e.code === 'network') return 'Cannot reach the server';
+    if (e.code === 'request') return `Could not send the request: ${e.message}`;
     return e.message;
   }
   return (e as Error)?.message ?? 'Something went wrong';

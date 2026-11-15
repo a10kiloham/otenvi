@@ -3,7 +3,8 @@
  * (`GET /api/parse`) into category / params / quantity as a bonus. Bottom bar: Continue (Review:
  * category, parameters, more fields), Save and New… (the default: saves what was typed and starts
  * the next line, with a trailing number incremented) and Save and Finish (back to the container).
- * A row of recently used categories lets the user tag the line without leaving the screen.
+ * Under the line: the top three category guesses for the typed text, then the recently used
+ * categories; tapping one tags the line without leaving the screen.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
@@ -23,7 +24,7 @@ import { useSaveDraft } from '@/lib/save-item';
 import { space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { draftFromParsed, setDraft, useDraft, type Draft } from '@/store/draft';
-import { bumpCategoryUsage, recentCategories, usePlace } from '@/store/place';
+import { bumpCategoryUsage, guessCategories, recentCategories, usePlace } from '@/store/place';
 
 const EXAMPLES = ['M3x10 socket cap A2 x100', '10k 0603 1% x50', 'Drill bit 3', 'LM317 TO-220', 'Hinge bag 1'];
 const RECENT_LIMIT = 10;
@@ -47,6 +48,9 @@ export default function ManualScreen() {
   const categories = useCategories();
   const usage = usePlace((s) => s.categoryUsage);
   const recent = useMemo(() => recentCategories(categories.data ?? [], usage, RECENT_LIMIT), [categories.data, usage]);
+  // top three guesses from the typed text (parser codes, then name / synonym matches); recents follow, minus the guesses
+  const guesses = useMemo(() => guessCategories(q, categories.data ?? [], parsed.data && q.length > 1 ? parsed.data.categoryCodes : [], 3), [q, categories.data, parsed.data]);
+  const recentRest = useMemo(() => recent.filter((c) => !guesses.some((g) => g.id === c.id)), [recent, guesses]);
   const save = useSaveDraft();
   const pickCategory = useCategoryPicker();
   const cat = useMemo(() => {
@@ -105,7 +109,7 @@ export default function ManualScreen() {
   return (
     <Screen padded={false}>
       <KeyboardAvoid>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md }} keyboardShouldPersistTaps="handled" keyboardDismissMode="none">
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           {containerId ? (
             <Row>
               <Txt muted size={13}>Adding to</Txt>
@@ -134,22 +138,32 @@ export default function ManualScreen() {
             </View>
             {chosen ? <IconButton name="close-circle" size={20} color={t.muted} onPress={() => setChosen(null)} /> : <Ionicons name="chevron-forward" size={16} color={t.muted} />}
           </Pressable>
-          {recent.length ? (
+          {guesses.length ? (
+            <View style={{ gap: 4 }}>
+              <Txt muted size={12}>Suggested for this name</Txt>
+              <Row style={{ flexWrap: 'wrap' }} gap={6}>
+                {guesses.map((c) => (
+                  <Chip key={c.id} small icon="sparkles-outline" label={c.name} selected={chosen?.id === c.id} onPress={() => setChosen((cur) => (cur?.id === c.id ? null : c))} />
+                ))}
+              </Row>
+            </View>
+          ) : null}
+          {recentRest.length ? (
             <View style={{ gap: 4 }}>
               <Txt muted size={12}>Recently used</Txt>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} keyboardShouldPersistTaps="handled">
-                {recent.map((c) => (
+              <Row style={{ flexWrap: 'wrap' }} gap={6}>
+                {recentRest.map((c) => (
                   <Chip key={c.id} small label={c.name} selected={chosen?.id === c.id} onPress={() => setChosen((cur) => (cur?.id === c.id ? null : c))} />
                 ))}
-              </ScrollView>
+              </Row>
             </View>
-          ) : (
+          ) : !guesses.length ? (
             <Row style={{ flexWrap: 'wrap' }}>
               {EXAMPLES.map((e) => (
                 <Chip key={e} small muted label={e} onPress={() => setText(e)} />
               ))}
             </Row>
-          )}
+          ) : null}
           {parsed.data && q.length > 1 ? (
             <Card style={{ gap: 4 }}>
               <Txt size={13} weight="600" muted>Understood</Txt>
