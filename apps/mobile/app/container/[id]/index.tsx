@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
 import { displayCode } from '@inventory/shared';
 import { absUrl, errorMessage } from '@/api/client';
@@ -21,7 +21,7 @@ import { placeFromContainer } from '@/lib/place-ref';
 import { iconForKind, radius, space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { emptyDraft, setDraft } from '@/store/draft';
-import { setPlace } from '@/store/place';
+import { setLastViewedContainer, setPlace } from '@/store/place';
 
 export default function ContainerScreen() {
   const t = useTheme();
@@ -37,6 +37,7 @@ export default function ContainerScreen() {
   const [print, setPrint] = useState(false);
   const [scanUris, setScanUris] = useState<string[] | null>(null); // photos being turned into items
   const [photoBusy, setPhotoBusy] = useState(false);
+  useFocusEffect(useCallback(() => { if (id) setLastViewedContainer(id); }, [id])); // the app reopens here
 
   if (c.isLoading && !c.data) return <Screen><Loading /></Screen>;
   if (!c.data) return <Screen><Empty icon="alert-circle-outline" title="Container not found" hint={c.error ? errorMessage(c.error) : undefined} /></Screen>;

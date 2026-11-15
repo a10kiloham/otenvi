@@ -1,7 +1,10 @@
-/** Places: container tree browser with expand/collapse and counts. */
+/**
+ * Places: container tree browser with expand/collapse and counts. The app starts here and, on a cold
+ * start, reopens the container page that was open last.
+ */
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
@@ -9,7 +12,9 @@ import { useContainerTree } from '@/api/queries';
 import { Button, Empty, IconButton, Input, Loading, Row, Screen, Title, Txt } from '@/components/ui';
 import { flattenTree } from '@/lib/tree';
 import { iconForKind, space, useTheme } from '@/lib/theme';
-import { usePlace } from '@/store/place';
+import { placeStore, setLastViewedContainer, usePlace } from '@/store/place';
+
+let resumed = false; // once per app launch
 
 export default function PlacesScreen() {
   const t = useTheme();
@@ -20,6 +25,14 @@ export default function PlacesScreen() {
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const rows = useMemo(() => flattenTree(tree.data ?? [], open, filter), [tree.data, open, filter]);
+  useFocusEffect(useCallback(() => {
+    if (!resumed) {
+      resumed = true;
+      const last = placeStore.get().lastViewedContainerId;
+      if (last) { router.push({ pathname: '/container/[id]', params: { id: last } }); return; }
+    }
+    setLastViewedContainer(null); // back on the list: that is where we stopped
+  }, [router]));
   const toggle = (id: string) =>
     setOpen((s) => {
       const n = new Set(s);

@@ -31,6 +31,8 @@ export interface PlaceState {
   /** category id → how often it was chosen in the guided flow */
   categoryUsage: Record<string, number>;
   printOnSave: boolean;
+  /** container page that was open last (null: the Places list); the app reopens there */
+  lastViewedContainerId?: string | null;
   loaded: boolean;
 }
 
@@ -76,6 +78,12 @@ function persist() {
 
 export function setPlace(place: PlaceRef | null) {
   placeStore.set({ place });
+  persist();
+}
+
+export function setLastViewedContainer(id: string | null) {
+  if (placeStore.get().lastViewedContainerId === id) return;
+  placeStore.set({ lastViewedContainerId: id });
   persist();
 }
 
