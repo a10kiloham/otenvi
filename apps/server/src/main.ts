@@ -1,8 +1,10 @@
 import { buildApp } from './app.js';
+import { startLabelSummarySweeper } from './services/labelSummary.js';
 
 const { app, ctx } = await buildApp();
 try {
   await app.listen({ port: ctx.config.port, host: ctx.config.host });
+  startLabelSummarySweeper(ctx); // rewrites container label contents text after contents change
   app.log.info({ dataDir: ctx.config.dataDir, publicUrl: ctx.config.publicUrl, web: ctx.config.webDist ?? '(not built)' }, 'Workshop Inventory ready');
 } catch (err) {
   app.log.error(err);

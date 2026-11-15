@@ -12,6 +12,7 @@ import { getContainer } from '../services/containers.js';
 import { createItem, getItem, hydrateItem } from '../services/items.js';
 import { addPhoto, containerPhoto, deletePhoto, getPhotoRow, listPhotos, photoBuffers, photoFile, setMainPhoto } from '../services/photos.js';
 import { detectItems, suggestNameFromPhotos } from '../ai/index.js';
+import { contentsSnapshot, generateLabelSummary, storedSummary } from '../services/labelSummary.js';
 
 export const photoRoutes: Plugin = async (app, { ctx }) => {
   const { db } = ctx;
@@ -63,6 +64,19 @@ export const photoRoutes: Plugin = async (app, { ctx }) => {
     return { photo: await addPhoto(ctx, 'container', c.id, buf) };
   });
   app.delete('/api/containers/:id/photo', async (req) => { const ph = containerPhoto(ctx, container(p(req, 'id')).id); if (ph) deletePhoto(ctx, ph.id); return { ok: true }; });
+
+  // The AI-written contents text for the container's label (both lengths) and whether it matches the current contents.
+  app.get('/api/containers/:id/label-summary', async (req) => {
+    const c = container(p(req, 'id'));
+    const s = storedSummary(ctx, c.id);
+    return { summary: s, fresh: !!s && s.hash === contentsSnapshot(ctx, c).hash };
+  });
+  // Rewrite it now instead of waiting for the background sweep.
+  app.post('/api/containers/:id/label-summary', async (req) => {
+    const c = container(p(req, 'id'));
+    const s = await generateLabelSummary(ctx, c.id);
+    return { summary: s, fresh: !!s };
+  });
 
   // AI: create an item for every distinct thing visible in a photo of the container. Repeat with more
   // photos: names already recorded in the container are passed to the model and never created twice.

@@ -18,6 +18,7 @@ import { effectiveCategoryMeta, effectiveSchema } from './categories.js';
 import { getLabelSize } from './labelSizes.js';
 import { getBool, getSetting } from './settings.js';
 
+import { freshSummaryText, summaryTerms, variantForSize, type SummaryVariant } from './labelSummary.js';
 export type LabelKind = 'item' | 'container';
 
 export function parseKind(k: string): LabelKind {
@@ -88,15 +89,18 @@ export function itemLabelFields(ctx: Ctx, item: Item): LabelFields {
   };
 }
 
-export function containerLabelFields(ctx: Ctx, c: Container): LabelFields {
+export function containerLabelFields(ctx: Ctx, c: Container, variant: SummaryVariant = 'short'): LabelFields {
   const crumbs = containerCrumbs(ctx.db, c.id).filter((x) => x.id !== c.id);
-  const contents: LabelFields['contents'] = [];
+  let contents: LabelFields['contents'] = [];
   for (const l of (c.content_hint ?? '').split(/\r?\n|;/).map((t) => t.trim()).filter(Boolean)) contents.push({ text: l, qty: '' });
   const summary = containerSummary(ctx.db, c.id);
   // children by item count (the label shows "Bag 1 · Bag 2 · Bag 3"), then category groups by count
   for (const ch of [...summary.children].sort((a, b) => b.item_count - a.item_count)) contents.push({ text: ch.name, qty: String(ch.item_count), isChild: true });
   for (const g of summary.groups) contents.push({ text: g.label + (g.packages.length ? ' ' + g.packages.slice(0, 2).join('/') : ''), qty: String(g.count) });
   void firstLine;
+  // the AI-written contents text for this label size replaces the plain list while it matches the current contents
+  const written = freshSummaryText(ctx, c, variant);
+  if (written) contents = summaryTerms(written).map((text) => ({ text, qty: '' }));
   const ids = [...c.path_ids, c.id];
   const zoneRows = ids.length ? all<{ id: string; kind: string; zone_code: string | null }>(ctx.db, `SELECT id, kind, zone_code FROM containers WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids) : [];
   const byId = new Map(zoneRows.map((r) => [r.id, r]));
@@ -125,8 +129,9 @@ export function containerLabelFields(ctx: Ctx, c: Container): LabelFields {
 }
 
 export function labelFieldsFor(ctx: Ctx, kind: LabelKind, id: string, sizeId?: string): LabelFields {
-  const f = kind === 'item' ? itemLabelFields(ctx, mustItem(ctx, id)) : containerLabelFields(ctx, mustContainer(ctx, id));
-  f.size_name = resolveSize(ctx, kind, id, sizeId).name;
+  const size = resolveSize(ctx, kind, id, sizeId);
+  const f = kind === 'item' ? itemLabelFields(ctx, mustItem(ctx, id)) : containerLabelFields(ctx, mustContainer(ctx, id), variantForSize(size));
+  f.size_name = size.name;
   return f;
 }
 
