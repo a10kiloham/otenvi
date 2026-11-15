@@ -92,7 +92,7 @@ export function itemLabelFields(ctx: Ctx, item: Item): LabelFields {
 export function containerLabelFields(ctx: Ctx, c: Container, variant: SummaryVariant = 'short'): LabelFields {
   const crumbs = containerCrumbs(ctx.db, c.id).filter((x) => x.id !== c.id);
   let contents: LabelFields['contents'] = [];
-  for (const l of (c.content_hint ?? '').split(/\r?\n|;/).map((t) => t.trim()).filter(Boolean)) contents.push({ text: l, qty: '' });
+  for (const l of (c.content_hint ?? '').split(/\r?\n|;/).map((t) => t.trim()).filter((t) => t && t.toLowerCase() !== c.name.trim().toLowerCase())) contents.push({ text: l, qty: '' }); // a note that only repeats the name adds nothing
   const summary = containerSummary(ctx.db, c.id);
   // children by item count (the label shows "Bag 1 · Bag 2 · Bag 3"), then what is inside: the names the user typed, category groups for auto-named items
   for (const ch of [...summary.children].sort((a, b) => b.item_count - a.item_count)) contents.push({ text: ch.name, qty: String(ch.item_count), isChild: true });
