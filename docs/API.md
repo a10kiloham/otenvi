@@ -62,6 +62,12 @@ Types live in `packages/shared/src/types.ts` — **treat that file as the source
 | `PATCH /api/settings` `{key: value|null}` | null/empty removes |
 | `POST /api/settings/test/:provider` | `anthropic|google|openrouter|digikey|mouser|octopart|lcsc|rs|labelary` |
 | `GET /api/ai/spend` | today/week/month/all-time |
+| `GET /api/items/:id/photos` / `POST` | Any number of photos per item (multipart file, raw body or JSON `image_base64`); returns `Photo[]` (`{ id, url, is_main, created_at }`, main first). The first photo becomes the main one (`items.image_path`, used by list thumbnails); images stored via `/api/items/:id/image` are adopted on first listing |
+| `POST /api/items/:id/photos/:pid/main` | Make a photo the item's main photo |
+| `GET /api/photos/:id?w=` / `DELETE /api/photos/:id` | Photo file or cached thumbnail; deleting the main photo promotes the oldest remaining one |
+| `POST /api/items/:id/suggest-name` | AI reads up to 6 stored photos plus the current name → `NameSuggestion` (`suggested_name` null when the current name stands, `reason`, `confidence`, `category_path_guess`, `usage`). Changes nothing. 400 `no_photos`, 409 `no_api_key` |
+| `GET|POST|DELETE /api/containers/:id/photo` | One optional photo per container at every level (a new upload replaces it); also `photo` on `GET /api/containers/:id` |
+| `POST /api/containers/:id/items-from-photo` | Image (+ `provider`, `hint`, `dry_run=1`) → AI lists every distinct thing visible and one item is created per entry in that container (`source: 'photo'`, best-guess name or the category name when unsure, quantity estimate, confidence in `extra.detected`). Names already in the container are sent to the model and skipped, so repeat photos only add new things. Returns `ItemsFromPhotoResponse` (`detected[]` with `item` or `skipped`, `created`, `usage`) |
 | `GET /api/ai/models/:provider` | `anthropic|google|openrouter` → `{ provider, models: [{ id, name, context_length, input_per_m, output_per_m, image_per_k, vision, created }], source: 'provider'|'pricing-table', fetched_at, error? }`. USD per million tokens. OpenRouter's public catalogue needs no key; Anthropic/Google list once a key is set (prices from the pricing table); otherwise the ids with known prices. Cached 1 h in memory. Feeds the Settings → AI model autocomplete |
 | `GET|POST /api/printers`, `GET|PATCH|DELETE /api/printers/:id` | `Printer` |
 | `POST /api/printers/:id/test` / `GET /api/printers/:id/status` | (label milestone) |

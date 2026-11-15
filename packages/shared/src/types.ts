@@ -373,6 +373,48 @@ export interface IdentifyCandidate {
   notes: string;
 }
 
+/** A stored photo of an item (any number) or a container (one). `url` takes `?w=` for a thumbnail. */
+export interface Photo {
+  id: string;
+  owner_kind: 'item' | 'container';
+  owner_id: string;
+  url: string;
+  /** items: the photo shown in lists; containers: always true */
+  is_main: boolean;
+  created_at: string;
+}
+export interface AiUsage { input_tokens: number; output_tokens: number; cost_usd: number }
+/** `POST /api/items/:id/suggest-name`: a name proposed from all of the item's stored photos. */
+export interface NameSuggestion {
+  suggested_name: string | null;
+  current_name: string;
+  reason: string;
+  confidence: number;
+  category_path_guess: string | null;
+  photos_used: number;
+  provider: AiProviderId;
+  model: string;
+  usage: AiUsage;
+}
+/** One thing the model saw in a container photo, and the item created for it (null when skipped). */
+export interface DetectedItem {
+  name: string;
+  category_path: string | null;
+  quantity: number;
+  confidence: number;
+  notes: string;
+  item: Item | null;
+  skipped?: string;
+}
+/** `POST /api/containers/:id/items-from-photo` */
+export interface ItemsFromPhotoResponse {
+  detected: DetectedItem[];
+  created: number;
+  provider: AiProviderId;
+  model: string;
+  usage: AiUsage;
+}
+
 /** AI providers the server can call. OpenRouter fronts many vendors behind one key. */
 export type AiProviderId = 'anthropic' | 'google' | 'openrouter';
 export const AI_PROVIDERS: AiProviderId[] = ['anthropic', 'google', 'openrouter'];

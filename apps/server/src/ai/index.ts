@@ -14,7 +14,7 @@ import { downscaleForAi } from '../services/images.js';
 import { listCategories } from '../services/categories.js';
 import { cached } from '../suppliers/cache.js';
 import { estimateCost, pricingTable } from './pricing.js';
-import { categoryLines, classifySystemPrompt, classifyUserText, identifySystemPrompt, identifyUserText } from './prompt.js';
+import { categoryLines, classifySystemPrompt, classifyUserText, detectSystemPrompt, detectUserText, identifySystemPrompt, identifyUserText, suggestNameSystemPrompt, suggestNameUserText } from './prompt.js';
 import { asRecord, asString, asStringArray, clamp01, extractJsonObject } from './json.js';
 import { anthropicComplete } from './providers/anthropic.js';
 import { googleComplete } from './providers/google.js';
@@ -145,6 +145,69 @@ export async function identifyImage(ctx: Ctx, image: Buffer, opts: { provider?: 
 }
 
 /* ---------- classify fallback ---------- */
+
+/* ---------- everything in a container photo ---------- */
+
+export interface DetectedCandidate { name: string; category: Category | null; params: Record<string, unknown>; manufacturer: string | null; mpn: string | null; quantity: number; confidence: number; notes: string }
+export interface DetectResult { candidates: DetectedCandidate[]; provider: ProviderId; model: string; usage: { input_tokens: number; output_tokens: number; cost_usd: number } }
+
+function categoryFor(guess: string | null, cats: Category[]): Category | null {
+  if (!guess) return null;
+  const pathStr = matchCategoryPath(guess, cats).toLowerCase();
+  return cats.find((c) => c.path.toLowerCase() === pathStr) ?? null;
+}
+
+export function normaliseDetected(parsed: any, cats: Category[]): DetectedCandidate[] {
+  const list = Array.isArray(parsed?.items) ? parsed.items : Array.isArray(parsed?.candidates) ? parsed.candidates : Array.isArray(parsed) ? parsed : [];
+  const out: DetectedCandidate[] = [];
+  const seen = new Set<string>();
+  for (const c of list.slice(0, 60)) {
+    if (!c || typeof c !== 'object') continue;
+    const category = categoryFor(asString(c.category_path_guess ?? c.category ?? c.category_path), cats);
+    // "use a category or best guess": an entry without a usable name falls back to its category name
+    const name = asString(c.name) ?? asString(c.title) ?? category?.name ?? null;
+    if (!name) continue;
+    const key = name.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const q = Number(c.quantity);
+    out.push({
+      name: name.trim().slice(0, 120), category, params: asRecord(c.params_guess ?? c.params),
+      manufacturer: asString(c.manufacturer_guess ?? c.manufacturer), mpn: asString(c.mpn_guess ?? c.mpn),
+      quantity: Number.isFinite(q) && q > 0 ? Math.min(Math.round(q), 100000) : 1, confidence: clamp01(c.confidence, 0.5), notes: asString(c.notes) ?? '',
+    });
+  }
+  return out;
+}
+
+/** List every distinct thing visible in a photo of a container. `existing` names are told to the model so repeat photos add only new things. */
+export async function detectItems(ctx: Ctx, image: Buffer, opts: { provider?: string | null; hint?: string | null; containerName?: string | null; existing?: string[] } = {}): Promise<DetectResult> {
+  if (!image?.length) throw new HttpError(400, 'no image provided', 'bad_request');
+  const { provider, apiKey, model } = resolveProvider(ctx, opts.provider);
+  const jpeg = await downscaleForAi(image, 2000);
+  const cats = listCategories(ctx.db);
+  const run = await runCompletion(ctx, provider, { apiKey, model, system: detectSystemPrompt(categoryLines(cats)), text: detectUserText(opts), imageJpeg: jpeg, maxTokens: 8192, effort: 'medium', timeoutMs: 120_000 }, 'identify');
+  const candidates = normaliseDetected(extractJsonObject(run.result.text), cats);
+  if (!candidates.length) ctx.log.warn({ provider, text: run.result.text.slice(0, 300) }, 'detect: no items parsed');
+  return { candidates, provider, model: run.model, usage: { input_tokens: run.result.inputTokens, output_tokens: run.result.outputTokens, cost_usd: run.cost_usd } };
+}
+
+/* ---------- name suggestion from all photos of one item ---------- */
+
+export async function suggestNameFromPhotos(ctx: Ctx, item: { name: string; category_path?: string | null; manufacturer?: string | null; mpn?: string | null; notes?: string | null }, images: Buffer[], opts: { provider?: string | null } = {}): Promise<{ suggested_name: string | null; reason: string; confidence: number; category_path_guess: string | null; provider: ProviderId; model: string; usage: { input_tokens: number; output_tokens: number; cost_usd: number } }> {
+  if (!images.length) throw new HttpError(400, 'this item has no photos yet', 'no_photos');
+  const { provider, apiKey, model } = resolveProvider(ctx, opts.provider);
+  const cats = listCategories(ctx.db);
+  const run = await runCompletion(ctx, provider, { apiKey, model, system: suggestNameSystemPrompt(categoryLines(cats)), text: suggestNameUserText(item, images.length), images, maxTokens: 1024, effort: 'low' }, 'identify');
+  const j = extractJsonObject(run.result.text) ?? {};
+  const name = asString(j.suggested_name ?? j.name)?.trim().slice(0, 160) || null;
+  const guess = asString(j.category_path_guess ?? j.category);
+  return {
+    suggested_name: name, reason: asString(j.reason) ?? '', confidence: clamp01(j.confidence, name ? 0.5 : 0),
+    category_path_guess: guess ? categoryFor(guess, cats)?.path ?? null : null,
+    provider, model: run.model, usage: { input_tokens: run.result.inputTokens, output_tokens: run.result.outputTokens, cost_usd: run.cost_usd },
+  };
+}
 
 export function classifyCacheKey(part: Pick<NormalizedPart, 'description' | 'categoryHints'>): string {
   return createHash('sha1').update([part.description ?? '', ...(part.categoryHints ?? [])].join('|').toLowerCase()).digest('hex');

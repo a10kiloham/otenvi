@@ -1,21 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
 import { displayCode } from '@inventory/shared';
-import { errorMessage } from '@/api/client';
-import { endpoints } from '@/api/endpoints';
+import { absUrl, errorMessage } from '@/api/client';
+import { endpoints, imageFormData, imageHeaders } from '@/api/endpoints';
 import { invalidateContainers, useContainer, useContainerContents, useContainerKinds, useLabelSizes, useMoveContainerMutation } from '@/api/queries';
 import { ItemRow } from '@/components/ItemRow';
+import { ItemsFromPhotoSheet } from '@/components/ItemsFromPhotoSheet';
 import { LabelPreview } from '@/components/LabelPreview';
 import { PrintSheet } from '@/components/PrintSheet';
 import { WhereIsIt } from '@/components/WhereIsIt';
 import { Badge, Button, Card, Empty, IconButton, ListRow, Loading, Row, Screen, Section, Txt } from '@/components/ui';
 import { useContainerPicker } from '@/hooks/usePlacePicker';
 import { haptic } from '@/lib/haptics';
+import { choosePhotos } from '@/lib/pick-photo';
 import { placeFromContainer } from '@/lib/place-ref';
-import { iconForKind, space, useTheme } from '@/lib/theme';
+import { iconForKind, radius, space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { emptyDraft, setDraft } from '@/store/draft';
 import { setPlace } from '@/store/place';
@@ -32,6 +35,8 @@ export default function ContainerScreen() {
   const kinds = useContainerKinds();
   const sizes = useLabelSizes();
   const [print, setPrint] = useState(false);
+  const [scanUris, setScanUris] = useState<string[] | null>(null); // photos being turned into items
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   if (c.isLoading && !c.data) return <Screen><Loading /></Screen>;
   if (!c.data) return <Screen><Empty icon="alert-circle-outline" title="Container not found" hint={c.error ? errorMessage(c.error) : undefined} /></Screen>;
@@ -51,6 +56,17 @@ export default function ContainerScreen() {
     setDraft(d);
     router.push('/manual');
   };
+  // one optional photo of the container itself (any level: building, room, box)
+  const setPhoto = async (uris: string[]) => {
+    setPhotoBusy(true);
+    try { await endpoints.setContainerPhoto(k.id, imageFormData(uris[0])); invalidateContainers(qc, [k.id]); toast('Photo saved', { kind: 'success' }); }
+    catch (e) { toast(errorMessage(e), { kind: 'error' }); } finally { setPhotoBusy(false); }
+  };
+  const photoMenu = () =>
+    choosePhotos(k.photo ? `Photo of ${k.name}` : `Add a photo of ${k.name}`, (uris) => void setPhoto(uris), {
+      extra: k.photo ? [{ text: 'Remove photo', destructive: true, onPress: () => { void endpoints.deleteContainerPhoto(k.id).then(() => { invalidateContainers(qc, [k.id]); toast('Photo removed'); }).catch((e) => toast(errorMessage(e), { kind: 'error' })); } }] : [],
+    });
+  const itemsFromPhoto = () => choosePhotos(`Photograph what is in ${k.name}`, (uris) => setScanUris(uris), { multiple: true });
   const doMove = () =>
     pick(
       (p) => {
@@ -87,11 +103,20 @@ export default function ContainerScreen() {
               </Row>
             </View>
           </Row>
+          {k.photo ? (
+            <Pressable onPress={photoMenu} style={{ borderRadius: radius.lg, overflow: 'hidden', backgroundColor: t.elevated }}>
+              <Image source={{ uri: absUrl(`${k.photo.url}?w=960`) ?? undefined, headers: imageHeaders() }} style={{ width: '100%', height: 180 }} contentFit="cover" cachePolicy="memory-disk" />
+            </Pressable>
+          ) : null}
           {k.content_hint ? <Txt size={14} muted>{k.content_hint}</Txt> : null}
           <Txt muted size={12}>{k.summary.item_count} items here · {k.summary.subtree_item_count} in total</Txt>
           <Row style={{ marginTop: space.sm }}>
             <Button title="Add item here" icon="add" variant="primary" onPress={addHere} style={{ flex: 1 }} />
             <Button title="Print label" icon="print-outline" onPress={() => setPrint(true)} style={{ flex: 1 }} />
+          </Row>
+          <Row>
+            <Button title="Items from photo" icon="camera-outline" onPress={itemsFromPhoto} style={{ flex: 1.6 }} />
+            <Button title={k.photo ? 'Change photo' : 'Add photo'} icon="image-outline" onPress={photoMenu} loading={photoBusy} style={{ flex: 1 }} />
           </Row>
           <Row>
             <Button title="Move" icon="swap-horizontal" small onPress={doMove} style={{ flex: 1 }} />
@@ -150,6 +175,7 @@ export default function ContainerScreen() {
         </Section>
       </ScrollView>
       <PrintSheet visible={print} onClose={() => setPrint(false)} target={{ kind: 'container', id: k.id }} defaultSizeId={k.label_size_id ?? sizeId} />
+      <ItemsFromPhotoSheet containerId={k.id} containerName={k.name} uris={scanUris} onClose={() => { setScanUris(null); void contents.refetch(); }} />
     </Screen>
   );
 }

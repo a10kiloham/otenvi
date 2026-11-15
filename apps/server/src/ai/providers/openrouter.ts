@@ -4,7 +4,7 @@
  * the image goes as a data-URL `image_url` part. `usage: { include: true }` makes OpenRouter return the
  * exact USD charged, which `runCompletion` records instead of a table estimate.
  */
-import type { CompletionRequest, CompletionResult } from './types.js';
+import { requestImages, type CompletionRequest, type CompletionResult } from './types.js';
 
 export const OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
 /** attribution headers OpenRouter asks apps to send (shown on its activity page; no user data) */
@@ -12,7 +12,7 @@ export const OPENROUTER_APP_HEADERS = { 'HTTP-Referer': 'https://github.com/work
 
 export async function openrouterComplete(req: CompletionRequest): Promise<CompletionResult> {
   const content: any[] = [];
-  if (req.imageJpeg) content.push({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${req.imageJpeg.toString('base64')}` } });
+  for (const img of requestImages(req)) content.push({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${img.toString('base64')}` } });
   content.push({ type: 'text', text: req.text });
   const body: Record<string, unknown> = {
     model: req.model,

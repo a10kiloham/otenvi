@@ -6,7 +6,10 @@ import type {
   FieldRegistryEntry,
   IdentifyResponse,
   Item,
+  ItemsFromPhotoResponse,
   LabelSize,
+  NameSuggestion,
+  Photo,
   LookupResponse,
   ParamDef,
   ParsedQuery,
@@ -54,7 +57,7 @@ export interface ContainerSummary {
   subtree_item_count: number;
 }
 
-export type ContainerDetail = Container & { crumbs: ContainerCrumb[]; summary: ContainerSummary };
+export type ContainerDetail = Container & { crumbs: ContainerCrumb[]; summary: ContainerSummary; photo?: Photo | null };
 
 export interface ContainerContents {
   container: Container;
@@ -168,6 +171,16 @@ export const endpoints = {
   lookup: (query: string, hint?: string) => api<LookupResponse>('/api/lookup', { method: 'POST', body: { query, hint }, timeoutMs: 45000 }),
   identify: (form: FormData) => api<IdentifyResponse>('/api/identify', { method: 'POST', body: form, timeoutMs: 60000 }),
   identifyProviders: () => api<{ configured: string[] }>('/api/identify/providers'),
+
+  /* photos: several per item, one per container; AI helpers that work from them */
+  itemPhotos: (id: string) => api<Photo[]>(`/api/items/${id}/photos`),
+  addItemPhoto: (id: string, form: FormData) => api<Photo[]>(`/api/items/${id}/photos`, { method: 'POST', body: form, timeoutMs: 60000 }),
+  setMainPhoto: (itemId: string, photoId: string) => api<Photo[]>(`/api/items/${itemId}/photos/${photoId}/main`, { method: 'POST' }),
+  deletePhoto: (photoId: string) => api<{ ok: boolean }>(`/api/photos/${photoId}`, { method: 'DELETE' }),
+  suggestName: (id: string, provider?: string | null) => api<NameSuggestion>(`/api/items/${id}/suggest-name`, { method: 'POST', body: provider ? { provider } : {}, timeoutMs: 90000 }),
+  setContainerPhoto: (id: string, form: FormData) => api<{ photo: Photo }>(`/api/containers/${id}/photo`, { method: 'POST', body: form, timeoutMs: 60000 }),
+  deleteContainerPhoto: (id: string) => api<{ ok: boolean }>(`/api/containers/${id}/photo`, { method: 'DELETE' }),
+  itemsFromPhoto: (id: string, form: FormData) => api<ItemsFromPhotoResponse>(`/api/containers/${id}/items-from-photo`, { method: 'POST', body: form, timeoutMs: 150000 }),
 };
 
 /** URLs for images that <Image> loads directly (need the key header when configured). */

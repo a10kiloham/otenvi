@@ -2,12 +2,12 @@
  * Google Gemini provider over the REST API (no SDK). `responseMimeType: application/json` asks the
  * model for JSON directly; the shared parser still cleans the result.
  */
-import type { CompletionRequest, CompletionResult } from './types.js';
+import { requestImages, type CompletionRequest, type CompletionResult } from './types.js';
 
 export async function googleComplete(req: CompletionRequest): Promise<CompletionResult> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(req.model)}:generateContent?key=${encodeURIComponent(req.apiKey)}`;
   const parts: any[] = [];
-  if (req.imageJpeg) parts.push({ inlineData: { mimeType: 'image/jpeg', data: req.imageJpeg.toString('base64') } });
+  for (const img of requestImages(req)) parts.push({ inlineData: { mimeType: 'image/jpeg', data: img.toString('base64') } });
   parts.push({ text: req.text });
   const body = {
     systemInstruction: { parts: [{ text: req.system }] },

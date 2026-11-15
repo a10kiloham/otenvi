@@ -9,6 +9,7 @@ import { displayCode } from '@inventory/shared';
 import { absUrl, errorMessage } from '@/api/client';
 import { endpoints, imageHeaders } from '@/api/endpoints';
 import { invalidateItem, useItem, useItemLabelsEnabled, useMoveItemMutation, useQuantityMutation } from '@/api/queries';
+import { ItemPhotos } from '@/components/ItemPhotos';
 import { LabelPreview } from '@/components/LabelPreview';
 import { PrintSheet } from '@/components/PrintSheet';
 import { WhereIsIt } from '@/components/WhereIsIt';
@@ -117,6 +118,8 @@ export default function ItemScreen() {
             {it.min_quantity != null ? <Txt muted size={12} style={{ marginTop: 4 }}>min {it.min_quantity}{it.pack_quantity ? ` · pack ${it.pack_quantity}` : ''}</Txt> : null}
           </Card>
         </Section>
+
+        <ItemPhotos item={it} />
 
         <Section title="Where is it">
           <Card>

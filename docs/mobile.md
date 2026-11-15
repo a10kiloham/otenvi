@@ -9,6 +9,7 @@ Expo SDK 58 · expo-router · TypeScript. Package `@inventory/mobile`, bundle id
 apps/mobile/
   app/                 expo-router routes
     (tabs)/            find · scan · add (centre button) · places · settings
+    (photos)           container page: Items from photo (camera/library, repeatable; ItemsFromPhotoSheet lists what was created, remove/open) and one optional container photo; item page: ItemPhotos (several photos, viewer, make main/delete, AI name suggestion after upload); src/lib/pick-photo.ts
     review.tsx         Review before save (modal): header Save, bottom Save and New… / Save and Finish (back to the container)
     manual.tsx         "Add manually": the typed line is the item name (+ a category tapped in the recently-used row, newest first from the server's last_used); Continue → review, Save and New… (next sequence number pre-filled), Save and Finish (back to the container); container "Add item here" opens it
     guided/            category grid → subcategory → chip form (ranked by usage)

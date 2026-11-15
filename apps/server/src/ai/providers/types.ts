@@ -4,6 +4,8 @@ export interface CompletionRequest {
   system: string;
   text: string;
   imageJpeg?: Buffer;
+  /** further JPEG images after `imageJpeg` (several photos of one item) */
+  images?: Buffer[];
   maxTokens?: number;
   /** Anthropic effort level (OpenRouter: `reasoning.effort`; ignored by Google) */
   effort?: 'low' | 'medium' | 'high';
@@ -23,3 +25,8 @@ export interface CompletionResult {
 }
 
 export type CompleteFn = (req: CompletionRequest) => Promise<CompletionResult>;
+
+/** Every image of a request, in order. */
+export function requestImages(req: CompletionRequest): Buffer[] {
+  return [...(req.imageJpeg ? [req.imageJpeg] : []), ...(req.images ?? [])];
+}

@@ -5,6 +5,7 @@ import { containerSummary, containerTree, createContainer, deleteContainer, dele
 import { listItems, reindexItemsInContainers } from '../services/items.js';
 import { notFound } from '../lib/errors.js';
 import { one } from '../db/index.js';
+import { containerPhoto, deleteOwnerPhotos } from '../services/photos.js';
 
 const body = z.object({ name: z.string().optional(), kind: z.string().optional(), parent_id: zStrN, description: zStrN, content_hint: zStrN, label_size_id: zStrN, zone_code: zStrN, sort_order: z.coerce.number().optional(), tags: z.array(z.string()).optional(), extra: z.record(z.string(), z.unknown()).optional() }).loose();
 
@@ -30,12 +31,13 @@ export const containerRoutes: Plugin = async (app, { ctx }) => {
   app.get('/api/containers/:id', async (req) => {
     const c = getContainer(db, p(req, 'id'));
     if (!c) throw notFound('Container not found');
-    return { ...c, crumbs: containerCrumbs(db, c.id), summary: containerSummary(db, c.id) };
+    return { ...c, crumbs: containerCrumbs(db, c.id), summary: containerSummary(db, c.id), photo: containerPhoto(ctx, c.id) };
   });
   app.patch('/api/containers/:id', async (req) => updateContainer(db, p(req, 'id'), body.parse(req.body ?? {}) as any, reindex));
   app.delete('/api/containers/:id', async (req) => {
     const qs = q(req);
     deleteContainer(db, p(req, 'id'), { moveContentsTo: qs.move_to === undefined ? undefined : (qs.move_to === 'null' ? null : qs.move_to), force: qs.force === '1' }, reindex);
+    deleteOwnerPhotos(ctx, 'container', p(req, 'id'));
     return { ok: true };
   });
   app.post('/api/containers/:id/move', async (req) => {

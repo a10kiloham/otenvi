@@ -4,7 +4,7 @@
  * default on current models; we only set `output_config.effort` on models that accept it.
  */
 import Anthropic from '@anthropic-ai/sdk';
-import type { CompletionRequest, CompletionResult } from './types.js';
+import { requestImages, type CompletionRequest, type CompletionResult } from './types.js';
 
 export function supportsEffort(model: string): boolean {
   return /^claude-(fable|mythos|opus-5|opus-4-[6-9]|sonnet-5|sonnet-4-[6-9]|haiku-5)/.test(model);
@@ -13,7 +13,7 @@ export function supportsEffort(model: string): boolean {
 export async function anthropicComplete(req: CompletionRequest): Promise<CompletionResult> {
   const client = new Anthropic({ apiKey: req.apiKey, maxRetries: 1, timeout: req.timeoutMs ?? 90_000 });
   const content: Anthropic.ContentBlockParam[] = [];
-  if (req.imageJpeg) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: req.imageJpeg.toString('base64') } });
+  for (const img of requestImages(req)) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: img.toString('base64') } });
   content.push({ type: 'text', text: req.text });
   const params: Anthropic.MessageCreateParamsNonStreaming = {
     model: req.model,

@@ -20,6 +20,7 @@ import { ioRoutes } from './routes/io.js';
 import { labelRoutes } from './routes/labels.js';
 import { lookupRoutes } from './routes/lookup.js';
 import { identifyRoutes } from './routes/identify.js';
+import { photoRoutes } from './routes/photos.js';
 
 export async function buildApp(overrides: Partial<Config> = {}) {
   const config = loadConfig(overrides);
@@ -60,6 +61,7 @@ export async function buildApp(overrides: Partial<Config> = {}) {
   await app.register(labelRoutes, { ctx });
   await app.register(lookupRoutes, { ctx });
   await app.register(identifyRoutes, { ctx });
+  await app.register(photoRoutes, { ctx });
 
   if (config.webDist) {
     await app.register(fastifyStatic, { root: config.webDist, prefix: '/', wildcard: true, index: ['index.html'], maxAge: '1h', immutable: false, setHeaders: (res, p) => { if (p.includes('/assets/')) res.setHeader('cache-control', 'public, max-age=31536000, immutable'); } });

@@ -17,7 +17,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
   const env = (process.env.NODE_ENV as Config['env']) || 'development';
   const dataDir = overrides.dataDir ?? process.env.DATA_DIR ?? (env === 'production' ? '/data' : path.resolve(process.cwd(), '../../data'));
   fs.mkdirSync(dataDir, { recursive: true });
-  for (const sub of ['images', 'thumbs', 'imgcache', 'previews', 'backups', 'tmp', 'identify']) fs.mkdirSync(path.join(dataDir, sub), { recursive: true });
+  for (const sub of ['images', 'photos', 'thumbs', 'imgcache', 'previews', 'backups', 'tmp', 'identify']) fs.mkdirSync(path.join(dataDir, sub), { recursive: true });
   let secret = overrides.secret ?? process.env.INVENTORY_SECRET ?? '';
   if (!secret) {
     if (env === 'production') throw new Error('INVENTORY_SECRET is required (run scripts/gen-env.sh)');
