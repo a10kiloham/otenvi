@@ -57,9 +57,11 @@ export default function RootLayout() {
             <Stack.Screen name="guided/[categoryId]" options={{ title: 'Category' }} />
             <Stack.Screen name="picker/container" options={{ title: 'Choose container', presentation: 'modal' }} />
             <Stack.Screen name="picker/category" options={{ title: 'Choose category', presentation: 'modal' }} />
-            <Stack.Screen name="item/[id]/index" options={{ title: 'Item' }} />
+            {/* item and container pages draw their own back arrow (components/UpHeader): it goes up to the parent entry */}
+            <Stack.Screen name="item/[id]/index" options={{ title: 'Item', headerBackVisible: false }} />
             <Stack.Screen name="item/[id]/edit" options={{ title: 'Edit item', presentation: 'modal' }} />
-            <Stack.Screen name="container/[id]/index" options={{ title: 'Container' }} />
+            {/* going up to a parent that is not already underneath replaces this page; `up` makes that slide like a back */}
+            <Stack.Screen name="container/[id]/index" options={({ route }) => ({ title: 'Container', headerBackVisible: false, animationTypeForReplace: (route.params as { up?: string } | undefined)?.up ? 'pop' : 'push' })} />
             <Stack.Screen name="container/[id]/edit" options={{ title: 'Edit container', presentation: 'modal' }} />
             <Stack.Screen name="container/new" options={{ title: 'New container', presentation: 'modal' }} />
             <Stack.Screen name="lookup" options={{ title: 'Lookup', presentation: 'modal' }} />

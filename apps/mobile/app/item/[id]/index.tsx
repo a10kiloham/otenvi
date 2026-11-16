@@ -1,16 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { displayCode } from '@inventory/shared';
 import { absUrl, errorMessage } from '@/api/client';
 import { imageHeaders } from '@/api/endpoints';
-import { useItem, useItemLabelsEnabled, useMoveItemMutation, useQuantityMutation } from '@/api/queries';
+import { useContainerKinds, useItem, useItemLabelsEnabled, useMoveItemMutation, useQuantityMutation } from '@/api/queries';
 import { ItemPhotos } from '@/components/ItemPhotos';
 import { LabelPreview } from '@/components/LabelPreview';
 import { PrintSheet } from '@/components/PrintSheet';
+import { UpHeader } from '@/components/UpHeader';
 import { WhereIsIt } from '@/components/WhereIsIt';
 import { Badge, Button, Card, Cell, Chip, Empty, Group, IconButton, IconTile, Input, KV, Loading, Row, Screen, Section, Txt } from '@/components/ui';
 import { useDelete } from '@/hooks/useDelete';
@@ -20,6 +21,7 @@ import { fmtParam, fmtPrice, fmtQty, relTime } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { radius, space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
+import { UP_BACK, upTo } from '@/lib/up';
 
 export default function ItemScreen() {
   const t = useTheme();
@@ -34,10 +36,13 @@ export default function ItemScreen() {
   const itemLabels = useItemLabelsEnabled(); // labels go on containers unless the server setting says otherwise
   const [print, setPrint] = useState(false);
   const [setQty, setSetQty] = useState<string | null>(null);
+  const kinds = useContainerKinds();
 
-  if (item.isLoading && !item.data) return <Screen><Loading /></Screen>;
-  if (!item.data) return <Screen><Empty icon="alert-circle-outline" title="Item not found" hint={item.error ? errorMessage(item.error) : undefined} /></Screen>;
+  if (item.isLoading && !item.data) return <Screen><UpHeader up={UP_BACK} /><Loading /></Screen>;
+  if (!item.data) return <Screen><UpHeader up={UP_BACK} /><Empty icon="alert-circle-outline" title="Item not found" hint={item.error ? errorMessage(item.error) : undefined} /></Screen>;
   const it = item.data;
+  // the back arrow leads to the container this item is in; an item in no container just goes back
+  const box = it.container_id ? it.container_crumbs?.[it.container_crumbs.length - 1] : undefined;
   const schema = it.schema ?? [];
   const defFor = (k: string) => schema.find((d) => d.key === k);
   const img = it.image_url ?? (it.image_path ? `/api/items/${it.id}/image` : null);
@@ -63,7 +68,7 @@ export default function ItemScreen() {
 
   return (
     <Screen padded={false}>
-      <Stack.Screen options={{ title: 'Item', headerRight: () => <IconButton name="create-outline" onPress={edit} /> }} />
+      <UpHeader title="Item" up={box && box.id === it.container_id ? upTo(box, kinds.data) : UP_BACK} right={() => <IconButton name="create-outline" onPress={edit} />} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: 48 }}>
         <Row align="flex-start" gap={space.md}>
           {img ? (

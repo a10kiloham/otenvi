@@ -3,19 +3,20 @@
  * it), then what is inside. Rows show a name and one muted line; swipe a row left to delete it.
  */
 import { Image } from 'expo-image';
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { displayCode } from '@inventory/shared';
 import { absUrl, errorMessage } from '@/api/client';
-import { endpoints, imageFormData, imageHeaders } from '@/api/endpoints';
-import { invalidateContainers, useContainer, useContainerContents, useContainerKinds, useLabelSizes, useMoveContainerMutation } from '@/api/queries';
+import { endpoints, imageFormData, imageHeaders, type ContainerNode } from '@/api/endpoints';
+import { invalidateContainers, keys, useContainer, useContainerContents, useContainerKinds, useLabelSizes, useMoveContainerMutation } from '@/api/queries';
 import { ContainerRow, ItemRow } from '@/components/ItemRow';
 import { ItemsFromPhotoSheet } from '@/components/ItemsFromPhotoSheet';
 import { LabelPreview } from '@/components/LabelPreview';
 import { PrintSheet } from '@/components/PrintSheet';
 import { SwipeRow, closeSwipeRows, useSwipeScrollLock } from '@/components/SwipeRow';
+import { UpHeader } from '@/components/UpHeader';
 import { ActionTile, Button, Card, Cell, Empty, Group, IconButton, IconTile, Loading, Row, Screen, Section, Txt } from '@/components/ui';
 import { useDelete } from '@/hooks/useDelete';
 import { useContainerPicker } from '@/hooks/usePlacePicker';
@@ -24,10 +25,9 @@ import { choosePhotos } from '@/lib/pick-photo';
 import { placeFromContainer } from '@/lib/place-ref';
 import { radius, space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
+import { findInTree, kindLabel, upTo } from '@/lib/up';
 import { emptyDraft, setDraft } from '@/store/draft';
 import { setLastViewedContainer, setPlace } from '@/store/place';
-
-const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
 export default function ContainerScreen() {
   const t = useTheme();
@@ -47,9 +47,14 @@ export default function ContainerScreen() {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   useFocusEffect(useCallback(() => { if (id) setLastViewedContainer(id); }, [id])); // the app reopens here
+  // until this page's own data arrives, the tree already loaded by Places says what it is and what it is in
+  const known = useMemo(() => findInTree(qc.getQueryData<ContainerNode[]>(keys.containerTree), id), [qc, id]);
 
-  if (c.isLoading && !c.data) return <Screen><Loading /></Screen>;
-  if (!c.data) return <Screen><Empty icon="alert-circle-outline" title="Container not found" hint={c.error ? errorMessage(c.error) : undefined} /></Screen>;
+  if (!c.data) {
+    const header = <UpHeader title={known ? kindLabel(known.node.kind, kinds.data) : undefined} up={upTo(known ? known.parent : undefined, kinds.data)} />;
+    if (c.isLoading) return <Screen>{header}<Loading /></Screen>;
+    return <Screen>{header}<Empty icon="alert-circle-outline" title="Container not found" hint={c.error ? errorMessage(c.error) : undefined} /></Screen>;
+  }
   const k = c.data;
   const parents = k.crumbs.slice(0, -1);
   const parent = parents[parents.length - 1] ?? null;
@@ -60,7 +65,7 @@ export default function ContainerScreen() {
   const aspect = size ? size.width_in / size.height_in : 1;
   const items = contents.data?.items ?? [];
   const itemCount = contents.data?.total ?? k.summary.item_count;
-  const kindName = kinds.data?.find((x) => x.id === k.kind)?.name ?? cap(k.kind);
+  const kindName = kindLabel(k.kind, kinds.data);
   const total = k.summary.subtree_item_count;
 
   const open = (cid: string) => router.push({ pathname: '/container/[id]', params: { id: cid } });
@@ -105,7 +110,7 @@ export default function ContainerScreen() {
 
   return (
     <Screen padded={false}>
-      <Stack.Screen options={{ title: kindName, headerRight: () => <IconButton name="create-outline" onPress={edit} /> }} />
+      <UpHeader title={kindName} up={upTo(parent, kinds.data)} right={() => <IconButton name="create-outline" onPress={edit} />} />
       <ScrollView scrollEnabled={swipe.scrollEnabled} onScrollBeginDrag={closeSwipeRows} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={t.muted} />} contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: 48 }}>
         {k.photo ? (
           <Pressable onPress={photoMenu} style={{ borderRadius: radius.lg, overflow: 'hidden', backgroundColor: t.elevated, marginBottom: space.lg }}>

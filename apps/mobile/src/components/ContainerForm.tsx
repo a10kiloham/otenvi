@@ -4,6 +4,7 @@ import { useContainerKinds, useLabelSizes } from '@/api/queries';
 import { Card, Cell, Chip, Field, Group, IconTile, Input, Section, Txt } from '@/components/ui';
 import { useContainerPicker } from '@/hooks/usePlacePicker';
 import { space } from '@/lib/theme';
+import { kindLabel } from '@/lib/up';
 
 export interface ContainerFormValue {
   name: string;
@@ -32,7 +33,7 @@ export function ContainerForm({ value, onChange, lockParent }: { value: Containe
         <Field label="Kind">
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
             {(kinds.data ?? []).map((k) => (
-              <Chip key={k.id} small label={k.name} selected={value.kind === k.id} onPress={() => set({ kind: k.id })} />
+              <Chip key={k.id} small label={kindLabel(k.id, kinds.data)} selected={value.kind === k.id} onPress={() => set({ kind: k.id })} />
             ))}
           </ScrollView>
         </Field>
