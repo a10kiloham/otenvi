@@ -1,53 +1,49 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React from 'react';
 import { View } from 'react-native';
 import type { Item, SearchResult } from '@inventory/shared';
 import { imageHeaders } from '@/api/endpoints';
 import { thumbUrl } from '@/api/client';
-import { crumbsText, fmtQty } from '@/lib/format';
-import { radius, useTheme } from '@/lib/theme';
-import { Badge, ListRow, Txt } from './ui';
+import { contentsLine, itemLine } from '@/lib/format';
+import { iconForKind, useTheme } from '@/lib/theme';
+import { Badge, Cell, IconTile } from './ui';
 
 export type RowItem = SearchResult | Item;
+export { contentsLine, itemLine };
 
 function isSearchResult(x: RowItem): x is SearchResult {
   return 'match' in x;
 }
 
-export function Thumb({ uri, size = 44, placeholder = 'cube-outline' }: { uri: string | null; size?: number; placeholder?: string }) {
+export function Thumb({ uri, size = 40, icon = 'pricetag-outline' }: { uri: string | null; size?: number; icon?: keyof typeof Ionicons.glyphMap }) {
   const t = useTheme();
+  if (!uri) return <IconTile name={icon} size={size} tone="muted" />;
   return (
-    <View style={{ width: size, height: size, borderRadius: radius.sm, backgroundColor: t.elevated, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-      {uri ? <Image source={{ uri, headers: imageHeaders() }} style={{ width: size, height: size }} contentFit="cover" cachePolicy="memory-disk" transition={100} /> : <Txt muted size={size * 0.4}>{placeholder === 'cube-outline' ? '▣' : '?'}</Txt>}
+    <View style={{ width: size, height: size, borderRadius: 10, backgroundColor: t.elevated, overflow: 'hidden' }}>
+      <Image source={{ uri, headers: imageHeaders() }} style={{ width: size, height: size }} contentFit="cover" cachePolicy="memory-disk" transition={100} />
     </View>
   );
 }
 
-export function ItemRow({ item, onPress, onPressIn, showLocation = true }: { item: RowItem; onPress: () => void; onPressIn?: () => void; showLocation?: boolean }) {
-  const t = useTheme();
-  const crumbs = isSearchResult(item) ? item.container?.path : item.container_crumbs;
-  const location = showLocation ? crumbsText(crumbs) : undefined;
-  const sub = [location, isSearchResult(item) && item.why ? item.why : null].filter(Boolean).join(' · ');
+/** An item in a list: its name and one muted line. */
+export function ItemRow({ item, onPress, onPressIn, showLocation = true, flat }: { item: RowItem; onPress: () => void; onPressIn?: () => void; showLocation?: boolean; flat?: boolean }) {
   const match = isSearchResult(item) ? item.match : null;
   const img = thumbUrl(isSearchResult(item) ? item.image_url : item.image_url ?? (item.image_path ? `/api/items/${item.id}/image` : null));
   return (
-    <ListRow
+    <Cell
+      flat={flat}
       onPress={onPress}
       onPressIn={onPressIn}
       title={item.name}
-      subtitle={sub || undefined}
-      left={
-        <View style={{ alignItems: 'center', gap: 2 }}>
-          <Thumb uri={img} />
-        </View>
-      }
-      right={
-        <View style={{ alignItems: 'flex-end', gap: 3 }}>
-          {item.primary_value ? <Txt weight="700" size={15} color={t.accent}>{item.primary_value}</Txt> : null}
-          <Txt muted size={13}>{fmtQty(item.quantity, item.quantity_unit)}</Txt>
-          {match && match !== 'text' ? <Badge text={match === 'exact' ? 'exact' : 'close'} tone={match === 'exact' ? 'success' : 'accent'} /> : null}
-        </View>
-      }
+      subtitle={itemLine(item, showLocation) || undefined}
+      left={<Thumb uri={img} />}
+      right={match && match !== 'text' ? <Badge text={match === 'exact' ? 'exact' : 'close'} tone={match === 'exact' ? 'success' : 'muted'} /> : undefined}
     />
   );
+}
+
+/** A container in a list: its name and one line with part of its contents. */
+export function ContainerRow({ container, onPress, left }: { container: { name: string; kind: string; contents?: string[] | null; content_hint?: string | null }; onPress: () => void; left?: React.ReactNode }) {
+  return <Cell onPress={onPress} title={container.name} subtitle={contentsLine(container) || undefined} left={left ?? <IconTile name={iconForKind(container.kind) as keyof typeof Ionicons.glyphMap} />} />;
 }

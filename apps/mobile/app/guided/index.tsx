@@ -28,7 +28,7 @@ export default function GuidedIndex() {
         {cats.isLoading ? <Loading /> : null}
         <CategoryGrid categories={top} childCounts={childCounts} onPick={(c) => { bumpCategoryUsage(c.id); router.push({ pathname: '/guided/[categoryId]', params: { categoryId: c.id } }); }} />
         <View style={{ marginTop: space.md }}>
-          <Button title="No category — just fields" icon="create-outline" onPress={() => router.push({ pathname: '/guided/[categoryId]', params: { categoryId: 'none', form: '1' } })} />
+          <Button title="No category" icon="create-outline" onPress={() => router.push({ pathname: '/guided/[categoryId]', params: { categoryId: 'none', form: '1' } })} />
         </View>
       </ScrollView>
     </Screen>

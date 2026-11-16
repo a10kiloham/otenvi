@@ -116,7 +116,7 @@ function CardView({ card, best, onPress }: { card: LookupCard; best: boolean; on
       <View style={{ width: 64, height: 64, borderRadius: radius.sm, backgroundColor: '#fff', overflow: 'hidden' }}>
         {card.imageUrl ? <Image source={{ uri: thumbUrl(card.imageUrl) ?? undefined, headers: imageHeaders() }} style={{ width: 64, height: 64 }} contentFit="contain" /> : null}
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <Txt weight="700" numberOfLines={1} style={{ flex: 1 }}>{card.mpn ?? p0?.supplierPartNumber ?? card.description}</Txt>
           {best ? <Badge text="best" tone="accent" /> : null}
@@ -129,8 +129,8 @@ function CardView({ card, best, onPress }: { card: LookupCard; best: boolean; on
         </Row>
         {params.length ? <Txt size={12} muted numberOfLines={1}>{params.map(([k, v]) => `${k}: ${String(v)}`).join('  ')}</Txt> : null}
         <Row style={{ justifyContent: 'space-between' }}>
-          {card.classified?.categoryPath ? <Txt size={12} color={t.accent} numberOfLines={1} style={{ flex: 1 }}>{card.classified.categoryPath}</Txt> : <View />}
-          {p0?.unitPrice != null ? <Txt size={13} weight="600">{fmtPrice(p0.unitPrice, p0.currency, p0.priceBreaks?.[0]?.qty)}</Txt> : null}
+          {card.classified?.categoryPath ? <Txt size={12} muted numberOfLines={1} style={{ flex: 1 }}>{card.classified.categoryPath}</Txt> : <View />}
+          {p0?.unitPrice != null ? <Txt size={13} weight="600" style={{ flexShrink: 0 }}>{fmtPrice(p0.unitPrice, p0.currency, p0.priceBreaks?.[0]?.qty)}</Txt> : null}
         </Row>
       </View>
     </Pressable>

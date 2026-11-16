@@ -12,11 +12,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { KeyboardAvoid } from '@/components/KeyboardAvoid';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { nextInSequence, typedName, type Category } from '@inventory/shared';
 import { endpoints } from '@/api/endpoints';
 import { useCategories, useContainer } from '@/api/queries';
-import { Button, Card, Chip, IconButton, Input, Row, Screen, Txt } from '@/components/ui';
+import { BottomBar, Button, Card, Chip, IconButton, Input, Row, Screen, Txt } from '@/components/ui';
 import { useDebounced } from '@/hooks/useDebounced';
 import { useCategoryPicker } from '@/hooks/usePlacePicker';
 import { fmtSI } from '@/lib/format';
@@ -32,7 +31,6 @@ const RECENT_LIMIT = 10;
 export default function ManualScreen() {
   const t = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { text: initialText } = useLocalSearchParams<{ text?: string }>();
   const draft = useDraft();
   const place = usePlace((s) => s.place);
@@ -112,16 +110,16 @@ export default function ManualScreen() {
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           {containerId ? (
             <Row>
-              <Txt muted size={13}>Adding to</Txt>
+              <Txt muted size={13} style={{ flexShrink: 0 }}>Adding to</Txt>
               <Txt weight="600" size={13} numberOfLines={1} style={{ flex: 1 }}>{container.data?.name ?? '…'}</Txt>
-              {saved > 0 ? <Chip small muted label={`${saved} saved`} /> : null}
+              {saved > 0 ? <Chip small muted label={`${saved} saved`} style={{ flexShrink: 0 }} /> : null}
             </Row>
           ) : saved > 0 ? <Chip small muted label={`${saved} saved`} style={{ alignSelf: 'flex-start' }} /> : null}
           <Input
             ref={inputRef}
             value={text}
             onChangeText={setText}
-            placeholder="Item name, e.g. Drill bit 3 or M3x10 socket cap A2 x100"
+            placeholder="What is it? e.g. Drill bit 3"
             autoFocus
             autoCapitalize="sentences"
             autoCorrect={false}
@@ -167,7 +165,7 @@ export default function ManualScreen() {
           {parsed.data && q.length > 1 ? (
             <Card style={{ gap: 4 }}>
               <Txt size={13} weight="600" muted>Understood</Txt>
-              <Txt>{cat ? cat.path : parsed.data.categoryCodes.length ? parsed.data.categoryCodes.join(', ') : 'No category detected — saved under the typed name'}</Txt>
+              <Txt>{cat ? cat.path : parsed.data.categoryCodes.length ? parsed.data.categoryCodes.join(', ') : 'No category detected. It is saved under the name you typed.'}</Txt>
               <Row style={{ flexWrap: 'wrap' }}>
                 {Object.entries(parsed.data.params).map(([k, v]) => (
                   <Chip key={k} small label={`${k}: ${fmtSI(v.value, v.unit)}`} />
@@ -184,11 +182,13 @@ export default function ManualScreen() {
           ) : null}
           <Txt muted size={12} style={{ textAlign: 'center', color: t.muted }}>The line is the item's name. Continue to set parameters and more fields.</Txt>
         </ScrollView>
-        <View style={{ padding: space.lg, paddingBottom: insets.bottom + space.md, backgroundColor: t.bg, borderTopWidth: 1, borderTopColor: t.border, flexDirection: 'row', gap: space.sm }}>
-          <Button title="Continue" icon="options-outline" disabled={!canSave} onPress={() => void onContinue()} style={{ flex: 1 }} />
-          <Button title="Save and New…" icon="add" variant="primary" disabled={!canSave} loading={saving} onPress={() => { if (canSave) void onSave('new'); else toast('Type a name first', { kind: 'info' }); }} style={{ flex: 1.5 }} />
-          <Button title="Save and Finish" icon="checkmark-done-outline" disabled={!canSave} onPress={() => void onSave('finish')} style={{ flex: 1.3 }} />
-        </View>
+        <BottomBar>
+          <Button title="Save and New…" icon="add" variant="primary" disabled={!canSave} loading={saving} onPress={() => { if (canSave) void onSave('new'); else toast('Type a name first', { kind: 'info' }); }} />
+          <Row>
+            <Button title="Continue" icon="options-outline" disabled={!canSave} onPress={() => void onContinue()} style={{ flex: 1 }} />
+            <Button title="Save and Finish" icon="checkmark-done-outline" disabled={!canSave} onPress={() => void onSave('finish')} style={{ flex: 1 }} />
+          </Row>
+        </BottomBar>
       </KeyboardAvoid>
     </Screen>
   );

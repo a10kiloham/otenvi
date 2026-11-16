@@ -8,8 +8,10 @@ import type { SearchResult } from '@inventory/shared';
 import { ApiError, errorMessage } from '@/api/client';
 import { endpoints } from '@/api/endpoints';
 import { keys, useRecentItems } from '@/api/queries';
-import { ItemRow } from '@/components/ItemRow';
-import { Chip, Empty, IconButton, Input, Loading, Row, Screen, Txt } from '@/components/ui';
+import { ItemRow, type RowItem } from '@/components/ItemRow';
+import { SwipeRow, closeSwipeRows, useSwipeScrollLock } from '@/components/SwipeRow';
+import { Chip, Empty, IconButton, Input, Loading, Row, Screen, Title, Txt } from '@/components/ui';
+import { useDelete } from '@/hooks/useDelete';
 import { useDebounced } from '@/hooks/useDebounced';
 import { space, useTheme } from '@/lib/theme';
 
@@ -40,6 +42,13 @@ export default function FindScreen() {
     retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 1,
   });
   const recent = useRecentItems(40);
+  const del = useDelete();
+  const swipe = useSwipeScrollLock();
+  const row = (item: RowItem) => (
+    <SwipeRow resetKey={item.id} bg={t.bg} onSwipeChange={swipe.onSwipeChange} onDelete={() => del.deleteItem({ id: item.id, name: item.name, container_id: 'match' in item ? item.container?.id : item.container_id })}>
+      <ItemRow flat item={item} onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })} onPressIn={() => qc.prefetchQuery({ queryKey: keys.item(item.id), queryFn: () => endpoints.item(item.id) })} />
+    </SwipeRow>
+  );
 
   useEffect(() => {
     setFacet(null);
@@ -51,12 +60,13 @@ export default function FindScreen() {
 
   return (
     <Screen padded={false} style={{ paddingTop: insets.top }}>
-      <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm, gap: space.sm }}>
+      <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm, gap: space.md }}>
+        <Title large>Find</Title>
         <Row>
           <Input
             value={text}
             onChangeText={setText}
-            placeholder="Search: 10k 0603, M3x10, LM317, 1GD4Z…"
+            placeholder="Name, value, part number or code"
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="search"
@@ -75,8 +85,7 @@ export default function FindScreen() {
         ) : null}
         {search.data && !showRecent ? (
           <Row style={{ justifyContent: 'space-between' }}>
-            <Txt muted size={12}>{search.data.total} results · {search.data.took_ms} ms{search.isFetching ? ' · updating' : ''}</Txt>
-            {search.data.containers.length ? <Txt muted size={12}>{search.data.containers.length} containers</Txt> : null}
+            <Txt muted size={12} numberOfLines={1}>{search.data.total} result{search.data.total === 1 ? '' : 's'}{search.isFetching ? ' · updating' : ''}</Txt>
           </Row>
         ) : null}
       </View>
@@ -88,10 +97,13 @@ export default function FindScreen() {
           <FlashList
             data={recent.data?.items ?? []}
             keyExtractor={(it) => it.id}
-            ListHeaderComponent={<Txt muted size={12} weight="600" style={{ paddingHorizontal: space.lg, paddingVertical: 6, textTransform: 'uppercase' }}>Recently added</Txt>}
-            renderItem={({ item }) => <ItemRow item={item} onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })} onPressIn={() => qc.prefetchQuery({ queryKey: keys.item(item.id), queryFn: () => endpoints.item(item.id) })} />}
-            ListEmptyComponent={<Empty title="No items yet" hint="Use Add to scan a bag or type a part." />}
-            contentContainerStyle={{ paddingBottom: 90 }}
+            scrollEnabled={swipe.scrollEnabled}
+            onScrollBeginDrag={closeSwipeRows}
+            keyboardDismissMode="on-drag"
+            ListHeaderComponent={<Txt muted size={13} weight="600" style={{ paddingHorizontal: space.lg, paddingVertical: 6, textTransform: 'uppercase', letterSpacing: 0.6 }}>Recently added</Txt>}
+            renderItem={({ item }) => row(item)}
+            ListEmptyComponent={<Empty title="No items yet" hint="Open a place and tap Add item." />}
+            contentContainerStyle={{ paddingBottom: 40 }}
           />
         )
       ) : (
@@ -99,21 +111,23 @@ export default function FindScreen() {
           data={results}
           keyExtractor={(it) => it.id}
           keyboardShouldPersistTaps="handled"
-          renderItem={({ item }) => <ItemRow item={item} onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })} onPressIn={() => qc.prefetchQuery({ queryKey: keys.item(item.id), queryFn: () => endpoints.item(item.id) })} />}
+          keyboardDismissMode="on-drag"
+          scrollEnabled={swipe.scrollEnabled}
+          onScrollBeginDrag={closeSwipeRows}
+          renderItem={({ item }) => row(item)}
           ListHeaderComponent={
             search.data?.containers.length ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: space.lg, paddingBottom: space.sm }}>
                 {search.data.containers.map((c) => (
-                  <Chip key={c.id} small icon="cube-outline" label={`${c.name} · ${c.item_count}`} onPress={() => router.push({ pathname: '/container/[id]', params: { id: c.id } })} />
+                  <Chip key={c.id} small icon="cube-outline" label={c.name} onPress={() => router.push({ pathname: '/container/[id]', params: { id: c.id } })} />
                 ))}
               </ScrollView>
             ) : null
           }
           ListEmptyComponent={search.isLoading ? <Loading /> : search.data ? <Empty icon="search-outline" title="Nothing matches" hint={search.data.parsed.categoryCodes.length ? `Looked in ${search.data.parsed.categoryCodes.join(', ')}` : 'Try a value, package, part number or short code.'} /> : null}
-          contentContainerStyle={{ paddingBottom: 90 }}
+          contentContainerStyle={{ paddingBottom: 40 }}
         />
       )}
-      <View style={{ position: 'absolute', right: 0, bottom: 0, width: 0, height: 0, backgroundColor: t.bg }} />
     </Screen>
   );
 }

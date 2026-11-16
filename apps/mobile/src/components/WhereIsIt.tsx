@@ -19,16 +19,16 @@ export function WhereIsIt({ crumbs, item }: { crumbs: ContainerCrumb[] | null | 
         <Pressable key={c.id} onPress={() => router.push({ pathname: '/container/[id]', params: { id: c.id } })} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 6, paddingLeft: i * 14, opacity: pressed ? 0.6 : 1 })}>
           <Ionicons name={i === 0 ? (iconForKind(c.kind) as any) : 'return-down-forward-outline'} size={16} color={t.muted} />
           {i > 0 ? <Ionicons name={iconForKind(c.kind) as any} size={16} color={t.muted} /> : null}
-          <Txt weight={i === list.length - 1 ? '700' : '500'}>{c.name}</Txt>
-          <Txt mono muted size={12}>{displayCode('container', c.short_code)}</Txt>
+          <Txt weight={i === list.length - 1 ? '700' : '500'} numberOfLines={1}>{c.name}</Txt>
+          <Txt mono muted size={12} style={{ flexShrink: 0 }}>{displayCode('container', c.short_code)}</Txt>
         </Pressable>
       ))}
       {item ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 6, paddingLeft: list.length * 14 }}>
-          <Ionicons name="return-down-forward-outline" size={16} color={t.accent} />
+          <Ionicons name="return-down-forward-outline" size={16} color={t.muted} />
           <Ionicons name="pricetag-outline" size={16} color={t.accent} />
-          <Txt weight="700" color={t.accent} numberOfLines={1} style={{ flexShrink: 1 }}>{item.name}</Txt>
-          <Txt mono muted size={12}>{displayCode('item', item.short_code)}</Txt>
+          <Txt weight="700" numberOfLines={1}>{item.name}</Txt>
+          <Txt mono muted size={12} style={{ flexShrink: 0 }}>{displayCode('item', item.short_code)}</Txt>
         </View>
       ) : null}
     </View>

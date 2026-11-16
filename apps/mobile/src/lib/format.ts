@@ -1,4 +1,4 @@
-import { displayParam, formatSI, type ContainerCrumb, type ParamDef } from '@inventory/shared';
+import { displayParam, formatSI, type ContainerCrumb, type Item, type ParamDef, type SearchResult } from '@inventory/shared';
 
 export function fmtParam(key: string, value: unknown, def?: ParamDef): string {
   try {
@@ -55,4 +55,21 @@ export function relTime(iso: string | null | undefined): string {
   const h = Math.round(m / 60);
   if (h < 48) return `${h} h ago`;
   return new Date(iso).toLocaleDateString();
+}
+
+/** The one muted line under an item's name in a list: where it is (when asked), its key value and how many. */
+export function itemLine(item: SearchResult | Item, showLocation: boolean): string {
+  const crumbs = 'match' in item ? item.container?.path : item.container_crumbs;
+  const name = item.name.toLowerCase();
+  const value = item.primary_value && !name.includes(item.primary_value.toLowerCase()) ? item.primary_value : null;
+  const qty = item.quantity !== 1 ? `×${fmtQty(item.quantity, item.quantity_unit)}` : null;
+  return [showLocation ? crumbsText(crumbs) : null, value, qty].filter(Boolean).join(' · ');
+}
+
+/** The one muted line under a container's name in a list: a few of the things inside. */
+export function contentsLine(c: { contents?: string[] | null; content_hint?: string | null }): string {
+  const list = (c.contents ?? []).filter(Boolean);
+  if (list.length) return list.join(', ');
+  // no list at all means data from before the server sent one: say nothing rather than a wrong "Empty"
+  return c.content_hint?.trim() || (c.contents ? 'Empty' : '');
 }

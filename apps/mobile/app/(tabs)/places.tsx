@@ -1,6 +1,7 @@
 /**
- * Places: container tree browser with expand/collapse and counts. The app starts here and, on a cold
- * start, reopens the container page that was open last.
+ * Places: the container tree. Each row is a name and one line of what is inside; tap to open, tap the
+ * arrow to expand, swipe left to delete. The app starts here and, on a cold start, reopens the
+ * container page that was open last.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -8,8 +9,12 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
+import type { ContainerNode } from '@/api/endpoints';
 import { useContainerTree } from '@/api/queries';
-import { Button, Empty, IconButton, Input, Loading, Row, Screen, Title, Txt } from '@/components/ui';
+import { contentsLine } from '@/components/ItemRow';
+import { SwipeRow, closeSwipeRows, useSwipeScrollLock } from '@/components/SwipeRow';
+import { Button, Empty, IconTile, Input, Loading, Row, Screen, Title, Txt } from '@/components/ui';
+import { useDelete } from '@/hooks/useDelete';
 import { flattenTree } from '@/lib/tree';
 import { iconForKind, space, useTheme } from '@/lib/theme';
 import { placeStore, setLastViewedContainer, usePlace } from '@/store/place';
@@ -22,9 +27,18 @@ export default function PlacesScreen() {
   const insets = useSafeAreaInsets();
   const tree = useContainerTree();
   const place = usePlace((s) => s.place);
+  const del = useDelete();
+  const swipe = useSwipeScrollLock();
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const [refreshing, setRefreshing] = useState(false);
   const rows = useMemo(() => flattenTree(tree.data ?? [], open, filter), [tree.data, open, filter]);
+  const names = useMemo(() => {
+    const m = new Map<string, string>();
+    const walk = (list: ContainerNode[]) => { for (const n of list) { m.set(n.id, n.name); walk(n.children ?? []); } };
+    walk(tree.data ?? []);
+    return m;
+  }, [tree.data]);
   useFocusEffect(useCallback(() => {
     if (!resumed) {
       resumed = true;
@@ -39,41 +53,54 @@ export default function PlacesScreen() {
       n.has(id) ? n.delete(id) : n.add(id);
       return n;
     });
+  const refresh = async () => {
+    setRefreshing(true);
+    try { await tree.refetch(); } finally { setRefreshing(false); }
+  };
 
   return (
     <Screen padded={false} style={{ paddingTop: insets.top }}>
-      <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm, gap: space.sm }}>
+      <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.md, gap: space.md }}>
         <Row style={{ justifyContent: 'space-between' }}>
-          <Title>Places</Title>
-          <Row>
-            <IconButton name="refresh" onPress={() => tree.refetch()} />
-            <Button title="New" icon="add" small variant="primary" onPress={() => router.push('/container/new')} />
-          </Row>
+          <Title large>Places</Title>
+          <Button title="New" icon="add" small variant="primary" onPress={() => router.push('/container/new')} />
         </Row>
-        <Input value={filter} onChangeText={setFilter} placeholder="Filter containers" autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" />
+        <Input value={filter} onChangeText={setFilter} placeholder="Search places" autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" />
       </View>
       {tree.isLoading && !tree.data ? <Loading /> : null}
       <FlashList
         data={rows}
         keyExtractor={(r) => r.node.id}
-        renderItem={({ item: r }) => (
-          <Pressable onPress={() => router.push({ pathname: '/container/[id]', params: { id: r.node.id } })} onLongPress={() => r.hasKids && toggle(r.node.id)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingRight: space.lg, paddingLeft: space.lg + r.depth * 18, gap: 8, backgroundColor: pressed ? t.elevated : place?.id === r.node.id ? t.chipSelected : 'transparent' })}>
-            <Pressable hitSlop={10} onPress={() => toggle(r.node.id)} disabled={!r.hasKids} style={{ width: 22 }}>
-              {r.hasKids ? <Ionicons name={r.open ? 'chevron-down' : 'chevron-forward'} size={16} color={t.muted} /> : null}
-            </Pressable>
-            <Ionicons name={iconForKind(r.node.kind) as any} size={20} color={t.accent} />
-            <View style={{ flex: 1 }}>
-              <Txt weight="600" numberOfLines={1}>{r.node.name}</Txt>
-              <Txt muted size={12} numberOfLines={1}>{[r.node.content_hint, r.node.zone_code && !['building', 'room', 'workspace', 'vehicle'].includes(r.node.kind) ? `zone ${r.node.zone_code}` : null].filter(Boolean).join(' · ') || r.node.kind}</Txt>
-            </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Txt weight="600" size={13}>{r.node.subtree_item_count ?? r.node.item_count ?? 0}</Txt>
-              <Txt mono muted size={11}>{r.node.short_code}</Txt>
-            </View>
-          </Pressable>
-        )}
-        ListEmptyComponent={!tree.isLoading ? <Empty icon="file-tray-stacked-outline" title={filter ? 'No matches' : 'No containers yet'} hint={filter ? undefined : 'Create a workspace, shelves, crates and bags; print labels for each.'} /> : null}
-        contentContainerStyle={{ paddingBottom: 90 }}
+        scrollEnabled={swipe.scrollEnabled}
+        onScrollBeginDrag={closeSwipeRows}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        refreshing={refreshing}
+        onRefresh={() => void refresh()}
+        renderItem={({ item: r }) => {
+          const n = r.node;
+          const current = place?.id === n.id;
+          return (
+            <SwipeRow resetKey={n.id} bg={t.bg} onSwipeChange={swipe.onSwipeChange} onDelete={() => del.deleteContainer(n, { hasContents: (n.children?.length ?? 0) > 0 || (n.item_count ?? 0) > 0, parentName: n.parent_id ? names.get(n.parent_id) : null })}>
+              <Pressable
+                onPress={() => router.push({ pathname: '/container/[id]', params: { id: n.id } })}
+                onLongPress={() => r.hasKids && toggle(n.id)}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 58, paddingVertical: 8, paddingRight: space.lg, paddingLeft: 6 + r.depth * 20, gap: 10, backgroundColor: pressed ? t.elevated : current ? t.chipSelected : t.bg })}
+              >
+                <Pressable hitSlop={10} onPress={() => toggle(n.id)} disabled={!r.hasKids} accessibilityLabel={r.open ? 'Collapse' : 'Expand'} style={{ width: 24, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+                  {r.hasKids ? <Ionicons name={r.open ? 'chevron-down' : 'chevron-forward'} size={16} color={t.muted} /> : null}
+                </Pressable>
+                <IconTile name={iconForKind(n.kind) as keyof typeof Ionicons.glyphMap} size={38} />
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <Txt size={16} weight="600" numberOfLines={1}>{n.name}</Txt>
+                  <Txt muted size={13} numberOfLines={1}>{contentsLine(n)}</Txt>
+                </View>
+              </Pressable>
+            </SwipeRow>
+          );
+        }}
+        ListEmptyComponent={!tree.isLoading ? <Empty icon="file-tray-stacked-outline" title={filter ? 'No matches' : 'No places yet'} hint={filter ? undefined : 'Start with a building or room, then add the boxes inside it.'} /> : null}
+        contentContainerStyle={{ paddingBottom: 40 }}
       />
     </Screen>
   );

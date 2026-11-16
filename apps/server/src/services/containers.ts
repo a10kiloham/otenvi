@@ -53,11 +53,12 @@ function attachCounts(db: DB, rows: Container[]): void {
   for (const c of rows) { c.item_count = items.get(c.id) ?? 0; c.child_count = children.get(c.id) ?? 0; }
 }
 
-export interface ContainerTreeNode extends Container { children: ContainerTreeNode[]; subtree_item_count: number }
+export interface ContainerTreeNode extends Container { children: ContainerTreeNode[]; subtree_item_count: number; contents: string[] }
 
 export function containerTree(db: DB): ContainerTreeNode[] {
   const rows = listContainers(db);
-  const nodes = new Map<string, ContainerTreeNode>(rows.map((r) => [r.id, { ...r, children: [], subtree_item_count: r.item_count ?? 0 }]));
+  const preview = contentsPreview(db);
+  const nodes = new Map<string, ContainerTreeNode>(rows.map((r) => [r.id, { ...r, children: [], subtree_item_count: r.item_count ?? 0, contents: preview.get(r.id) ?? [] }]));
   const roots: ContainerTreeNode[] = [];
   for (const n of nodes.values()) {
     if (n.parent_id && nodes.has(n.parent_id)) nodes.get(n.parent_id)!.children.push(n);
@@ -184,23 +185,58 @@ export function plainItemName(name: string, categoryName?: string | null): strin
   return n;
 }
 
-/** Derived contents summary: direct child containers + what is inside (named items, category groups for auto-named ones). */
-export function containerSummary(db: DB, id: string): { children: Array<{ id: string; short_code: string; name: string; kind: string; content_hint: string | null; item_count: number }>; groups: Array<{ category_id: string | null; label: string; count: number; qty: number; packages: string[] }>; item_count: number; subtree_item_count: number } {
-  const children = all<any>(db, `SELECT c.id, c.short_code, c.name, c.kind, c.content_hint, (SELECT COUNT(*) FROM items i WHERE i.container_id = c.id AND i.status != 'archived') item_count FROM containers c WHERE c.parent_id = ? ORDER BY c.sort_order, c.name`, id);
-  // Items the user named keep their own words (one entry each, same names merged); auto-named items
-  // (composed from category + parameters) are counted under their category. Nothing is ever "uncategorised".
-  const rows = all<any>(db, `SELECT i.category_id, cat.name cat_name, i.package, i.name, i.name_auto, i.quantity q FROM items i LEFT JOIN categories cat ON cat.id = i.category_id WHERE i.container_id = ? AND i.status != 'archived' ORDER BY i.created_at DESC`, id);
-  const groupMap = new Map<string, { category_id: string | null; label: string; count: number; qty: number; packages: string[] }>();
+interface ContentGroup { category_id: string | null; label: string; count: number; qty: number; packages: string[] }
+
+/**
+ * Groups a container's items the way a person would list them: items the user named keep their own
+ * words (same names merged), auto-named items (composed from category + parameters) are counted under
+ * their category. Nothing is ever "uncategorised". What the user entered comes before what a photo
+ * scan guessed. Rows must arrive newest first.
+ */
+function groupContents(rows: Array<{ category_id: string | null; cat_name: string | null; package: string | null; name: string; name_auto: number; q: number | null; source?: string | null }>): ContentGroup[] {
+  const groupMap = new Map<string, ContentGroup>();
+  const typed = new Set<string>(); // groups holding something the user entered (not detected from a photo)
   for (const r of rows) {
     const byCategory = !!r.name_auto && !!r.category_id;
     const label = byCategory ? (r.cat_name as string) : plainItemName(r.name, r.cat_name);
     const key = byCategory ? `c:${r.category_id}` : `n:${label.toLowerCase()}`;
-    const g = groupMap.get(key) ?? { category_id: r.category_id as string | null, label, count: 0, qty: 0, packages: [] as string[] };
+    const g = groupMap.get(key) ?? { category_id: r.category_id, label, count: 0, qty: 0, packages: [] as string[] };
     g.count += 1; g.qty += r.q ?? 0;
     if (byCategory && r.package && !g.packages.includes(r.package)) g.packages.push(r.package);
+    if (r.source !== 'photo') typed.add(key);
     groupMap.set(key, g);
   }
-  const groups = [...groupMap.values()].sort((a, b) => b.count - a.count); // stable: newest first within a count
+  // the user's own entries lead, photo-detected guesses follow; then by count (stable: newest first within a count)
+  return [...groupMap.entries()].sort(([ka, a], [kb, b]) => Number(typed.has(kb)) - Number(typed.has(ka)) || b.count - a.count).map(([, g]) => g);
+}
+
+/**
+ * A few words on what each container holds, for one-line previews in lists: the names of its items
+ * (as grouped above), or, for a container that only holds other containers, their names.
+ */
+export function contentsPreview(db: DB, limit = 8): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const rows = all<any>(db, `SELECT i.container_id, i.category_id, cat.name cat_name, i.package, i.name, i.name_auto, i.source, i.quantity q FROM items i LEFT JOIN categories cat ON cat.id = i.category_id WHERE i.container_id IS NOT NULL AND i.status != 'archived' ORDER BY i.created_at DESC`);
+  const byContainer = new Map<string, any[]>();
+  for (const r of rows) { const l = byContainer.get(r.container_id); if (l) l.push(r); else byContainer.set(r.container_id, [r]); }
+  for (const [id, list] of byContainer) out.set(id, groupContents(list).slice(0, limit).map((g) => g.label).filter(Boolean));
+  const kids = all<any>(db, 'SELECT parent_id, name FROM containers WHERE parent_id IS NOT NULL ORDER BY sort_order, name');
+  for (const k of kids) {
+    if (byContainer.has(k.parent_id)) continue; // items describe it better than the boxes inside
+    const l = out.get(k.parent_id) ?? [];
+    if (l.length < limit) l.push(k.name);
+    out.set(k.parent_id, l);
+  }
+  return out;
+}
+
+/** Derived contents summary: direct child containers + what is inside (named items, category groups for auto-named ones). */
+export function containerSummary(db: DB, id: string): { children: Array<{ id: string; short_code: string; name: string; kind: string; content_hint: string | null; item_count: number; contents: string[] }>; groups: ContentGroup[]; item_count: number; subtree_item_count: number } {
+  const preview = contentsPreview(db);
+  const children = all<any>(db, `SELECT c.id, c.short_code, c.name, c.kind, c.content_hint, (SELECT COUNT(*) FROM items i WHERE i.container_id = c.id AND i.status != 'archived') item_count FROM containers c WHERE c.parent_id = ? ORDER BY c.sort_order, c.name`, id)
+    .map((c) => ({ ...c, contents: preview.get(c.id) ?? [] }));
+  const rows = all<any>(db, `SELECT i.category_id, cat.name cat_name, i.package, i.name, i.name_auto, i.source, i.quantity q FROM items i LEFT JOIN categories cat ON cat.id = i.category_id WHERE i.container_id = ? AND i.status != 'archived' ORDER BY i.created_at DESC`, id);
+  const groups = groupContents(rows);
   const ids = containerSubtreeIds(db, id);
   const subtree = one<any>(db, `SELECT COUNT(*) c FROM items WHERE status != 'archived' AND container_id IN (${ids.map(() => '?').join(',')})`, ...ids)?.c ?? 0;
   const own = one<any>(db, "SELECT COUNT(*) c FROM items WHERE status != 'archived' AND container_id = ?", id)?.c ?? 0;

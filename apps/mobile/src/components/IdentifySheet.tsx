@@ -50,13 +50,13 @@ export function IdentifySheet({ imageUri, onClose, onLookup, onAdd }: { imageUri
       <ScrollView contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.sm, paddingBottom: space.lg }}>
         <Row>
           <Image source={{ uri: imageUri }} style={{ width: 96, height: 96, borderRadius: radius.md }} contentFit="cover" />
-          <View style={{ flex: 1, gap: 6 }}>
-            <Row>
+          <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+            <Row style={{ flexWrap: 'wrap' }} gap={6}>
               {offered.includes('anthropic') ? <Chip small label="Claude" selected={(provider ?? offered[0]) === 'anthropic'} onPress={() => setProvider('anthropic')} /> : null}
               {offered.includes('google') ? <Chip small label="Gemini" selected={(provider ?? offered[0]) === 'google'} onPress={() => setProvider('google')} /> : null}
               {offered.includes('openrouter') ? <Chip small label="OpenRouter" selected={(provider ?? offered[0]) === 'openrouter'} onPress={() => setProvider('openrouter')} /> : null}
             </Row>
-            {res ? <Txt muted size={12}>{res.model} · ${res.usage.cost_usd.toFixed(4)}</Txt> : null}
+            {res ? <Txt muted size={12} numberOfLines={1}>{res.model} · ${res.usage.cost_usd.toFixed(4)}</Txt> : null}
             <Button title="Add without AI" small icon="create-outline" onPress={() => onAdd({ name: '', category_path_guess: '', params_guess: {}, manufacturer_guess: null, mpn_guess: null, confidence: 0, search_terms: [], notes: '' }, res?.image_token ?? '')} />
           </View>
         </Row>
@@ -68,7 +68,7 @@ export function IdentifySheet({ imageUri, onClose, onLookup, onAdd }: { imageUri
               <Txt weight="700" style={{ flex: 1 }} numberOfLines={2}>{c.name}</Txt>
               <Badge text={`${Math.round(c.confidence * 100)}%`} tone={c.confidence > 0.7 ? 'success' : 'muted'} />
             </Row>
-            {c.category_path_guess ? <Txt size={12} color={t.accent}>{c.category_path_guess}</Txt> : null}
+            {c.category_path_guess ? <Txt size={12} muted numberOfLines={1}>{c.category_path_guess}</Txt> : null}
             <Txt muted size={13} numberOfLines={3}>{[c.manufacturer_guess, c.mpn_guess, c.notes].filter(Boolean).join(' · ')}</Txt>
             {Object.keys(c.params_guess ?? {}).length ? <Txt size={12} muted numberOfLines={2}>{Object.entries(c.params_guess).map(([k, v]) => `${k}: ${String(v)}`).join('  ')}</Txt> : null}
             <Row style={{ marginTop: space.sm }}>

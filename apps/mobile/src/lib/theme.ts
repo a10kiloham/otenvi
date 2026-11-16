@@ -59,7 +59,9 @@ export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 export const radius = { sm: 6, md: 10, lg: 16, pill: 999 } as const;
 
 export const kindIcon: Record<string, string> = {
-  workspace: 'business-outline',
+  building: 'business-outline',
+  workspace: 'construct-outline',
+  vehicle: 'car-outline',
   room: 'home-outline',
   shelf: 'reorder-four-outline',
   rack: 'grid-outline',

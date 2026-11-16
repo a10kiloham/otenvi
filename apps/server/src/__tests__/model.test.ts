@@ -126,3 +126,22 @@ describe('taxonomy', () => {
     expect((await t.api('GET', '/api/categories')).body.find((c: any) => c.code === 'RES').last_used).toBeUndefined();
   });
 });
+
+describe('contents preview', () => {
+  it('gives each container a few words on what is inside', async () => {
+    const room = (await t.api('POST', '/api/containers', { name: 'Preview room', kind: 'room' })).body;
+    const box = (await t.api('POST', '/api/containers', { name: 'Bulb box', kind: 'box', parent_id: room.id })).body;
+    const empty = (await t.api('POST', '/api/containers', { name: 'Spare box', kind: 'box', parent_id: room.id })).body;
+    await t.api('POST', '/api/items', { name: 'Hue white old · Light bulbs', quantity: 2, container_id: box.id });
+    await t.api('POST', '/api/items', { name: 'Edison adapters', quantity: 1, container_id: box.id });
+    await t.api('POST', '/api/items', { name: 'Unidentified white device', quantity: 1, container_id: box.id, source: 'photo' });
+    const detail = (await t.api('GET', `/api/containers/${room.id}`)).body;
+    const child = (id: string) => detail.summary.children.find((c: any) => c.id === id);
+    expect(child(box.id).contents).toEqual(['Edison adapters', 'Hue white old', 'Unidentified white device']); // typed names first, photo guesses last
+    expect(child(empty.id).contents).toEqual([]);
+    const find = (nodes: any[], id: string): any => { for (const n of nodes) { if (n.id === id) return n; const hit = find(n.children ?? [], id); if (hit) return hit; } return null; };
+    const tree = (await t.api('GET', '/api/containers/tree')).body;
+    expect(find(tree, box.id).contents).toHaveLength(3);
+    expect(find(tree, room.id).contents).toEqual(['Bulb box', 'Spare box']); // only holds containers: lists them
+  });
+});

@@ -2,18 +2,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useQueryClient } from '@tanstack/react-query';
 import React, { useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { displayCode } from '@inventory/shared';
 import { absUrl, errorMessage } from '@/api/client';
-import { endpoints, imageHeaders } from '@/api/endpoints';
-import { invalidateItem, useItem, useItemLabelsEnabled, useMoveItemMutation, useQuantityMutation } from '@/api/queries';
+import { imageHeaders } from '@/api/endpoints';
+import { useItem, useItemLabelsEnabled, useMoveItemMutation, useQuantityMutation } from '@/api/queries';
 import { ItemPhotos } from '@/components/ItemPhotos';
 import { LabelPreview } from '@/components/LabelPreview';
 import { PrintSheet } from '@/components/PrintSheet';
 import { WhereIsIt } from '@/components/WhereIsIt';
-import { Badge, Button, Card, Chip, Empty, IconButton, Input, KV, Loading, Row, Screen, Section, Txt } from '@/components/ui';
+import { Badge, Button, Card, Cell, Chip, Empty, Group, IconButton, IconTile, Input, KV, Loading, Row, Screen, Section, Txt } from '@/components/ui';
+import { useDelete } from '@/hooks/useDelete';
 import { useContainerPicker } from '@/hooks/usePlacePicker';
 import { useDefaultItemSize } from '@/hooks/usePrint';
 import { fmtParam, fmtPrice, fmtQty, relTime } from '@/lib/format';
@@ -24,7 +24,7 @@ import { toast } from '@/lib/toast';
 export default function ItemScreen() {
   const t = useTheme();
   const router = useRouter();
-  const qc = useQueryClient();
+  const del = useDelete();
   const { id } = useLocalSearchParams<{ id: string }>();
   const item = useItem(id);
   const qty = useQuantityMutation(item.data);
@@ -58,54 +58,40 @@ export default function ItemScreen() {
       { title: 'Move to', allowNone: true },
     );
 
-  const doDelete = () =>
-    Alert.alert('Delete item?', `${it.name} will be removed. The label code is never reused.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () =>
-          endpoints
-            .deleteItem(it.id)
-            .then(() => {
-              invalidateItem(qc, it.id, [it.container_id]);
-              toast('Deleted');
-              router.back();
-            })
-            .catch((e) => toast(errorMessage(e), { kind: 'error' })),
-      },
-    ]);
+  const edit = () => router.push({ pathname: '/item/[id]/edit', params: { id: it.id } });
+  const doDelete = () => del.deleteItem(it, () => router.back());
 
   return (
     <Screen padded={false}>
-      <Stack.Screen options={{ title: it.primary_value ?? it.name, headerRight: () => <IconButton name="create-outline" onPress={() => router.push({ pathname: '/item/[id]/edit', params: { id: it.id } })} /> }} />
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: 60 }}>
+      <Stack.Screen options={{ title: 'Item', headerRight: () => <IconButton name="create-outline" onPress={edit} /> }} />
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: 48 }}>
         <Row align="flex-start" gap={space.md}>
-          <View style={{ width: 120, height: 120, borderRadius: radius.lg, backgroundColor: t.elevated, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-            {img ? <Image source={{ uri: absUrl(img) ?? undefined, headers: imageHeaders() }} style={{ width: 120, height: 120 }} contentFit="cover" cachePolicy="memory-disk" /> : <Ionicons name="image-outline" size={36} color={t.muted} />}
-          </View>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Txt size={20} weight="700">{it.name}</Txt>
-            {it.category_path ? <Txt muted size={13}>{it.category_path}</Txt> : null}
-            <Row style={{ flexWrap: 'wrap' }} gap={6}>
+          {img ? (
+            <View style={{ width: 96, height: 96, borderRadius: radius.lg, backgroundColor: t.elevated, overflow: 'hidden' }}>
+              <Image source={{ uri: absUrl(img) ?? undefined, headers: imageHeaders() }} style={{ width: 96, height: 96 }} contentFit="cover" cachePolicy="memory-disk" />
+            </View>
+          ) : null}
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <Txt size={24} weight="800" numberOfLines={4}>{it.name}</Txt>
+            {it.category_path ? <Txt muted size={13} numberOfLines={2}>{it.category_path}</Txt> : null}
+            {it.manufacturer || it.mpn ? <Txt muted size={13} numberOfLines={2}>{[it.manufacturer, it.mpn].filter(Boolean).join(' · ')}</Txt> : null}
+            <Row style={{ flexWrap: 'wrap', marginTop: 2 }} gap={6}>
               <Badge text={displayCode('item', it.short_code)} />
               {it.package ? <Badge text={it.package} /> : null}
               {it.status !== 'active' ? <Badge text={it.status} tone="danger" /> : null}
-              {it.label_printed_at ? <Badge text="label printed" tone="success" /> : itemLabels ? <Badge text="no label" tone="accent" /> : null}
             </Row>
-            {it.manufacturer || it.mpn ? <Txt size={13} numberOfLines={2}>{[it.manufacturer, it.mpn].filter(Boolean).join(' · ')}</Txt> : null}
           </View>
         </Row>
 
         <Section title="Quantity">
           <Card>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Txt size={30} weight="800" color={t.accent}>{fmtQty(it.quantity, it.quantity_unit)}</Txt>
-              <Row>
-                <Button title="−1" small onPress={() => qty.mutate({ delta: -1 })} disabled={it.quantity <= 0} />
-                <Button title="−10" small onPress={() => qty.mutate({ delta: -10 })} disabled={it.quantity <= 0} />
-                <Button title="+1" small onPress={() => qty.mutate({ delta: 1 })} />
-                <Button title="Set" small icon="pencil" onPress={() => setSetQty(String(it.quantity))} />
+            <Row style={{ justifyContent: 'space-between' }} gap={space.md}>
+              <Txt size={30} weight="800" numberOfLines={1} style={{ flex: 1 }}>{fmtQty(it.quantity, it.quantity_unit)}</Txt>
+              <Row gap={6} style={{ flexShrink: 0 }}>
+                <Button title="−1" small onPress={() => qty.mutate({ delta: -1 })} disabled={it.quantity <= 0} style={{ minWidth: 44 }} />
+                <Button title="+1" small onPress={() => qty.mutate({ delta: 1 })} style={{ minWidth: 44 }} />
+                <Button title="−10" small onPress={() => qty.mutate({ delta: -10 })} disabled={it.quantity <= 0} style={{ minWidth: 44 }} />
+                <Button title="Set" small onPress={() => setSetQty(String(it.quantity))} style={{ minWidth: 44 }} />
               </Row>
             </Row>
             {setQty !== null ? (
@@ -141,9 +127,9 @@ export default function ItemScreen() {
             <Card>
               {it.suppliers.map((s) => (
                 <Row key={s.id} style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
-                  <View style={{ flex: 1 }}>
-                    <Txt weight="600" size={14}>{s.supplier} {s.supplier_part_number ?? ''}</Txt>
-                    <Txt muted size={12}>{[fmtPrice(s.unit_price, s.currency, s.price_qty), s.stock_hint ? `stock ${s.stock_hint}` : null, relTime(s.last_seen_at)].filter(Boolean).join(' · ')}</Txt>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Txt weight="600" size={14} numberOfLines={1}>{s.supplier} {s.supplier_part_number ?? ''}</Txt>
+                    <Txt muted size={12} numberOfLines={1}>{[fmtPrice(s.unit_price, s.currency, s.price_qty), s.stock_hint ? `stock ${s.stock_hint}` : null, relTime(s.last_seen_at)].filter(Boolean).join(' · ')}</Txt>
                   </View>
                   {s.url ? <IconButton name="open-outline" size={18} onPress={() => Linking.openURL(s.url!)} /> : null}
                 </Row>
@@ -173,14 +159,14 @@ export default function ItemScreen() {
           <Txt muted size={12} style={{ marginTop: space.md }}>Added {relTime(it.created_at)} · {it.source}</Txt>
         )}
 
-        <Row style={{ marginTop: space.lg, flexWrap: 'wrap' }}>
-          {itemLabels ? <Button title="Print label" icon="print-outline" variant="primary" onPress={() => setPrint(true)} style={{ flex: 1 }} /> : null}
-          <Button title="Move" icon="swap-horizontal" variant={itemLabels ? undefined : 'primary'} onPress={doMove} style={{ flex: 1 }} />
-        </Row>
-        <Row style={{ marginTop: space.sm }}>
-          <Button title="Edit" icon="create-outline" onPress={() => router.push({ pathname: '/item/[id]/edit', params: { id: it.id } })} style={{ flex: 1 }} />
-          <Button title="Delete" icon="trash-outline" variant="danger" onPress={doDelete} style={{ flex: 1 }} />
-        </Row>
+        <Section title="This item">
+          <Group>
+            <Cell title="Move somewhere else" left={<IconTile name="swap-horizontal" tone="muted" />} onPress={doMove} />
+            <Cell title="Edit details" left={<IconTile name="create-outline" tone="muted" />} onPress={edit} />
+            {itemLabels ? <Cell title="Print label" left={<IconTile name="print-outline" tone="muted" />} onPress={() => setPrint(true)} /> : null}
+            <Cell title="Delete" destructive left={<IconTile name="trash-outline" tone="danger" />} onPress={doDelete} />
+          </Group>
+        </Section>
       </ScrollView>
       {itemLabels ? <PrintSheet visible={print} onClose={() => setPrint(false)} target={{ kind: 'item', id: it.id }} defaultSizeId={defaultSize} /> : null}
     </Screen>

@@ -8,14 +8,13 @@ import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Switch, View } from 'react-native';
 import { KeyboardAvoid } from '@/components/KeyboardAvoid';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { composeName, nextInSequence, typedName, type Category } from '@inventory/shared';
 import { thumbUrl } from '@/api/client';
 import { imageHeaders } from '@/api/endpoints';
 import { useCategories, useCategoryForm, useContainer, useLabelSizes, useItemLabelsEnabled } from '@/api/queries';
 import { ParamForm } from '@/components/ParamForm';
 import { QuantityStepper } from '@/components/QuantityStepper';
-import { Button, Card, Chip, IconButton, Input, Row, Screen, Txt } from '@/components/ui';
+import { BottomBar, Button, Card, Chip, IconButton, Input, Row, Screen, Txt } from '@/components/ui';
 import { useCategoryPicker, useContainerPicker } from '@/hooks/usePlacePicker';
 import { useDefaultItemSize } from '@/hooks/usePrint';
 import { useSaveDraft } from '@/lib/save-item';
@@ -27,7 +26,6 @@ import { useSettings } from '@/store/settings';
 export default function ReviewScreen() {
   const t = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const d = useDraft();
   const categories = useCategories();
   const form = useCategoryForm(d.categoryId);
@@ -156,9 +154,9 @@ export default function ReviewScreen() {
 
           <Card>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Row>
+              <Row style={{ flex: 1 }}>
                 <Ionicons name="print-outline" size={18} color={t.accent} />
-                <Txt weight="600">Print label now</Txt>
+                <Txt weight="600" numberOfLines={1}>Print label now</Txt>
               </Row>
               <Switch value={wantPrint} onValueChange={(v) => setPrintOnSave(v)} trackColor={{ true: t.accent }} />
             </Row>
@@ -173,11 +171,19 @@ export default function ReviewScreen() {
 
           <MoreFields />
         </ScrollView>
-        <View style={{ padding: space.lg, paddingBottom: insets.bottom + space.md, backgroundColor: t.bg, borderTopWidth: 1, borderTopColor: t.border, flexDirection: 'row', gap: space.sm }}>
-          <Button title={d.itemId ? 'Save changes' : 'Save'} icon="checkmark" onPress={() => doSave('save')} loading={saving} style={{ flex: 1 }} />
-          {d.itemId ? null : <Button title="Save and New…" icon="add" variant="primary" onPress={() => doSave('new')} style={{ flex: 1.4 }} />}
-          {d.itemId ? null : <Button title="Save and Finish" icon="checkmark-done-outline" onPress={() => doSave('finish')} style={{ flex: 1.3 }} />}
-        </View>
+        <BottomBar>
+          {d.itemId ? (
+            <Button title="Save changes" icon="checkmark" variant="primary" onPress={() => doSave('save')} loading={saving} />
+          ) : (
+            <>
+              <Button title="Save and New…" icon="add" variant="primary" onPress={() => doSave('new')} />
+              <Row>
+                <Button title="Save" icon="checkmark" onPress={() => doSave('save')} loading={saving} style={{ flex: 1 }} />
+                <Button title="Save and Finish" icon="checkmark-done-outline" onPress={() => doSave('finish')} style={{ flex: 1 }} />
+              </Row>
+            </>
+          )}
+        </BottomBar>
       </KeyboardAvoid>
     </Screen>
   );

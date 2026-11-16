@@ -77,13 +77,13 @@ function FieldRow({ f, value, onSet, maxChips, autoFocus }: { f: FormField; valu
   return (
     <View style={{ marginBottom: space.md }}>
       <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-        <Row>
-          <Txt size={13} weight="600" muted>{f.label || labelFromKey(f.key)}</Txt>
-          {f.unit ? <Txt size={12} muted>({f.unit})</Txt> : null}
+        <Row style={{ flexShrink: 1 }}>
+          <Txt size={13} weight="600" muted numberOfLines={1}>{f.label || labelFromKey(f.key)}</Txt>
+          {f.unit ? <Txt size={12} muted style={{ flexShrink: 0 }}>({f.unit})</Txt> : null}
           {f.required ? <Txt size={12} color={t.accent}>*</Txt> : null}
         </Row>
-        <Row>
-          {hasValue ? <Txt size={13} weight="600" color={t.accent}>{fmtParam(f.key, value, f)}</Txt> : null}
+        <Row style={{ flexShrink: 1, maxWidth: '60%' }}>
+          {hasValue ? <Txt size={13} weight="600" color={t.accent} numberOfLines={1}>{fmtParam(f.key, value, f)}</Txt> : null}
           {hasValue ? <IconButton name="close-circle" size={16} color={t.muted} onPress={() => { onSet(undefined); setText(''); }} style={{ padding: 2 }} /> : null}
         </Row>
       </Row>

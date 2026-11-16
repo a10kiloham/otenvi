@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
@@ -99,16 +98,16 @@ export default function SettingsScreen() {
 
   return (
     <Screen padded={false} style={{ paddingTop: insets.top }}>
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: 100, gap: space.sm }} keyboardShouldPersistTaps="handled">
-        <Title>Settings</Title>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: 48 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <Title large>Settings</Title>
 
         <Section title="Server">
           <Card style={{ gap: space.sm }}>
             <Input value={url} onChangeText={setUrl} placeholder={DEFAULT_SERVER_URL} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
             <Input value={key} onChangeText={setKey} placeholder="X-Inventory-Key (optional, set by the proxy)" autoCapitalize="none" autoCorrect={false} secureTextEntry />
             <Row>
-              <Button title="Save & test" icon="pulse-outline" variant="primary" loading={testing} onPress={applyServer} />
-              <Button title="Default" small onPress={() => setUrl(DEFAULT_SERVER_URL)} />
+              <Button title="Save & test" icon="pulse-outline" variant="primary" loading={testing} onPress={applyServer} style={{ flex: 1 }} />
+              <Button title="Use default" onPress={() => setUrl(DEFAULT_SERVER_URL)} />
             </Row>
             {health ? <Txt size={13} color={health.startsWith('OK') ? t.success : t.danger}>{health}</Txt> : null}
             <Txt muted size={12}>LAN example: http://192.168.1.10:4949</Txt>
@@ -168,7 +167,7 @@ export default function SettingsScreen() {
           <Card style={{ gap: space.md }}>
             <View>
               <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Photo identification provider</Txt>
-              <Row>
+              <Row style={{ flexWrap: 'wrap' }}>
                 <Chip small label="Server default" selected={s.aiProvider === null} onPress={() => updateSettings({ aiProvider: null })} />
                 <Chip small label="Claude" selected={s.aiProvider === 'anthropic'} onPress={() => updateSettings({ aiProvider: 'anthropic' })} />
                 <Chip small label="Gemini" selected={s.aiProvider === 'google'} onPress={() => updateSettings({ aiProvider: 'google' })} />
@@ -191,8 +190,8 @@ export default function SettingsScreen() {
             <Txt muted size={12}>Keys live on the server and never leave it. Syncing pulls their status, the default AI provider and printer defaults into this app.</Txt>
             {(s.serverSync?.keys ?? []).filter((k) => k.group === 'ai' || k.group === 'suppliers').map((k) => (
               <Row key={k.key} style={{ justifyContent: 'space-between' }}>
-                <Txt size={13}>{k.label}</Txt>
-                <Txt mono size={12} color={k.needs_reentry ? t.danger : k.configured ? t.success : t.muted}>
+                <Txt size={13} numberOfLines={1}>{k.label}</Txt>
+                <Txt mono size={12} style={{ flexShrink: 0 }} color={k.needs_reentry ? t.danger : k.configured ? t.success : t.muted}>
                   {k.needs_reentry ? 'needs re-entry' : k.configured ? `••••${k.last4 ?? ''}` : 'not set'}
                 </Txt>
               </Row>
@@ -205,8 +204,8 @@ export default function SettingsScreen() {
               <Txt muted size={12}>Not synced yet.</Txt>
             )}
             <Row>
-              <Button title="Sync from server" icon="sync-outline" variant="primary" small loading={syncing} onPress={doSync} />
-              <Button title="Edit keys (web)" icon="open-outline" small onPress={() => Linking.openURL(`${s.serverUrl}/settings/keys`)} />
+              <Button title="Sync from server" icon="sync-outline" variant="primary" small loading={syncing} onPress={doSync} style={{ flex: 1 }} />
+              <Button title="Edit keys (web)" icon="open-outline" small onPress={() => Linking.openURL(`${s.serverUrl}/settings/keys`)} style={{ flex: 1 }} />
             </Row>
           </Card>
         </Section>
@@ -215,20 +214,17 @@ export default function SettingsScreen() {
           <Card style={{ gap: space.sm }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Txt muted>Version</Txt>
-              <Txt mono size={12}>{version}</Txt>
+              <Txt mono size={12} numberOfLines={1}>{version}</Txt>
             </Row>
             <Row style={{ justifyContent: 'space-between' }}>
               <Txt muted>Channel</Txt>
               <Txt mono size={12}>{Updates.channel ?? 'development'}</Txt>
             </Row>
             <Row>
-              <Button title="Check for update" icon="cloud-download-outline" small onPress={checkUpdate} />
-              <Button title="Clear cache" icon="trash-outline" small onPress={clearCache} />
+              <Button title="Check for update" icon="cloud-download-outline" small onPress={checkUpdate} style={{ flex: 1 }} />
+              <Button title="Clear cache" icon="trash-outline" small onPress={clearCache} style={{ flex: 1 }} />
             </Row>
-            <Row>
-              <Ionicons name="information-circle-outline" size={14} color={t.muted} />
-              <Txt muted size={12}>Scanning a label with the iPhone camera opens this app via otenvi.example.com/q/…</Txt>
-            </Row>
+            <Txt muted size={12}>Scanning a label with the iPhone camera opens this app.</Txt>
           </Card>
         </Section>
       </ScrollView>

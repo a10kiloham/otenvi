@@ -63,7 +63,7 @@ export default function GuidedCategory() {
         {!showForm && children.length ? (
           <>
             <CategoryGrid categories={children} childCounts={childCounts} onPick={(c) => { bumpCategoryUsage(c.id); router.push({ pathname: '/guided/[categoryId]', params: { categoryId: c.id } }); }} />
-            <Button title={`Add as “${category?.name ?? ''}” without a subcategory`} onPress={() => router.push({ pathname: '/guided/[categoryId]', params: { categoryId: categoryId!, form: '1' } })} />
+            <Button title={`Just “${category?.name ?? ''}”`} onPress={() => router.push({ pathname: '/guided/[categoryId]', params: { categoryId: categoryId!, form: '1' } })} />
           </>
         ) : null}
         {showForm ? (

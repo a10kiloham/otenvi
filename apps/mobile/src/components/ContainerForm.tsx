@@ -1,7 +1,7 @@
 import React from 'react';
 import { ScrollView, View } from 'react-native';
 import { useContainerKinds, useLabelSizes } from '@/api/queries';
-import { Card, Chip, Input, Row, Section, Txt } from '@/components/ui';
+import { Card, Cell, Chip, Field, Group, IconTile, Input, Section, Txt } from '@/components/ui';
 import { useContainerPicker } from '@/hooks/usePlacePicker';
 import { space } from '@/lib/theme';
 
@@ -24,41 +24,56 @@ export function ContainerForm({ value, onChange, lockParent }: { value: Containe
   const kind = kinds.data?.find((k) => k.id === value.kind);
   const noLabel = kind ? kind.has_label === 0 || kind.has_label === false : ['building', 'room', 'workspace', 'vehicle'].includes(value.kind);
   return (
-    <View style={{ gap: space.sm }}>
-      <Section title="Name" style={{ marginTop: 0 }}>
-        <Input value={value.name} onChangeText={(name) => set({ name })} placeholder="e.g. Crate 5" autoFocus={!value.name} />
+    <View>
+      <Card style={{ gap: space.lg }}>
+        <Field label="Name">
+          <Input value={value.name} onChangeText={(name) => set({ name })} placeholder={noLabel ? 'e.g. Workshop' : 'e.g. Crate 5'} autoFocus={!value.name} autoCapitalize="words" />
+        </Field>
+        <Field label="Kind">
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
+            {(kinds.data ?? []).map((k) => (
+              <Chip key={k.id} small label={k.name} selected={value.kind === k.id} onPress={() => set({ kind: k.id })} />
+            ))}
+          </ScrollView>
+        </Field>
+      </Card>
+
+      <Section title="Where it is">
+        <Group>
+          <Cell
+            title={value.parent_name ?? (value.parent_id ? '…' : 'Top level')}
+            subtitle={value.parent_id ? 'Inside this place' : 'Not inside anything'}
+            left={<IconTile name="location-outline" tone="muted" />}
+            onPress={lockParent ? undefined : () => pick((p) => set({ parent_id: p.id || null, parent_name: p.name || null }), { title: 'Put it inside', allowNone: true })}
+          />
+        </Group>
       </Section>
-      <Section title="Kind">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          {(kinds.data ?? []).map((k) => (
-            <Chip key={k.id} small label={k.name} selected={value.kind === k.id} onPress={() => set({ kind: k.id })} />
-          ))}
-        </ScrollView>
-      </Section>
-      <Section title="Parent">
-        <Card onPress={lockParent ? undefined : () => pick((p) => set({ parent_id: p.id || null, parent_name: p.name || null }), { title: 'Parent container', allowNone: true })}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Txt weight="600">{value.parent_name ?? (value.parent_id ? '…' : 'Top level')}</Txt>
-            {!lockParent ? <Txt muted>change</Txt> : null}
-          </Row>
+
+      <Section title="Details (optional)">
+        <Card style={{ gap: space.lg }}>
+          <Field label="What is kept here" help={noLabel ? undefined : 'Printed on the label.'}>
+            <Input value={value.content_hint} onChangeText={(content_hint) => set({ content_hint })} placeholder="e.g. Light bulbs" />
+          </Field>
+          <Field label={noLabel ? 'Short code' : 'Box number'} help={noLabel ? 'Starts the codes of the containers inside, like K in K-B001.' : 'Printed large on the label, like C5.'}>
+            <Input value={value.zone_code} onChangeText={(zone_code) => set({ zone_code })} placeholder={noLabel ? 'e.g. K' : 'e.g. C5'} autoCapitalize="characters" autoCorrect={false} />
+          </Field>
+          <Field label="Notes">
+            <Input value={value.description} onChangeText={(description) => set({ description })} placeholder="Anything else worth knowing" />
+          </Field>
         </Card>
       </Section>
-      <Section title="Details">
-        <Card style={{ gap: space.sm }}>
-          <Input value={value.content_hint} onChangeText={(content_hint) => set({ content_hint })} placeholder={noLabel ? 'What is kept here' : 'Content hint (shown on the label)'} />
-          <Input value={value.zone_code} onChangeText={(zone_code) => set({ zone_code })} placeholder={noLabel ? 'Short code for this place (starts the codes of containers inside, e.g. K)' : 'Zone code (e.g. S1, C5)'} autoCapitalize="characters" autoCorrect={false} />
-          <Input value={value.description} onChangeText={(description) => set({ description })} placeholder="Description" />
-        </Card>
-      </Section>
-      {noLabel ? <Txt muted size={12} style={{ paddingHorizontal: space.lg }}>A {value.kind} is a place, so no label is made for it. Labels go on the containers inside.</Txt> : (
-      <Section title={`Label size${kind?.default_label_size_id ? ` (kind default ${kind.default_label_size_id.replace('ls_', '')})` : ''}`}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          <Chip small label="Kind default" selected={value.label_size_id === null} onPress={() => set({ label_size_id: null })} />
-          {(sizes.data ?? []).map((s) => (
-            <Chip key={s.id} small label={s.name} selected={value.label_size_id === s.id} onPress={() => set({ label_size_id: s.id })} />
-          ))}
-        </ScrollView>
-      </Section>
+
+      {noLabel ? (
+        <Txt muted size={13} style={{ marginTop: space.lg, paddingHorizontal: 4 }}>A {(kind?.name ?? value.kind).toLowerCase()} is a place, so it gets no label. Labels go on the containers inside.</Txt>
+      ) : (
+        <Section title="Label size">
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
+            <Chip small label={kind?.default_label_size_id ? `Default (${kind.default_label_size_id.replace('ls_', '')})` : 'Default'} selected={value.label_size_id === null} onPress={() => set({ label_size_id: null })} />
+            {(sizes.data ?? []).map((s) => (
+              <Chip key={s.id} small label={s.name} selected={value.label_size_id === s.id} onPress={() => set({ label_size_id: s.id })} />
+            ))}
+          </ScrollView>
+        </Section>
       )}
     </View>
   );

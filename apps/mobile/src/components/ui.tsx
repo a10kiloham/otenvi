@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { radius, space, useTheme } from '@/lib/theme';
 
 export function Screen({ children, style, padded = true }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; padded?: boolean }) {
@@ -11,23 +13,23 @@ export function Screen({ children, style, padded = true }: { children: React.Rea
 export function Txt({ children, muted, size = 15, weight, style, numberOfLines, mono, color }: { children: React.ReactNode; muted?: boolean; size?: number; weight?: TextStyle['fontWeight']; style?: StyleProp<TextStyle>; numberOfLines?: number; mono?: boolean; color?: string }) {
   const t = useTheme();
   return (
-    <Text numberOfLines={numberOfLines} style={[{ color: color ?? (muted ? t.muted : t.text), fontSize: size, fontWeight: weight, fontFamily: mono ? 'Menlo' : undefined }, style]}>
+    <Text numberOfLines={numberOfLines} style={[{ color: color ?? (muted ? t.muted : t.text), fontSize: size, fontWeight: weight, fontFamily: mono ? 'Menlo' : undefined, flexShrink: 1 }, style]}>
       {children}
     </Text>
   );
 }
 
-export function Title({ children, style }: { children: React.ReactNode; style?: StyleProp<TextStyle> }) {
-  return <Txt size={22} weight="700" style={style}>{children}</Txt>;
+export function Title({ children, style, large }: { children: React.ReactNode; style?: StyleProp<TextStyle>; large?: boolean }) {
+  return <Txt size={large ? 30 : 22} weight={large ? '800' : '700'} numberOfLines={1} style={style}>{children}</Txt>;
 }
 
 export function Section({ title, children, right, style }: { title?: string; children?: React.ReactNode; right?: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();
   return (
-    <View style={[{ marginTop: space.lg }, style]}>
+    <View style={[{ marginTop: space.xl }, style]}>
       {(title || right) && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.sm }}>
-          {title ? <Txt size={13} weight="600" style={{ color: t.muted, textTransform: 'uppercase', letterSpacing: 0.6 }}>{title}</Txt> : <View />}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, marginBottom: space.sm, paddingHorizontal: 4 }}>
+          {title ? <Txt size={13} weight="600" numberOfLines={1} style={{ color: t.muted, textTransform: 'uppercase', letterSpacing: 0.6 }}>{title}</Txt> : <View />}
           {right}
         </View>
       )}
@@ -64,12 +66,12 @@ export function Button({ title, icon, variant = 'secondary', loading, disabled, 
       disabled={disabled || loading}
       {...rest}
       style={({ pressed }) => [
-        { backgroundColor: bg, borderRadius: radius.md, paddingVertical: small ? 6 : 12, paddingHorizontal: small ? 10 : 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, opacity: disabled ? 0.5 : pressed ? 0.75 : 1 },
+        { backgroundColor: bg, borderRadius: small ? radius.md : 12, minHeight: small ? 34 : 48, paddingVertical: small ? 6 : 10, paddingHorizontal: small ? 12 : 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, opacity: disabled ? 0.5 : pressed ? 0.75 : 1 },
         style,
       ]}
     >
       {loading ? <ActivityIndicator color={fg} /> : icon ? <Ionicons name={icon} size={small ? 16 : 18} color={fg} /> : null}
-      {title ? <Txt weight="600" size={small ? 14 : 16} color={fg}>{title}</Txt> : null}
+      {title ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: fg, fontWeight: '600', fontSize: small ? 14 : 16, flexShrink: 1 }}>{title}</Text> : null}
     </Pressable>
   );
 }
@@ -89,12 +91,12 @@ export function Chip({ label, selected, onPress, icon, style, small, muted }: { 
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
-        { backgroundColor: selected ? t.chipSelected : t.chip, borderRadius: radius.pill, paddingVertical: small ? 5 : 8, paddingHorizontal: small ? 10 : 13, flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderColor: selected ? t.accent : 'transparent', opacity: pressed ? 0.7 : 1 },
+        { backgroundColor: selected ? t.chipSelected : t.chip, borderRadius: radius.pill, paddingVertical: small ? 6 : 8, paddingHorizontal: small ? 11 : 13, flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderColor: selected ? t.accent : 'transparent', opacity: pressed ? 0.7 : 1, maxWidth: '100%' },
         style,
       ]}
     >
       {icon ? <Ionicons name={icon} size={14} color={selected ? t.accent : t.muted} /> : null}
-      <Txt size={small ? 13 : 15} weight={selected ? '600' : '400'} muted={muted && !selected}>{label}</Txt>
+      <Txt size={small ? 13 : 15} weight={selected ? '600' : '400'} muted={muted && !selected} numberOfLines={1}>{label}</Txt>
     </Pressable>
   );
 }
@@ -120,7 +122,7 @@ export function Empty({ icon = 'cube-outline', title, hint }: { icon?: keyof typ
   return (
     <View style={{ alignItems: 'center', padding: space.xl, gap: space.sm }}>
       <Ionicons name={icon} size={40} color={t.muted} />
-      <Txt weight="600">{title}</Txt>
+      <Txt weight="600" style={{ textAlign: 'center' }}>{title}</Txt>
       {hint ? <Txt muted size={13} style={{ textAlign: 'center' }}>{hint}</Txt> : null}
     </View>
   );
@@ -135,35 +137,102 @@ export function Loading({ text }: { text?: string }) {
   );
 }
 
-export function ListRow({ title, subtitle, right, left, onPress, onPressIn, onLongPress }: { title: string; subtitle?: string; right?: React.ReactNode; left?: React.ReactNode; onPress?: () => void; onPressIn?: () => void; onLongPress?: () => void }) {
+/** Square tinted tile holding an icon: the leading element of a list row. */
+export function IconTile({ name, size = 40, tone = 'accent' }: { name: keyof typeof Ionicons.glyphMap; size?: number; tone?: 'accent' | 'muted' | 'danger' }) {
   const t = useTheme();
+  const color = tone === 'accent' ? t.accent : tone === 'danger' ? t.danger : t.muted;
   return (
-    <Pressable onPress={onPress} onPressIn={onPressIn} onLongPress={onLongPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 10, paddingHorizontal: space.lg, backgroundColor: pressed ? t.elevated : 'transparent' })}>
+    <View style={{ width: size, height: size, borderRadius: 10, backgroundColor: tone === 'accent' ? t.chipSelected : t.elevated, alignItems: 'center', justifyContent: 'center' }}>
+      <Ionicons name={name} size={Math.round(size * 0.5)} color={color} />
+    </View>
+  );
+}
+
+/**
+ * One list row: a bold one-line title and at most one muted line under it. The text block takes the
+ * free width and truncates; whatever sits on the right keeps its own width, so nothing can overlap.
+ */
+export function Cell({ title, subtitle, left, right, chevron, onPress, onPressIn, onLongPress, destructive, titleLines = 1, subtitleLines = 1, flat }: { title: string; subtitle?: string | null; left?: React.ReactNode; right?: React.ReactNode; chevron?: boolean; onPress?: () => void; onPressIn?: () => void; onLongPress?: () => void; destructive?: boolean; titleLines?: number; subtitleLines?: number; /** full-width row on the screen background (not inside a Group) */ flat?: boolean }) {
+  const t = useTheme();
+  const showChevron = chevron ?? !!onPress;
+  return (
+    <Pressable onPress={onPress} onPressIn={onPressIn} onLongPress={onLongPress} disabled={!onPress && !onLongPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 58, paddingVertical: 10, paddingHorizontal: flat ? space.lg : 14, backgroundColor: pressed ? t.elevated : flat ? t.bg : t.card })}>
       {left}
-      <View style={{ flex: 1 }}>
-        <Txt weight="600" numberOfLines={1}>{title}</Txt>
-        {subtitle ? <Txt muted size={13} numberOfLines={1}>{subtitle}</Txt> : null}
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Txt size={16} weight="600" numberOfLines={titleLines} color={destructive ? t.danger : undefined}>{title}</Txt>
+        {subtitle ? <Txt muted size={13} numberOfLines={subtitleLines}>{subtitle}</Txt> : null}
       </View>
-      {right}
+      {right ? <View style={{ flexShrink: 0, maxWidth: '40%', alignItems: 'flex-end' }}>{right}</View> : null}
+      {showChevron && !destructive ? <Ionicons name="chevron-forward" size={16} color={t.muted} style={{ opacity: 0.55 }} /> : null}
     </Pressable>
   );
+}
+
+/** Rounded card that stacks rows with hairline separators (the iOS grouped-list look). */
+export function Group({ children, style, inset = 66 }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; /** where the separators start, from the left */ inset?: number }) {
+  const t = useTheme();
+  const kids = React.Children.toArray(children);
+  return (
+    <View style={[{ backgroundColor: t.card, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: t.border, overflow: 'hidden' }, style]}>
+      {kids.map((k, i) => (
+        <React.Fragment key={(k as { key?: string | null }).key ?? i}>
+          {i > 0 ? <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: t.border, marginLeft: inset }} /> : null}
+          {k}
+        </React.Fragment>
+      ))}
+    </View>
+  );
+}
+
+/** Square-ish action with the icon above a short label; a row of these replaces cramped button rows. */
+export function ActionTile({ icon, label, onPress, loading, disabled }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress?: () => void; loading?: boolean; disabled?: boolean }) {
+  const t = useTheme();
+  return (
+    <Pressable onPress={onPress} disabled={disabled || loading} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ flex: 1, minHeight: 76, borderRadius: radius.lg, backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.border, alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 4, opacity: disabled ? 0.5 : pressed ? 0.6 : 1 })}>
+      {loading ? <ActivityIndicator color={t.accent} /> : <Ionicons name={icon} size={22} color={t.accent} />}
+      <Text numberOfLines={2} style={{ color: t.text, fontSize: 12, fontWeight: '600', textAlign: 'center', lineHeight: 15 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** A labelled form field: small caption, the control, optional help line. */
+export function Field({ label, help, children }: { label: string; help?: string; children: React.ReactNode }) {
+  return (
+    <View style={{ gap: 6 }}>
+      <Txt size={13} weight="600" muted>{label}</Txt>
+      {children}
+      {help ? <Txt size={12} muted>{help}</Txt> : null}
+    </View>
+  );
+}
+
+/** Bar of actions pinned to the bottom of a screen; stacks its children, clear of the home indicator. */
+export function BottomBar({ children }: { children: React.ReactNode }) {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardVisible(); // with the keyboard up the home-indicator gap is not needed
+  return <View style={{ paddingHorizontal: space.lg, paddingTop: 10, paddingBottom: (keyboard ? 0 : insets.bottom) + 10, backgroundColor: t.card, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.border, gap: space.sm }}>{children}</View>;
+}
+
+export function ListRow({ title, subtitle, right, left, onPress, onPressIn, onLongPress }: { title: string; subtitle?: string; right?: React.ReactNode; left?: React.ReactNode; onPress?: () => void; onPressIn?: () => void; onLongPress?: () => void }) {
+  return <Cell title={title} subtitle={subtitle} right={right} left={left} onPress={onPress} onPressIn={onPressIn} onLongPress={onLongPress} chevron={false} />;
 }
 
 export function Badge({ text, tone = 'muted' }: { text: string; tone?: 'muted' | 'accent' | 'success' | 'danger' }) {
   const t = useTheme();
   const color = tone === 'accent' ? t.accent : tone === 'success' ? t.success : tone === 'danger' ? t.danger : t.muted;
   return (
-    <View style={{ borderRadius: radius.sm, borderWidth: 1, borderColor: color, paddingHorizontal: 6, paddingVertical: 1 }}>
-      <Txt size={11} weight="600" color={color}>{text}</Txt>
+    <View style={{ borderRadius: radius.sm, borderWidth: 1, borderColor: color, paddingHorizontal: 6, paddingVertical: 1, maxWidth: 180 }}>
+      <Txt size={11} weight="600" color={color} numberOfLines={1}>{text}</Txt>
     </View>
   );
 }
 
 export function KV({ k, v }: { k: string; v: string }) {
   return (
-    <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
-      <Txt muted size={14}>{k}</Txt>
-      <Txt size={14} weight="500" style={{ flexShrink: 1, textAlign: 'right' }} numberOfLines={2}>{v}</Txt>
+    <Row align="flex-start" gap={space.md} style={{ paddingVertical: 6 }}>
+      <Txt muted size={14} numberOfLines={2} style={{ maxWidth: '45%' }}>{k}</Txt>
+      <Txt size={14} weight="500" style={{ flex: 1, textAlign: 'right' }} numberOfLines={3}>{v}</Txt>
     </Row>
   );
 }

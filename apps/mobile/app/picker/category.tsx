@@ -35,14 +35,13 @@ export default function CategoryPicker() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         renderItem={({ item: c }) => (
-          <Pressable onPress={() => { bumpCategoryUsage(c.id); resolveCategoryPicker(c); router.back(); }} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: space.lg, paddingLeft: space.lg + c.depth * 14, gap: 8, backgroundColor: pressed ? t.elevated : 'transparent' })}>
+          <Pressable onPress={() => { bumpCategoryUsage(c.id); resolveCategoryPicker(c); router.back(); }} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingVertical: 10, paddingHorizontal: space.lg, paddingLeft: space.lg + (filter ? 0 : c.depth * 14), gap: 10, backgroundColor: pressed ? t.elevated : 'transparent' })}>
             <Ionicons name={c.depth === 0 ? 'folder-outline' : 'pricetag-outline'} size={16} color={t.accent} />
-            <View style={{ flex: 1 }}>
-              <Txt weight={c.depth === 0 ? '700' : '500'}>{c.name}</Txt>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Txt weight={c.depth === 0 ? '700' : '500'} numberOfLines={1}>{c.name}</Txt>
               {filter ? <Txt muted size={12} numberOfLines={1}>{c.path}</Txt> : null}
             </View>
-            <Txt muted size={12}>{c.item_count ? `${c.item_count}` : ''}</Txt>
-            <Txt mono muted size={11}>{c.code}</Txt>
+            {c.item_count ? <Txt muted size={12} style={{ flexShrink: 0 }}>{c.item_count}</Txt> : null}
           </Pressable>
         )}
         contentContainerStyle={{ paddingBottom: 40 }}
