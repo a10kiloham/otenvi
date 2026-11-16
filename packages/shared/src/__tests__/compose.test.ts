@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composeName, primaryValue } from '../compose-name.js';
+import { applyVariant, composeName, primaryValue } from '../compose-name.js';
 import { LEGACY_CATEGORIES, TAXONOMY_SEED_V1, currentCategoryCode, flattenSeed, matchVariant, unionSchema } from '../taxonomy.js';
 import { classifyPart } from '../classify.js';
 import { normaliseParams } from '../params.js';
@@ -62,6 +62,10 @@ describe('the regrouped category list', () => {
     expect(kind).toMatchObject({ noun: 'LED', pictogram: 'led', label: 'LEDs', mpnInName: false });
     expect(composeName({ noun: kind.noun, schema: unionSchema(kind.schema, dio.paramSchema), params: led })).toBe('LED red 0603');
     expect(matchVariant(dio.variants, { diode_type: 'Schottky', vr: 40 })).toBeNull(); // a plain diode
+    // what a form previews is what the server will store
+    expect(composeName(applyVariant({ noun: dio.noun, schema: dio.paramSchema, params: led, includeMpn: true, mpn: 'LTST-C190' }, dio.variants))).toBe('LED red 0603');
+    const scr = byCode('SCR');
+    expect(composeName(applyVariant({ noun: scr.noun, schema: scr.paramSchema, params: { thread: 'M5', length: 20, head: 'button' } }, scr.variants))).toBe('Button head screw M5 × 20 mm');
     expect(composeName({ noun: dio.noun, schema: dio.paramSchema, params: { diode_type: 'Schottky', package: 'SOD-123' } })).toBe('Diode Schottky SOD-123');
   });
 });

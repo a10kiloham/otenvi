@@ -8,7 +8,7 @@ import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Switch, View } from 'react-native';
 import { KeyboardAvoid } from '@/components/KeyboardAvoid';
-import { composeName, nextInSequence, typedName, type Category } from '@inventory/shared';
+import { applyVariant, composeName, nextInSequence, typedName, type Category, type CategoryVariant } from '@inventory/shared';
 import { thumbUrl } from '@/api/client';
 import { imageHeaders } from '@/api/endpoints';
 import { useCategories, useCategoryForm, useContainer, useLabelSizes, useItemLabelsEnabled } from '@/api/queries';
@@ -58,7 +58,7 @@ export default function ReviewScreen() {
   const autoName = useMemo(() => {
     try {
       return (
-        composeName({ categoryName: category?.name ?? null, noun: category?.noun ?? null, nameTemplate: category?.name_template ?? null, schema, params: d.params, mpn: d.mpn, manufacturer: d.manufacturer, package: d.package, includeMpn: !!d.mpn && !category }) ||
+        composeName(applyVariant({ categoryName: category?.name ?? null, noun: category?.noun ?? null, nameTemplate: category?.name_template ?? null, schema, params: d.params, mpn: d.mpn, manufacturer: d.manufacturer, package: d.package, includeMpn: !!d.mpn && !category }, (category?.extra as { variants?: CategoryVariant[] } | undefined)?.variants)) ||
         d.description ||
         d.mpn ||
         ''

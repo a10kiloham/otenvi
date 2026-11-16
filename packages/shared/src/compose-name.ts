@@ -5,7 +5,8 @@
  */
 import { displayParam } from './params.js';
 import { formatSI } from './units.js';
-import type { ParamDef } from './types.js';
+import { matchVariant, unionSchema } from './taxonomy.js';
+import type { CategoryVariant, ParamDef } from './types.js';
 
 export interface NameContext {
   categoryName?: string | null;
@@ -21,6 +22,17 @@ export interface NameContext {
 }
 
 const LENGTH_KEYS = new Set(['length']);
+
+/**
+ * The name context for an item of a category that tells kinds apart: when the params make it one of
+ * the category's variants (an LED in "Diodes & LEDs", a countersunk screw), that kind's noun and field
+ * order apply. Use before `composeName` / `primaryValue` wherever a name is previewed.
+ */
+export function applyVariant<T extends NameContext>(ctx: T, variants: CategoryVariant[] | null | undefined): T {
+  const v = matchVariant(variants, ctx.params);
+  if (!v) return ctx;
+  return { ...ctx, noun: v.noun ?? ctx.noun, includeMpn: v.mpnInName ?? ctx.includeMpn, schema: v.schema?.length ? unionSchema(v.schema, ctx.schema ?? []) : ctx.schema };
+}
 
 function val(key: string, ctx: NameContext, def?: ParamDef): string {
   return displayParam(key, ctx.params[key], def);

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Category, Item, ParamDef, ParsedQuery } from '@inventory/shared';
-import { composeName, nextInSequence, primaryValue, typedName } from '@inventory/shared';
+import type { Category, CategoryVariant, Item, ParamDef, ParsedQuery } from '@inventory/shared';
+import { applyVariant, composeName, nextInSequence, primaryValue, typedName } from '@inventory/shared';
 import { api } from '../api';
 import { useCategoryForm, useContainerTree, useSettings, useTaxonomy, containerAncestors } from '../lib/queries';
 import { useToast } from '../lib/toast';
@@ -162,10 +162,11 @@ export default function ItemNewPage() {
   const primaryKey = schema.find((d) => d.showOnLabel === 1)?.key ?? schema[0]?.key;
   const requiredMissing = schema.filter((d) => d.required && (params[d.key] === undefined || params[d.key] === '')).map((d) => d.label);
 
-  const nameCtx = useMemo(() => ({
+  // the kind within a broad category names the item ("Screws & bolts" + head: countersunk → "Countersunk screw …"), as the server will
+  const nameCtx = useMemo(() => applyVariant({
     categoryName: category?.name, noun: category?.noun ?? form.data?.meta.noun ?? null, nameTemplate: category?.name_template ?? null, schema, params,
-    manufacturer: fields.manufacturer ?? null, mpn: fields.mpn ?? null, package: fields.package ?? (typeof params.package === 'string' ? params.package : null), includeMpn: !!(category?.extra as { mpnInName?: boolean } | undefined)?.mpnInName,
-  }), [category, form.data, schema, params, fields]);
+    manufacturer: fields.manufacturer ?? null, mpn: fields.mpn ?? null, package: fields.package ?? (typeof params.package === 'string' ? params.package : null), includeMpn: !!(category?.extra as { mpn_in_name?: boolean } | undefined)?.mpn_in_name,
+  }, (category?.extra as { variants?: CategoryVariant[] } | undefined)?.variants), [category, form.data, schema, params, fields]);
   const autoName = useMemo(() => { try { return composeName(nameCtx); } catch { return category?.name ?? 'Item'; } }, [nameCtx, category]);
   const primary = useMemo(() => { try { return primaryValue(nameCtx); } catch { return null; } }, [nameCtx]);
   // The typed "add manually" line is the item's name (plus the category when the user chose one) unless a name was typed/prefilled.
