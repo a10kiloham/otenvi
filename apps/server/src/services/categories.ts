@@ -1,5 +1,5 @@
-import { newId, buildSynonymMap, flattenSeed, TAXONOMY_SEED } from '@inventory/shared';
-import type { Category, ParamDef } from '@inventory/shared';
+import { newId, buildSynonymMap, buildVariantSynonymMap, currentCategoryCode, flattenSeed, matchVariant, TAXONOMY_SEED, TAXONOMY_SEED_V1, unionSchema } from '@inventory/shared';
+import type { Category, CategorySeed, CategoryVariant, ParamDef, VariantSynonymMap } from '@inventory/shared';
 import { all, one, run } from '../db/index.js';
 import type { DB } from '../db/index.js';
 import { nowIso } from '../lib/time.js';
@@ -23,15 +23,23 @@ export function getCategory(db: DB, id: string): Category | null {
   const r = one(db, 'SELECT * FROM categories WHERE id = ?', id);
   return r ? rowToCategory(r) : null;
 }
+/** By code. A retired code (the original, finer categories) resolves to the category that took it over. */
 export function getCategoryByCode(db: DB, code: string): Category | null {
-  const r = one(db, 'SELECT * FROM categories WHERE code = ? COLLATE NOCASE', code);
+  const r = one(db, 'SELECT * FROM categories WHERE code = ? COLLATE NOCASE', code) ?? one(db, 'SELECT * FROM categories WHERE code = ? COLLATE NOCASE', currentCategoryCode(code));
   return r ? rowToCategory(r) : null;
 }
 export function findCategoryByPath(db: DB, path: string): Category | null {
   const norm = path.split(/\s*[\/›>]\s*/).map((s) => s.trim()).filter(Boolean).join(' / ');
   const r = one(db, 'SELECT * FROM categories WHERE path = ? COLLATE NOCASE', norm) ?? one(db, 'SELECT * FROM categories WHERE name = ? COLLATE NOCASE ORDER BY depth DESC LIMIT 1', norm.split(' / ').pop());
-  return r ? rowToCategory(r) : null;
+  if (r) return rowToCategory(r);
+  // a path from before the category list was regrouped (an old export, "Electronics / Semiconductors / LEDs")
+  const last = norm.split(' / ').pop()!.toLowerCase();
+  const old = ORIGINAL_PATHS.get(norm.toLowerCase()) ?? ORIGINAL_NAMES.get(last);
+  return old ? getCategoryByCode(db, old) : null;
 }
+const ORIGINAL_ROWS = flattenSeed(TAXONOMY_SEED_V1);
+const ORIGINAL_PATHS = new Map(ORIGINAL_ROWS.map((r) => [r.path.join(' / ').toLowerCase(), r.seed.code]));
+const ORIGINAL_NAMES = new Map(ORIGINAL_ROWS.map((r) => [r.seed.name.toLowerCase(), r.seed.code]));
 
 /** Ancestors from root to the category itself. */
 export function categoryChain(db: DB, id: string | null): Category[] {
@@ -55,8 +63,27 @@ export function effectiveSchema(db: DB, id: string | null): ParamDef[] {
   return ordered;
 }
 
-/** Inherited attributes (label style, pictogram, noun) resolved up the chain. */
-export function effectiveCategoryMeta(db: DB, id: string | null): { label_style: string; pictogram: string | null; noun: string | null; code: string | null; path: string | null; top: Category | null; leaf: Category | null; name_template: string | null; mpn_in_name: boolean } {
+/** The kind of thing an item is within its category, when the category tells kinds apart (an LED in "Diodes & LEDs"). */
+export function itemVariant(db: DB, categoryId: string | null, params?: Record<string, unknown> | null): CategoryVariant | null {
+  const c = categoryId && params ? getCategory(db, categoryId) : null;
+  return matchVariant(c?.extra?.variants as CategoryVariant[] | undefined, params);
+}
+
+/**
+ * The schema that names and labels one item: its kind's own fields first, in their own order, then the
+ * rest of the category's. Forms use `effectiveSchema` (every field of the category).
+ */
+export function itemSchema(db: DB, categoryId: string | null, params?: Record<string, unknown> | null): ParamDef[] {
+  const schema = effectiveSchema(db, categoryId);
+  const variant = itemVariant(db, categoryId, params);
+  return variant?.schema?.length ? unionSchema(variant.schema, schema) : schema;
+}
+
+/**
+ * Inherited attributes (label style, pictogram, noun) resolved up the chain. With an item's `params`,
+ * the category's variants apply: an LED in "Diodes & LEDs" is named and drawn as an LED.
+ */
+export function effectiveCategoryMeta(db: DB, id: string | null, params?: Record<string, unknown> | null): { label_style: string; pictogram: string | null; noun: string | null; code: string | null; path: string | null; top: Category | null; leaf: Category | null; name_template: string | null; mpn_in_name: boolean } {
   const chain = categoryChain(db, id);
   let label_style = 'solid', pictogram: string | null = null, noun: string | null = null, name_template: string | null = null, mpn_in_name = false;
   for (const c of chain) {
@@ -67,6 +94,12 @@ export function effectiveCategoryMeta(db: DB, id: string | null): { label_style:
     if (c.extra?.mpn_in_name !== undefined) mpn_in_name = !!c.extra.mpn_in_name;
   }
   const leaf = chain[chain.length - 1] ?? null;
+  const variant = matchVariant(leaf?.extra?.variants as CategoryVariant[] | undefined, params);
+  if (variant) {
+    if (variant.noun) noun = variant.noun;
+    if (variant.pictogram) pictogram = variant.pictogram;
+    if (variant.mpnInName !== undefined) mpn_in_name = variant.mpnInName;
+  }
   return { label_style, pictogram, noun: noun ?? leaf?.name ?? null, code: leaf?.code ?? null, path: leaf?.path ?? null, top: chain[0] ?? null, leaf, name_template, mpn_in_name };
 }
 
@@ -82,6 +115,12 @@ export function subtreeIds(db: DB, id: string): string[] {
 
 export function getSynonymMap(db: DB): Map<string, string[]> {
   return buildSynonymMap(all<any>(db, 'SELECT code, name, synonyms FROM categories').map((r) => ({ code: r.code, name: r.name, synonyms: parseJson(r.synonyms, []) })));
+}
+
+/** Options for `parseQuery` from the categories as they are in the database (people edit synonyms). */
+export function parseOptions(db: DB): { synonyms: Map<string, string[]>; variantSynonyms: VariantSynonymMap } {
+  const rows = all<any>(db, 'SELECT code, name, synonyms, extra FROM categories').map((r) => ({ code: r.code as string, name: r.name as string, synonyms: parseJson<string[]>(r.synonyms, []), variants: parseJson<{ variants?: CategoryVariant[] }>(r.extra, {}).variants }));
+  return { synonyms: buildSynonymMap(rows), variantSynonyms: buildVariantSynonymMap(rows) };
 }
 
 function rematerialise(db: DB, id: string): void {
@@ -157,17 +196,22 @@ export function adoptField(db: DB, id: string, def: ParamDef): Category {
   return updateCategory(db, id, { param_schema: [...c.param_schema, def] });
 }
 
+/** What a seed entry stores in a category's `extra`. */
+export function seedExtra(seed: CategorySeed): Record<string, unknown> {
+  return { ...(seed.mpnInName ? { mpn_in_name: true } : {}), ...(seed.variants?.length ? { variants: seed.variants } : {}) };
+}
+
 /** Seed the taxonomy; existing codes are left alone (idempotent). Returns number created. */
-export function seedTaxonomy(db: DB): number {
+export function seedTaxonomy(db: DB, seed: CategorySeed[] = TAXONOMY_SEED): number {
   let created = 0;
   const idByCode = new Map<string, string>(all<any>(db, 'SELECT id, code FROM categories').map((r) => [r.code, r.id]));
-  for (const row of flattenSeed(TAXONOMY_SEED)) {
+  for (const row of flattenSeed(seed)) {
     if (idByCode.has(row.seed.code)) continue;
     const parentId = row.parentCode ? idByCode.get(row.parentCode) ?? null : null;
     const c = createCategory(db, {
       name: row.seed.name, code: row.seed.code, parent_id: parentId, param_schema: row.seed.paramSchema ?? [], synonyms: row.seed.synonyms ?? [],
       label_style: row.seed.labelStyle ?? null, pictogram: row.seed.pictogram ?? null, noun: row.seed.noun ?? null, name_template: row.seed.nameTemplate ?? null,
-      extra: row.seed.mpnInName ? { mpn_in_name: true } : {},
+      extra: seedExtra(row.seed),
     });
     idByCode.set(c.code, c.id);
     created++;

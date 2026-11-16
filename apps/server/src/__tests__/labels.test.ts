@@ -320,7 +320,7 @@ describe('transport helpers', () => {
 describe('container contents use the names the user typed', () => {
   it('lists named items by name (category tag stripped), never "Uncategorised"', async () => {
     const box = (await t.api('POST', '/api/containers', { name: 'Light Bulbs', kind: 'box' })).body;
-    const cat = (await t.api('GET', '/api/categories')).body.find((c: any) => c.code === 'LED');
+    const cat = (await t.api('GET', '/api/categories')).body.find((c: any) => c.code === 'BULB');
     await t.api('POST', '/api/items', { name: 'Hue white old', container_id: box.id });
     await t.api('POST', '/api/items', { name: `Led bulbs · ${cat.name}`, category_id: cat.id, container_id: box.id });
     const texts = (await t.api('GET', `/api/labels/container/${box.id}/fields`)).body.fields.contents.map((c: any) => c.text);

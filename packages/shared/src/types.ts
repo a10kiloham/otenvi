@@ -30,6 +30,26 @@ export interface ParamDef {
 
 export type LabelStyle = 'solid' | 'double-rule' | 'outline' | 'black-corner';
 
+/**
+ * A kind of thing inside a broader category ("Diodes & LEDs" holds LEDs, "Screws & bolts" holds
+ * socket head cap screws). An item is that kind when it has the marking param, optionally with a
+ * given value; it then takes the variant's noun (composed names) and pictogram (labels).
+ */
+export interface CategoryVariant {
+  param: string;
+  /** required value, compared case-insensitively; omitted = any value */
+  equals?: string;
+  noun?: string;
+  pictogram?: string;
+  mpnInName?: boolean;
+  /** words that mean this variant; with `equals`, typing one sets the param ("socket cap" → head: socket cap) */
+  synonyms?: string[];
+  /** what a group of these is called in a container's contents ("LEDs", "Socket head cap") */
+  label?: string;
+  /** this kind's own fields, in its own order: they name and label such an item, ahead of the category's other fields */
+  schema?: ParamDef[];
+}
+
 export interface CategorySeed {
   code: string;
   name: string;
@@ -45,6 +65,8 @@ export interface CategorySeed {
   noun?: string;
   /** put the MPN into the composed name (semiconductors, ICs, modules) */
   mpnInName?: boolean;
+  /** kinds of thing inside this category that keep their own noun / pictogram; first match wins */
+  variants?: CategoryVariant[];
   children?: CategorySeed[];
 }
 

@@ -6,6 +6,7 @@ import { CONTAINER_KIND_SEED, applyLabelsV3Data, seedLabelSizes } from './labelS
 import { applyContainerCodesV4 } from './containerCodes.js';
 import { seedPrinters } from './printers.js';
 import { reindexItemsInContainers } from './items.js';
+import { applyTaxonomyV2 } from './taxonomyV2.js';
 
 const KINDS = CONTAINER_KIND_SEED;
 
@@ -16,6 +17,7 @@ export function seedBase(ctx: Ctx): { categories: number } {
   KINDS.forEach(([name, size, icon], i) => { if (!one(db, 'SELECT id FROM container_kinds WHERE id = ?', name)) upsertKind(db, { id: name, name, default_label_size_id: size, icon, sort_order: i * 10 }); });
   applyLabelsV3Data(db);
   applyContainerCodesV4(db);
+  applyTaxonomyV2(db); // existing data moves to the current category list before any missing defaults are added
   const categories = seedTaxonomy(db);
   if (!one(db, 'SELECT id FROM containers LIMIT 1')) {
     createContainer(db, { name: 'Workshop', kind: 'workspace', zone_code: 'W' }, (ids) => reindexItemsInContainers(db, ids));

@@ -3,8 +3,13 @@
  * edited in the web UI; this file is only used for "restore missing defaults".
  *
  * Every schema is advisory. Items may carry any extra keys.
+ *
+ * The file has two parts. First the original fine-grained categories (one per component family or
+ * screw head): they are no longer offered as choices, but they are the library of field definitions.
+ * Then, from "The taxonomy people see", the list that is seeded: twelve groups, two levels deep, where
+ * each category either is one of the originals or folds several of them into one broader choice.
  */
-import type { CategorySeed, ParamDef } from './types.js';
+import type { CategorySeed, CategoryVariant, ParamDef } from './types.js';
 
 type P = Partial<ParamDef> & { key: string; label?: string };
 
@@ -343,7 +348,362 @@ const MISC: CategorySeed = {
   ],
 };
 
-export const TAXONOMY_SEED: CategorySeed[] = [ELECTRONICS, FASTENERS, MECH, HARDWARE, TOOLS, PRINT3D, CHEMICALS, COMPUTER, OFFICE, MISC];
+/* ====================================================================================================
+ * The taxonomy people see (version 2)
+ *
+ * Fewer, broader choices than the original list, and cover for the whole house: electrical, plumbing,
+ * heating and ventilation, computer parts, household things and maintenance supplies.
+ *
+ * `fold(base, …, parts)` makes one category out of several originals. It keeps every field of its
+ * parts, so nothing recorded on an item stops being understood, and it gives each part a `variant`:
+ * an item that has the part's marking field keeps the part's noun and label pictogram ("Diodes & LEDs"
+ * still names an LED "LED"; "Screws & bolts" still draws a countersunk head).
+ *
+ * LEGACY_CATEGORIES records where each retired code went. The server's data migration uses it, and so
+ * does anything that still sends an old code.
+ * ==================================================================================================== */
+
+/** The original list, as first seeded. Only the data migration (and its test) should need it. */
+export const TAXONOMY_SEED_V1: CategorySeed[] = [ELECTRONICS, FASTENERS, MECH, HARDWARE, TOOLS, PRINT3D, CHEMICALS, COMPUTER, OFFICE, MISC];
+const V1 = TAXONOMY_SEED_V1;
+const V1_BY_CODE = new Map(flattenSeed(V1).map((r) => [r.seed.code, r.seed]));
+
+function v1(code: string): CategorySeed {
+  const c = V1_BY_CODE.get(code);
+  if (!c) throw new Error(`taxonomy: no original category ${code}`);
+  return c;
+}
+function v1Field(code: string, key: string, o: Partial<ParamDef> = {}): ParamDef {
+  const d = v1(code).paramSchema?.find((x) => x.key === key);
+  if (!d) throw new Error(`taxonomy: ${code} has no field ${key}`);
+  return { ...d, ...o };
+}
+const uniq = <T,>(xs: T[]): T[] => [...new Set(xs)];
+
+/** Schemas joined by key. The first definition of a key wins; later ones only add their choices. */
+export function unionSchema(...schemas: Array<ParamDef[] | undefined>): ParamDef[] {
+  const out: ParamDef[] = [];
+  const at = new Map<string, number>();
+  for (const schema of schemas) {
+    for (const d of schema ?? []) {
+      const i = at.get(d.key);
+      if (i === undefined) { at.set(d.key, out.length); out.push({ ...d }); continue; }
+      const cur = out[i]!;
+      if (d.enumValues?.length && cur.enumValues?.length) cur.enumValues = uniq([...cur.enumValues, ...d.enumValues]);
+    }
+  }
+  return out.map((d) => (d.enumValues ? { ...d, enumValues: uniq(d.enumValues) } : d));
+}
+
+/** An original category folded into another: its code, then the fields that mark an item as that kind. */
+type Part = [code: string, ...marks: string[]];
+interface FoldOptions { schema?: ParamDef[]; patch?: Record<string, Partial<ParamDef>>; dropSynonyms?: string[] }
+
+function fold(base: string, over: Partial<CategorySeed> & { name: string }, parts: Part[] = [], opts: FoldOptions = {}): CategorySeed {
+  const b = v1(base);
+  const nodes = parts.map(([code]) => v1(code));
+  const variants: CategoryVariant[] = [...(over.variants ?? [])];
+  for (const [code, ...marks] of parts) {
+    const n = v1(code);
+    for (const param of marks) variants.push({ param, ...(n.noun ? { noun: n.noun } : {}), ...(n.pictogram ? { pictogram: n.pictogram } : {}), mpnInName: !!n.mpnInName, label: n.name, schema: n.paramSchema });
+  }
+  let schema = unionSchema(b.paramSchema, ...nodes.map((n) => n.paramSchema), opts.schema);
+  if (opts.patch) schema = schema.map((d) => (opts.patch![d.key] ? { ...d, ...opts.patch![d.key] } : d));
+  const drop = new Set(opts.dropSynonyms ?? []);
+  const synonyms = uniq([...(b.synonyms ?? []), ...nodes.flatMap((n) => n.synonyms ?? []), ...(over.synonyms ?? [])]).filter((w) => !drop.has(w));
+  const { children: _children, ...rest } = b;
+  return { ...rest, ...over, synonyms, paramSchema: schema, ...(variants.length ? { variants } : {}) };
+}
+
+/** A category that did not exist before. */
+function fresh(code: string, name: string, noun: string, synonyms: string[], paramSchema: ParamDef[], o: Partial<CategorySeed> = {}): CategorySeed {
+  return { code, name, noun, synonyms, paramSchema, ...o };
+}
+function group(code: string, name: string, labelStyle: CategorySeed['labelStyle'], synonyms: string[], children: CategorySeed[], o: Partial<CategorySeed> = {}): CategorySeed {
+  return { code, name, labelStyle, synonyms, children, ...o };
+}
+
+const kind = (key: string, values: string[], o: Partial<ParamDef> = {}): ParamDef => en(key, 'Type', values, { showOnLabel: 1, inName: true, ...o });
+const BRAND = tx('brand', 'Brand', { showOnLabel: 2 });
+const BRAND_NAMED = tx('brand', 'Brand', { showOnLabel: 2, inName: true });
+const MODEL = tx('model', 'Model');
+const MODEL_NAMED = tx('model', 'Model', { showOnLabel: 2, inName: true });
+const SIZE = tx('size', 'Size', { showOnLabel: 2, inName: true });
+const RATING = tx('rating', 'Rating', { showOnLabel: 2, inName: true, help: 'e.g. 13 A, 32 A, 12 V 60 W' });
+const COLOUR = tx('colour', 'Colour / finish');
+const LENGTH_M = num('length', 'Length', 'm', { showOnLabel: 3 });
+const IP = tx('ip_rating', 'IP rating', { enumValues: ['IP20', 'IP44', 'IP54', 'IP65', 'IP66', 'IP67', 'IP68'] });
+
+/* ---------- Electronics ---------- */
+const SCREW_PARTS = ['SHC', 'BHC', 'CSK', 'HEX', 'PAN', 'SET', 'THM', 'SCRO'];
+const headOf = (code: string): string => v1(code).paramSchema!.find((d) => d.key === 'head')!.enumValues![0]!;
+
+const ELECTRONICS_V2 = group('EL', 'Electronics', 'solid', ['electronic', 'electronics', 'component', 'components'], [
+  fold('RES', { name: 'Resistors & pots' }, [['POT', 'pot_type', 'taper']]),
+  fold('CAP', { name: 'Capacitors' }),
+  fold('IND', { name: 'Inductors & other passives', synonyms: ['passive', 'passives'] }, [['FER', 'impedance', 'ferrite_type'], ['XTL', 'frequency', 'xtal_type', 'load_capacitance'], ['XFR', 'xfr_type', 'ratio']]),
+  fold('DIO', { name: 'Diodes & LEDs', synonyms: ['semiconductor', 'semiconductors'] }, [['LED', 'colour', 'wavelength', 'luminous_intensity'], ['OPT', 'opto_type']]),
+  fold('FET', { name: 'Transistors & MOSFETs', noun: 'Transistor', variants: [{ param: 'fet_type', noun: 'MOSFET', pictogram: 'transistor', mpnInName: true, label: 'MOSFETs & FETs' }] }, [['BJT', 'transistor_type']]),
+  fold('IC', { name: 'ICs & regulators' }, [['REG', 'reg_type', 'vout']]),
+  fold('CON', { name: 'Connectors' }),
+  fold('SW', { name: 'Switches, relays & fuses' }, [['PROT', 'prot_type', 'speed']]),
+  fold('MOD', { name: 'Modules, sensors & displays' }, [['SEN', 'measurand'], ['DISP', 'display_type'], ['RF', 'rf_type', 'frequency_band'], ['AUD', 'audio_type']]),
+  fold('WIR', { name: 'Wire & cable' }),
+  fold('PCB', { name: 'PCBs & prototyping', noun: 'PCB' }, [['NEWPCB', 'project', 'revision'], ['PROTO', 'proto_type'], ['REPAIR', 'for_device']]),
+  fold('SOLDER', { name: 'Solder & flux' }, [['SOL']]),
+  fold('HS', { name: 'Heatshrink & sleeving' }),
+]);
+
+/* ---------- Electrical (mains, lighting, power) ---------- */
+const BULB_FITTING = v1Field('ELEC', 'fitting', { showOnLabel: 1, inName: true, enumValues: ['E27', 'E14', 'B22', 'B15', 'GU10', 'G9', 'G4', 'MR16', 'GU5.3', 'G13 T8', 'G5 T5', '2D', 'R7s'] });
+const GANG = tx('gang', 'Gang / ways', { enumValues: ['1 gang', '2 gang', '3 gang', '4 gang', '6 gang', '8 gang', '9 module', '12 module'], showOnLabel: 2, inName: true });
+const ELECTRICAL = group('ELEC', 'Electrical', 'double-rule', ['electrical', 'electrics', 'mains', 'wiring'], [
+  fresh('SOCK', 'Sockets, switches & plates', 'Wiring accessory', ['socket', 'sockets', 'light switch', 'dimmer', 'faceplate', 'face plate', 'grid plate', 'grid switch', 'grid module', 'fused spur', 'spur', 'blanking plate', 'spacer plate', 'wiring accessory', 'flex outlet', 'shaver socket', 'ceiling rose', 'pull cord'], [
+    kind('elec_type', ['socket', 'switched socket', 'USB socket', 'light switch', 'dimmer', 'fused spur', 'flex outlet', 'cooker switch', 'faceplate', 'blank plate', 'grid module', 'grid plate', 'spacer', 'shaver socket', 'TV / data outlet', 'ceiling rose', 'pull cord']),
+    GANG, RATING, COLOUR, BRAND, tx('range', 'Range / part no.'),
+  ]),
+  fresh('EBOX', 'Back boxes & enclosures', 'Electrical box', ['back box', 'backbox', 'pattress', 'junction box', 'adaptable box', 'enclosure', 'dry lining box', 'knockout box', 'surface box'], [
+    kind('elec_type', ['metal back box', 'dry lining box', 'surface pattress', 'junction box', 'adaptable box', 'weatherproof enclosure', 'DIN enclosure', 'ceiling box', 'terminal cover']),
+    GANG, tx('depth', 'Depth', { enumValues: ['16 mm', '25 mm', '35 mm', '47 mm'], showOnLabel: 2 }), SIZE, IP, BRAND,
+  ]),
+  fresh('CABLE', 'Cable, flex & conduit', 'Cable', ['twin and earth', 'twin & earth', 't&e', 'flex', 'mains cable', 'mains flex', 'swa', 'armoured cable', 'conduit', 'trunking', 'cable clips', 'earth sleeving', 'singles'], [
+    kind('elec_type', ['twin & earth', '3 core & earth', 'flex', 'SWA', 'singles', 'earth cable', 'alarm cable', 'bell wire', 'conduit', 'trunking', 'cable gland', 'cable clip', 'grommet', 'earth sleeving']),
+    tx('size', 'Size', { showOnLabel: 1, inName: true, enumValues: ['0.75 mm²', '1 mm²', '1.5 mm²', '2.5 mm²', '4 mm²', '6 mm²', '10 mm²', '16 mm²', '20 mm', '25 mm'] }),
+    tx('cores', 'Cores'), LENGTH_M, COLOUR,
+  ]),
+  fresh('TERM', 'Connectors & terminals', 'Connector', ['wago', 'choc block', 'chocolate block', 'connector block', 'terminal strip', 'crimp terminal', 'crimps', 'ferrule', 'ferrules', 'quickwire', 'lever connector', 'spade terminal', 'ring terminal', 'butt connector'], [
+    kind('elec_type', ['Wago lever', 'Wago push-in', 'connector block', 'terminal strip', 'crimp terminal', 'ferrule', 'Quickwire', 'maintenance-free box', 'inline connector', 'IEC connector', 'DIN terminal']),
+    tx('positions', 'Ways', { showOnLabel: 2, inName: true }), RATING, tx('size', 'Wire size', { showOnLabel: 2 }), BRAND, tx('range', 'Part no.'),
+  ]),
+  fresh('PLUG', 'Plugs, fuses & extension leads', 'Plug', ['plug', 'plugs', 'mains plug', 'fuse 13a', '13a fuse', 'plug fuse', 'extension lead', 'extension reel', 'extension cable', 'kettle lead', 'iec lead', 'figure 8 lead', 'travel adapter', 'multiway adapter', 'power strip', 'trailing socket', 'plug-in timer'], [
+    kind('elec_type', ['mains plug', 'fuse plug 13A', 'plug fuse', 'extension lead', 'extension reel', 'multi-way adapter', 'travel adapter', 'IEC lead', 'figure-8 lead', 'cloverleaf lead', 'plug-in timer', 'RCD adapter', 'inline switch']),
+    RATING, tx('sockets', 'Sockets'), LENGTH_M, COLOUR,
+  ]),
+  fresh('DIN', 'Consumer unit & DIN rail', 'DIN rail device', ['consumer unit', 'fuse box', 'fuseboard', 'mcb', 'rcd', 'rcbo', 'din rail', 'contactor', 'isolator', 'breaker', 'rail switch', 'energy meter', 'surge protector', 'bell transformer'], [
+    kind('elec_type', ['MCB', 'RCD', 'RCBO', 'isolator', 'contactor', 'timer', 'DIN power supply', 'smart relay', 'surge protector', 'consumer unit', 'busbar', 'energy meter', 'bell transformer']),
+    RATING, tx('poles', 'Poles', { enumValues: ['1P', '1P+N', '2P', '3P', '4P'] }), tx('curve', 'Curve / type', { enumValues: ['B', 'C', 'D', 'Type A', 'Type AC'] }), BRAND_NAMED, MODEL,
+  ], { mpnInName: true }),
+  fresh('BULB', 'Light bulbs', 'Bulb', ['bulb', 'bulbs', 'light bulb', 'lamp', 'lamps', 'gu10', 'e27', 'e14', 'b22', 'g9', 'g4', 'mr16', 'led bulb', 'filament bulb', 'spotlight bulb', 'smart bulb', 'tube light', 'halogen', 'cfl'], [
+    BULB_FITTING,
+    en('bulb_type', 'Type', ['LED', 'filament LED', 'smart', 'halogen', 'CFL', 'incandescent', 'tube', 'corn', 'capsule', 'spot', 'globe', 'candle', 'golf ball'], { showOnLabel: 2, inName: true }),
+    num('power', 'Power', 'W', { showOnLabel: 2, inName: true }),
+    tx('colour_temp', 'Colour', { enumValues: ['2700 K warm', '3000 K', '4000 K cool', '6500 K daylight', 'RGB', 'tunable white'] }),
+    tx('lumens', 'Lumens'), bool('dimmable', 'Dimmable'), BRAND,
+  ]),
+  fresh('LIGHT', 'Light fittings & LED drivers', 'Light fitting', ['light fitting', 'downlight', 'downlights', 'spotlight', 'lamp holder', 'lampholder', 'batten', 'pendant', 'led strip', 'led tape', 'led driver', 'led transformer', 'led power supply', 'floodlight', 'bulkhead', 'ceiling light', 'wall light'], [
+    kind('elec_type', ['downlight', 'spotlight fitting', 'batten', 'pendant', 'lamp holder', 'LED strip', 'LED driver', 'LED power supply', 'lighting transformer', 'floodlight', 'bulkhead', 'wall light', 'PIR light', 'emergency light', 'LED profile', 'dimmer module']),
+    RATING, BULB_FITTING, IP, COLOUR, BRAND, MODEL,
+  ], { mpnInName: true }),
+  fresh('SMART', 'Smart home & sensors', 'Smart device', ['smart home', 'hue', 'philips hue', 'zigbee', 'z-wave', 'zwave', 'smart plug', 'motion sensor', 'contact sensor', 'door sensor', 'smoke alarm', 'co alarm', 'doorbell', 'shelly', 'sonoff', 'aqara', 'hue bridge', 'smart switch', 'smart relay'], [
+    kind('elec_type', ['hub / bridge', 'smart plug', 'smart switch', 'smart relay', 'motion sensor', 'contact sensor', 'temperature sensor', 'leak sensor', 'smoke / CO alarm', 'doorbell', 'camera', 'remote / dimmer', 'button', 'siren', 'IR blaster']),
+    BRAND_NAMED, MODEL_NAMED, tx('protocol', 'Protocol', { enumValues: ['Zigbee', 'Z-Wave', 'WiFi', 'Thread / Matter', 'Bluetooth', '433 MHz'] }), tx('battery', 'Battery'),
+  ], { mpnInName: true }),
+  fresh('BAT', 'Batteries & chargers', 'Battery', ['battery', 'batteries', 'charger', 'cell', '18650', 'lipo', 'battery holder', 'coin cell', 'cr2032', 'cr123a', 'aa', 'aaa', '9v', 'bms', 'power bank'], [
+    v1Field('PWR', 'power_type', { enumValues: ['battery cell', 'battery pack', 'battery holder', 'charger', 'BMS/protection', 'power bank'] }),
+    v1Field('PWR', 'chemistry'), v1Field('PWR', 'cell_size'), v1Field('PWR', 'voltage'), v1Field('PWR', 'capacity'), v1Field('PWR', 'current'), v1Field('PWR', 'connector'), BRAND,
+  ], { pictogram: 'battery' }),
+  { ...v1('PWR'), name: 'Power supplies & adapters', noun: 'Power supply', pictogram: undefined,
+    synonyms: ['psu', 'power supply', 'power adapter', 'wall wart', 'power brick', 'mains adapter', 'converter', 'buck converter', 'usb charger', 'poe injector', 'laptop charger', 'bench supply', 'inverter', 'ups'],
+    paramSchema: [
+      v1Field('PWR', 'power_type', { enumValues: ['AC-DC PSU', 'wall adapter', 'USB charger', 'USB PD', 'DC-DC module', 'bench supply', 'PoE injector', 'laptop charger', 'solar', 'inverter', 'UPS'] }),
+      v1Field('PWR', 'voltage'), v1Field('PWR', 'current'), v1Field('PWR', 'power'), v1Field('PWR', 'connector'), v1Field('PWR', 'vin'), v1Field('PWR', 'vout'), BRAND,
+    ] },
+]);
+
+/* ---------- Computer & networking ---------- */
+const pcPart = (values: string[]): ParamDef => v1Field('PCPARTS', 'part_type', { enumValues: values });
+const PC_FIELDS = [v1Field('PCPARTS', 'capacity'), v1Field('PCPARTS', 'interface'), v1Field('PCPARTS', 'form_factor'), v1Field('PCPARTS', 'speed'), v1Field('PCPARTS', 'brand'), v1Field('PCPARTS', 'model')];
+const COMPUTER_V2 = group('PC', 'Computer & networking', 'solid', ['computer', 'pc', 'laptop', 'server', 'it'], [
+  fresh('MBD', 'Motherboards, CPUs & memory', 'PC component', ['motherboard', 'mainboard', 'cpu', 'processor', 'ram', 'memory', 'ddr3', 'ddr4', 'ddr5', 'so-dimm', 'dimm', 'ryzen', 'xeon', 'mini pc'], [pcPart(['motherboard', 'CPU', 'RAM', 'SO-DIMM RAM', 'mini PC', 'server board', 'TPM module', 'CMOS battery']), ...PC_FIELDS], { mpnInName: true }),
+  fresh('STOR', 'Storage drives & media', 'Drive', ['ssd', 'nvme', 'hdd', 'hard drive', 'hard disk', 'm.2', 'sata', 'usb stick', 'flash drive', 'sd card', 'microsd', 'nas', 'drive caddy', 'external drive', 'drive enclosure'], [pcPart(['SSD', 'NVMe SSD', 'HDD', 'USB flash drive', 'SD card', 'microSD card', 'external drive', 'drive enclosure', 'drive caddy', 'optical drive', 'NAS']), ...PC_FIELDS], { mpnInName: true }),
+  fresh('GPU', 'Graphics & expansion cards', 'Expansion card', ['gpu', 'graphics card', 'video card', 'pcie', 'pci express', 'network card', 'nic', 'capture card', 'riser', 'sound card', 'wifi card', 'hba', 'raid card'], [pcPart(['GPU', 'network card', 'WiFi card', 'capture card', 'sound card', 'USB card', 'SATA / RAID card', 'HBA', 'riser', 'M.2 adapter card']), ...PC_FIELDS], { mpnInName: true }),
+  fresh('CASE', 'Cases & PC power supplies', 'PC part', ['pc case', 'atx', 'sfx', 'pc psu', 'atx psu', 'modular cable', 'drive bay', 'rack mount', 'rack shelf', 'rack rail', 'blanking panel', 'vesa mount'], [pcPart(['case', 'ATX PSU', 'SFX PSU', 'PSU cable', 'drive bay', 'front panel', 'rack rail', 'rack shelf', 'blanking panel', 'case screws', 'dust filter', 'mounting bracket', 'VESA mount']), tx('power', 'Power', { showOnLabel: 2, inName: true }), v1Field('PCPARTS', 'form_factor'), v1Field('PCPARTS', 'brand'), v1Field('PCPARTS', 'model')], { mpnInName: true }),
+  fold('THRM', { name: 'Fans, heatsinks & cooling', noun: 'Cooling part', synonyms: ['cpu cooler', 'case fan', 'cooler', 'aio', '80mm fan', '120mm fan', '140mm fan', 'cooling'] }, [], { schema: [BRAND, MODEL] }),
+  fold('PCTOOLS', { name: 'Cables & adapters', variants: [{ param: 'cable_type', noun: 'Cable', label: 'Cables' }], synonyms: ['usb cable', 'hdmi cable', 'displayport cable', 'lightning cable', 'usb-c cable', 'charging cable', 'sata cable', 'kvm cable', 'usb programmer', 'serial adapter', 'ftdi', 'dongle'] }, [], {
+    schema: [en('cable_type', 'Cable', ['USB-C', 'USB-A to C', 'USB-A to micro', 'USB-A to B', 'Lightning', 'HDMI', 'DisplayPort', 'DVI', 'VGA', 'SATA', 'audio 3.5 mm', 'Thunderbolt', 'serial', 'power'], { showOnLabel: 1, inName: true }), LENGTH_M, BRAND],
+  }),
+  fold('USB', { name: 'Peripherals & USB devices', synonyms: ['peripheral', 'peripherals', 'docking station', 'dock', 'monitor', 'printer', 'scanner', 'kvm', 'game controller'] }, [], {
+    dropSynonyms: ['usb stick', 'flash drive', 'sd card', 'microsd'],
+    patch: { peripheral_type: { enumValues: ['mouse', 'keyboard', 'USB hub', 'card reader', 'webcam', 'headset', 'dongle', 'receiver', 'docking station', 'monitor', 'printer', 'scanner', 'KVM', 'game controller', 'drawing tablet'] } },
+  }),
+  fresh('NET', 'Networking', 'Network device', ['network', 'networking', 'network switch', 'ethernet switch', 'router', 'access point', 'wifi', 'wi-fi', 'unifi', 'ubiquiti', 'netgear', 'tp-link', 'poe', 'poe splitter', 'sfp', 'patch cable', 'ethernet cable', 'cat5e', 'cat6', 'patch panel', 'keystone', 'modem', 'range extender', 'mesh', 'powerline'], [
+    kind('net_type', ['switch', 'PoE switch', 'router', 'access point', 'range extender', 'mesh node', 'modem', 'firewall', 'PoE injector', 'PoE splitter', 'media converter', 'SFP module', 'patch cable', 'patch panel', 'keystone jack', 'RJ45 plug', 'network tester', 'powerline adapter']),
+    BRAND_NAMED, MODEL_NAMED, tx('ports', 'Ports', { showOnLabel: 2 }), tx('speed', 'Speed', { enumValues: ['100 Mb', '1 Gb', '2.5 Gb', '10 Gb'] }), tx('poe', 'PoE'), LENGTH_M,
+  ], { mpnInName: true }),
+  fresh('AV', 'Audio, video & phone', 'AV item', ['headphones', 'earbuds', 'hifi', 'hi-fi', 'remote control', 'tv', 'television', 'hdmi switch', 'hdmi splitter', 'chromecast', 'fire stick', 'streaming stick', 'phone', 'iphone', 'ipad', 'tablet', 'phone charger', 'phone case', 'aerial', 'camera', 'tripod', 'smartwatch', 'soundbar'], [
+    kind('av_type', ['speaker', 'headphones', 'earbuds', 'microphone', 'amplifier', 'DAC', 'media player', 'streaming stick', 'remote control', 'HDMI switch', 'HDMI splitter', 'AV cable', 'aerial / coax part', 'phone', 'tablet', 'phone charger', 'phone case', 'smartwatch', 'camera', 'tripod']),
+    BRAND_NAMED, MODEL_NAMED, tx('connector', 'Connector'),
+  ], { mpnInName: true }),
+]);
+
+/* ---------- Fasteners ---------- */
+const FASTENERS_V2 = group('FA', 'Fasteners', 'double-rule', ['fastener', 'fasteners', 'fixings'], [
+  fold('SCR', {
+    name: 'Screws & bolts', noun: 'Screw', pictogram: 'screw',
+    variants: [
+      { param: 'screw_type', equals: 'set/grub', noun: v1('SET').noun, pictogram: v1('SET').pictogram, synonyms: v1('SET').synonyms, label: v1('SET').name },
+      ...SCREW_PARTS.filter((c) => c !== 'SET' && c !== 'SCRO').map((c) => ({ param: 'head', equals: headOf(c), noun: v1(c).noun, pictogram: v1(c).pictogram, synonyms: v1(c).synonyms, label: v1(c).name })),
+    ],
+  }, SCREW_PARTS.map((c): Part => [c])),
+  fold('STP', { name: 'Wood & self-tapping screws', synonyms: ['wood screws', 'decking screw', 'coach screw', 'masonry screw'] }),
+  fold('NUT', { name: 'Nuts' }),
+  fold('WSH', { name: 'Washers' }),
+  fold('STO', { name: 'Standoffs, spacers & inserts' }, [['INS', 'insert_type']]),
+  fold('RIV', { name: 'Rivets, pins & clips' }, [['PIN', 'pin_type']]),
+  fold('ANC', { name: 'Wall plugs, nails & other fixings', noun: 'Fixing', variants: v1Field('ANC', 'anchor_type').enumValues!.map((t) => ({ param: 'anchor_type', equals: t, noun: v1('ANC').noun, label: v1('ANC').name })), synonyms: ['nail', 'nails', 'panel pin', 'tacks', 'staples', 'picture hook', 'picture hanging', 'masonry nail', 'screw eye', 'cup hook', 'fixing', 'fixings'] }, [['FAO', 'fastener_type']], {
+    patch: { anchor_type: { enumValues: ['wall plug', 'plasterboard', 'sleeve anchor', 'wedge anchor', 'toggle', 'frame fixing', 'concrete screw', 'nail', 'panel pin', 'tack', 'staple', 'picture hook', 'masonry nail', 'screw eye', 'cup hook'] } },
+  }),
+]);
+
+/* ---------- Mechanical ---------- */
+const MOTOR_TYPES = ['stepper motor', 'servo', 'DC motor', 'geared DC motor', 'BLDC motor', 'AC motor', 'fan motor', 'gearbox', 'actuator', 'solenoid', 'vibration motor'];
+const MECH_V2 = group('ME', 'Mechanical', 'outline', ['mechanical', 'mech'], [
+  fold('BRG', { name: 'Bearings & linear motion' }, [['LIN', 'lin_type']], {
+    dropSynonyms: ['stepper', 'nema 17', 'servo', 'motor'],
+    patch: { lin_type: { enumValues: ['linear rail', 'rail carriage', 'lead screw', 'lead nut', 'ball screw', 'linear bearing', 'smooth rod', 'rod holder'] }, size: { enumValues: ['MGN9', 'MGN12', 'MGN15', 'HGR15', 'LM8UU', 'LM8LUU', 'LM10UU', 'LM12UU', 'T8 2mm lead', 'T8 8mm lead', 'SFU1204'] } },
+  }),
+  fold('GEAR', { name: 'Gears, belts & shafts' }, [['SHFT', 'shaft_type', 'bore2']]),
+  fold('SPR', { name: 'Springs, magnets & seals' }, [['MAG', 'grade', 'shape', 'pull_force', 'coating'], ['SEAL', 'seal_type', 'hardness']]),
+  fresh('MOT', 'Motors & actuators', 'Motor', ['motor', 'motors', 'stepper', 'stepper motor', 'nema 17', 'nema 23', 'servo', 'dc motor', 'bldc', 'gearbox', 'actuator', 'linear actuator', 'solenoid', 'geared motor'], [
+    v1Field('LIN', 'lin_type', { enumValues: MOTOR_TYPES }),
+    v1Field('LIN', 'size', { enumValues: ['NEMA 8', 'NEMA 11', 'NEMA 14', 'NEMA 17', 'NEMA 23', 'SG90', 'MG996R', '130', '370', '540', '775'] }),
+    v1Field('LIN', 'voltage'), v1Field('LIN', 'current'), v1Field('LIN', 'torque'), v1Field('LIN', 'steps'), mm('diameter', 'Shaft diameter'), BRAND,
+  ], { mpnInName: true }),
+]);
+
+/* ---------- Tools ---------- */
+const TOOLS_V2 = group('TL', 'Tools', 'solid', ['tool', 'tools'], [
+  fold('HAND', { name: 'Hand tools', synonyms: ['rivet gun', 'riveter', 'utility knife', 'stanley knife', 'torch', 'flashlight', 'soldering iron', 'glue gun', 'staple gun', 'caulking gun'] }),
+  fold('TOOLS', { name: 'Power tools & accessories' }, [['MAKITA', 'platform'], ['TLACC', 'acc_type', 'for_tool']]),
+  fold('DRL', { name: 'Drill bits' }),
+  fold('BIT', { name: 'Driver bits & sockets' }),
+  fold('BLD', { name: 'Blades, taps & cutting' }, [['TAP', 'tap_type']]),
+  fold('MEAS', { name: 'Measuring & test', synonyms: ['tester', 'oscilloscope', 'logic analyser', 'clamp meter', 'thermal camera', 'stud finder', 'laser level', 'spirit level', 'voltage tester'] }),
+]);
+
+/* ---------- Plumbing ---------- */
+const PIPE_SIZE = v1Field('PL', 'size');
+const PIPE_MATERIAL = v1Field('PL', 'material');
+const plumb = (values: string[]): ParamDef => v1Field('PL', 'fitting_type', { enumValues: values, showOnLabel: 2, inName: true });
+const PLUMBING = group('PL', 'Plumbing', 'double-rule', ['plumbing', 'plumber'], [
+  fresh('PIPE', 'Pipe & tube', 'Pipe', ['pipe', 'pipes', 'copper pipe', 'plastic pipe', 'pex', 'mdpe', 'flexi hose', 'flexible connector', 'pipe clip', 'pipe insulation', 'overflow pipe'], [plumb(['copper pipe', 'plastic pipe', 'PEX', 'MDPE', 'flexible connector', 'tube', 'overflow pipe', 'pipe clip', 'pipe insulation']), PIPE_SIZE, LENGTH_M, PIPE_MATERIAL], { pictogram: 'pipe' }),
+  { ...v1('PL'), code: 'PFIT', name: 'Pipe fittings', synonyms: ['fitting', 'fittings', 'elbow', 'tee', 'olive', 'compression fitting', 'push fit', 'pushfit', 'bsp', 'npt', 'nipple', 'bush', 'reducer', 'coupler', 'pneumatic', 'barb', 'solder fitting', 'end feed', 'stop end'] },
+  fresh('VALVE', 'Valves & taps', 'Valve', ['valve', 'valves', 'tap', 'taps', 'stopcock', 'isolation valve', 'isolator valve', 'ball valve', 'gate valve', 'check valve', 'float valve', 'ballcock', 'tap cartridge', 'tap washer', 'mixer tap', 'drain cock'], [plumb(['ball valve', 'isolation valve', 'gate valve', 'check valve', 'stopcock', 'float valve', 'service valve', 'drain cock', 'pressure reducing valve', 'solenoid valve', 'tap', 'mixer tap', 'tap cartridge', 'tap washer']), PIPE_SIZE, v1Field('PL', 'thread_standard'), PIPE_MATERIAL, BRAND], { pictogram: 'pipe' }),
+  fresh('HOSE', 'Hose & garden watering', 'Hose fitting', ['hose', 'hoses', 'hose clip', 'jubilee clip', 'hose connector', 'hozelock', 'sprinkler', 'irrigation', 'garden hose', 'tap connector', 'washing machine hose', 'dripper', 'spray gun', 'hose reel'], [plumb(['hose', 'hose connector', 'tap connector', 'hose clip', 'sprinkler', 'spray gun', 'irrigation pipe', 'dripper', 'water timer', 'hose reel', 'appliance hose', 'quick connect']), PIPE_SIZE, LENGTH_M, BRAND]),
+  fresh('WASTE', 'Waste & drainage', 'Waste fitting', ['waste', 'trap', 'bottle trap', 'drain', 'drainage', 'soil pipe', 'overflow', 'gutter', 'guttering', 'downpipe', 'basin waste', 'pan connector', 'plug and chain'], [plumb(['trap', 'waste pipe', 'waste fitting', 'soil fitting', 'overflow', 'basin waste', 'plug & chain', 'gutter', 'downpipe', 'drain cover', 'air admittance valve', 'pan connector']), tx('size', 'Size', { showOnLabel: 1, inName: true, enumValues: ['21.5 mm', '32 mm', '40 mm', '50 mm', '68 mm', '110 mm'] }), COLOUR]),
+  fresh('PUMP', 'Pumps & filters', 'Pump', ['pump', 'pumps', 'circulation pump', 'submersible pump', 'booster pump', 'pond pump', 'pool pump', 'impeller', 'water filter', 'filter cartridge', 'water softener', 'pressure switch', 'expansion vessel', 'strainer'], [plumb(['circulation pump', 'submersible pump', 'booster pump', 'pond pump', 'pool pump', 'dosing pump', 'impeller', 'pump seal', 'filter housing', 'filter cartridge', 'water softener', 'pressure switch', 'expansion vessel', 'strainer']), PIPE_SIZE, RATING, BRAND_NAMED, MODEL_NAMED], { mpnInName: true }),
+]);
+
+/* ---------- Heating, ventilation & air conditioning ---------- */
+const HVAC = group('HVAC', 'Heating, ventilation & AC', 'double-rule', ['hvac', 'heating', 'ventilation', 'air conditioning', 'aircon', 'air con'], [
+  fresh('HEAT', 'Heating & radiators', 'Heating part', ['radiator', 'radiators', 'radiator valve', 'trv', 'lockshield', 'towel rail', 'boiler', 'boiler spare', 'diverter valve', 'immersion heater', 'heating element', 'underfloor heating', 'zone valve', 'inhibitor', 'bleed key', 'flue'], [
+    kind('hvac_type', ['radiator', 'radiator valve', 'TRV', 'lockshield', 'towel rail', 'boiler spare', 'diverter valve', 'heating pump', 'expansion vessel', 'immersion heater', 'heating element', 'underfloor manifold', 'actuator', 'zone valve', 'flue part', 'inhibitor', 'bleed key']),
+    SIZE, tx('for', 'For boiler / system', { showOnLabel: 2 }), BRAND, MODEL,
+  ]),
+  fresh('VENT', 'Ventilation, fans & ducting', 'Ventilation part', ['extractor fan', 'extractor', 'inline fan', 'bathroom fan', 'fan motor', 'shaded pole motor', 'ducting', 'duct', 'flexible duct', 'grille', 'louvre', 'air brick', 'mvhr', 'cooker hood', 'backdraft shutter', 'ventilation'], [
+    kind('hvac_type', ['extractor fan', 'inline fan', 'axial fan', 'centrifugal fan', 'fan motor', 'rigid duct', 'flexible duct', 'duct connector', 'grille', 'louvre', 'air brick', 'MVHR part', 'cooker hood part', 'backdraft shutter', 'speed controller']),
+    tx('size', 'Size / diameter', { showOnLabel: 2, inName: true, enumValues: ['100 mm', '125 mm', '150 mm', '200 mm'] }), tx('voltage', 'Voltage'), BRAND_NAMED, MODEL_NAMED,
+  ], { mpnInName: true }),
+  fresh('AIRCON', 'Air conditioning & refrigeration', 'Air conditioning part', ['air conditioner', 'split unit', 'portable air conditioner', 'refrigerant', 'flare fitting', 'condensate pump', 'line set', 'heat pump', 'dehumidifier', 'refrigeration'], [
+    kind('hvac_type', ['split unit', 'portable unit', 'heat pump part', 'dehumidifier', 'remote', 'line set', 'flare fitting', 'pipe insulation', 'condensate pump', 'drain hose', 'run capacitor', 'contactor', 'fan motor', 'service valve', 'gauge', 'wall bracket']),
+    SIZE, tx('refrigerant', 'Refrigerant', { enumValues: ['R32', 'R410A', 'R134a', 'R290', 'R600a'] }), BRAND, MODEL,
+  ]),
+  fresh('TSTAT', 'Thermostats & controls', 'Heating control', ['thermostat', 'thermostats', 'programmer', 'room stat', 'cylinder stat', 'frost stat', 'wiring centre', 'smart thermostat', 'nest', 'hive', 'tado', 'humidistat', 'heating control'], [
+    kind('hvac_type', ['room thermostat', 'programmer', 'smart thermostat', 'cylinder thermostat', 'frost stat', 'pipe stat', 'wiring centre', 'receiver', 'temperature sensor', 'humidistat', 'timer', 'actuator']),
+    BRAND_NAMED, MODEL_NAMED, tx('voltage', 'Voltage'),
+  ], { mpnInName: true }),
+  fresh('FILT', 'Filters & insulation', 'Filter', ['air filter', 'hvac filter', 'extractor filter', 'carbon filter', 'hepa filter', 'pipe lagging', 'lagging', 'loft insulation', 'duct insulation', 'foil tape', 'draught excluder', 'draught strip', 'insulation'], [
+    kind('hvac_type', ['air filter', 'extractor filter', 'carbon filter', 'HEPA filter', 'pipe lagging', 'duct insulation', 'loft insulation', 'foil tape', 'cylinder jacket', 'draught excluder']),
+    tx('size', 'Size', { showOnLabel: 1, inName: true }), tx('rating', 'Grade', { enumValues: ['G4', 'M5', 'F7', 'H13', 'MERV 8', 'MERV 13'] }), tx('for', 'For', { showOnLabel: 2 }), BRAND,
+  ]),
+]);
+
+/* ---------- Household ---------- */
+const house = (values: string[]): ParamDef => tx('item_type', 'Type', { enumValues: values, showOnLabel: 1, inName: true });
+const HOUSEHOLD = group('HOME', 'Household', 'outline', ['household', 'home', 'house', 'kitchen', 'bathroom'], [
+  fresh('CLEAN', 'Cleaning supplies', 'Cleaning item', ['cleaning', 'cleaner', 'detergent', 'descaler', 'bleach', 'polish', 'cloths', 'microfibre', 'sponge', 'bin bags', 'vacuum bag', 'vacuum bags', 'mop', 'washing up', 'limescale remover', 'air freshener'], [house(['cleaner spray', 'detergent', 'descaler', 'bleach', 'polish', 'cloth', 'sponge', 'brush', 'mop head', 'bin bags', 'vacuum bags', 'air freshener', 'dishwasher tablets', 'laundry', 'drain cleaner'])]),
+  fresh('APPL', 'Appliances & spares', 'Appliance part', ['appliance', 'appliances', 'spare part', 'spares', 'washing machine', 'dishwasher', 'fridge', 'freezer', 'oven', 'hob', 'vacuum', 'hoover', 'dyson', 'kettle', 'coffee machine', 'microwave', 'toaster', 'appliance filter'], [house(['small appliance', 'appliance spare', 'filter', 'belt', 'door seal', 'element', 'thermostat', 'knob', 'shelf', 'hose', 'oven bulb', 'vacuum part', 'coffee machine part', 'fridge part', 'oven part', 'washing machine part', 'dishwasher part']), MODEL]),
+  fold('BRKT', { name: 'Brackets, hinges & hardware', synonyms: ['door handle', 'door stop', 'picture hook', 'castors', 'felt pads', 'drawer runner', 'shelf pin', 'cabinet hinge', 'curtain hook', 'coat hook', 'hardware'] }, [['HNG', 'hw_type', 'finish'], ['HWO']]),
+  fresh('LOCK', 'Locks, keys & security', 'Lock', ['lock', 'locks', 'padlock', 'padlocks', 'key', 'keys', 'euro cylinder', 'lock cylinder', 'lock pick', 'lock tools', 'key safe', 'safe', 'alarm', 'cctv', 'security', 'door chain', 'window lock', 'combination lock'], [house(['padlock', 'door lock', 'cylinder', 'night latch', 'key', 'key blank', 'key safe', 'combination lock', 'cable lock', 'lock tool', 'safe', 'alarm sensor', 'alarm panel', 'siren', 'CCTV camera', 'door chain', 'window lock', 'security fixing'])]),
+  fresh('GARDEN', 'Garden & outdoor', 'Garden item', ['garden', 'gardening', 'outdoor', 'plant', 'plants', 'seeds', 'fertiliser', 'weedkiller', 'weed killer', 'pest control', 'bbq', 'barbecue', 'patio', 'fence', 'fencing', 'gate', 'shed', 'tarpaulin', 'tarp', 'solar light', 'compost', 'plant ties'], [house(['garden hand tool', 'pot', 'seeds', 'fertiliser', 'weed killer', 'pest control', 'plant tie', 'netting', 'cane', 'solar light', 'outdoor light', 'BBQ part', 'furniture part', 'cover', 'bird feeder', 'fencing', 'gate hardware', 'ground anchor', 'tarpaulin'])]),
+  fold('AUTO', { name: 'Car & bike' }),
+  fold('TOY', { name: 'Hobby, craft & toys', synonyms: ['toy', 'toys', 'watch repair', 'sewing', 'knitting', 'airbrush', 'model kit', 'jigsaw puzzle', 'board game'] }),
+], { noun: 'Household item', paramSchema: v1('HOME').paramSchema });
+
+/* ---------- Maintenance & supplies ---------- */
+const SUPPLIES = group('CH', 'Maintenance & supplies', 'black-corner', ['maintenance', 'supplies', 'consumable', 'consumables', 'chemical', 'chemicals', 'decorating', 'diy'], [
+  fold('PAINT', { name: 'Paint, decorating & abrasives', synonyms: ['paint brush', 'paintbrush', 'roller', 'roller sleeve', 'paint tray', 'dust sheet', 'decorating', 'decorators caulk', 'white spirit', 'brush cleaner', 'wallpaper', 'wood filler'] }, [['ABR', 'abrasive_type', 'grit']]),
+  fold('ADH', { name: 'Adhesives & sealants', synonyms: ['sealant', 'silicone', 'caulk', 'mastic', 'grab adhesive', 'expanding foam', 'grout', 'tile adhesive'] }, [], { patch: { adhesive_type: { enumValues: [...v1Field('ADH', 'adhesive_type').enumValues!, 'acrylic sealant', 'expanding foam', 'grout', 'tile adhesive', 'grab adhesive'] } } }),
+  fold('TAPE', { name: 'Tape' }),
+  fold('LUB', { name: 'Lubricants, cleaners & chemicals' }, [['CHEM', 'chem_type']]),
+  fold('TIES', { name: 'Cable ties & cable management' }),
+  fold('LBL', { name: 'Labels & printer supplies', synonyms: ['printer labels', 'thermal labels', 'label printer', 'ink', 'ink cartridge', 'toner', 'cartridge', 'printer paper', 'photo paper', 'printhead'] }, [], { patch: { label_type: { enumValues: [...v1Field('LBL', 'label_type').enumValues!, 'ink cartridge', 'toner', 'printer paper', 'photo paper', 'printhead'] } } }),
+  fold('PPE', { name: 'Safety & PPE' }),
+  fold('OFF', { name: 'Office, packaging & storage', synonyms: ['office', 'stationery', 'stationary', 'storage box', 'organiser', 'zip bags', 'packaging'] }, [['PACK', 'pack_type']], { dropSynonyms: ['ink', 'toner', 'cartridge', 'batteries'] }),
+]);
+
+/* ---------- Materials & 3D printing ---------- */
+const STOCK = group('3D', 'Materials & 3D printing', 'outline', ['3d', '3d printing', 'printer', 'materials', 'stock'], [
+  fold('FIL', { name: 'Filament & resin' }, [['RESIN', 'resin_type']]),
+  fold('3DACC', { name: '3D printer parts' }),
+  fold('SHEET', { name: 'Sheet, rod & stock material', synonyms: ['timber', 'wood', 'batten', 'moulding', 'stock material'] }, [['ROD', 'stock_type']]),
+]);
+
+const MISC_V2: CategorySeed = { ...MISC, children: [v1('KIT')] };
+
+export const TAXONOMY_SEED: CategorySeed[] = [ELECTRONICS_V2, ELECTRICAL, COMPUTER_V2, FASTENERS_V2, MECH_V2, TOOLS_V2, PLUMBING, HVAC, HOUSEHOLD, SUPPLIES, STOCK, MISC_V2];
+
+/**
+ * Where the original categories went. `to` is the category that now holds its items; `set` are params
+ * an item gets if it lacks them (a screw from "Countersunk" becomes head: countersunk); `route` sends
+ * items to another category when a param has one of the listed values (compared lower-case).
+ * A code that still exists maps to itself and is listed only for its `route`.
+ */
+export interface LegacyCategory { to: string; set?: Record<string, string>; route?: { param: string; to: Record<string, string> } }
+
+const routeTo = (code: string, values: string[]): Record<string, string> => Object.fromEntries(values.map((v) => [v.toLowerCase(), code]));
+
+export const LEGACY_CATEGORIES: Record<string, LegacyCategory> = {
+  // fasteners
+  ...Object.fromEntries(SCREW_PARTS.map((c) => [c, { to: 'SCR', ...(c === 'SCRO' ? {} : c === 'SET' ? { set: { screw_type: 'set/grub' } } : { set: { head: headOf(c) } }) }])),
+  INS: { to: 'STO' }, PIN: { to: 'RIV' }, FAO: { to: 'ANC' },
+  // electronics
+  PAS: { to: 'EL' }, SEMI: { to: 'EL' }, EM: { to: 'EL' }, ELMAT: { to: 'EL' },
+  POT: { to: 'RES' }, FER: { to: 'IND' }, XTL: { to: 'IND' }, XFR: { to: 'IND' }, LED: { to: 'DIO' }, OPT: { to: 'DIO' }, BJT: { to: 'FET' }, REG: { to: 'IC' }, PROT: { to: 'SW' },
+  SEN: { to: 'MOD' }, DISP: { to: 'MOD' }, RF: { to: 'MOD' }, AUD: { to: 'MOD' }, NEWPCB: { to: 'PCB' }, PROTO: { to: 'PCB' }, REPAIR: { to: 'PCB' }, SOL: { to: 'SOLDER' }, CHEM: { to: 'LUB' },
+  PWR: { to: 'PWR', route: { param: 'power_type', to: routeTo('BAT', ['battery cell', 'battery pack', 'battery holder', 'charger', 'BMS/protection', 'power bank']) } },
+  // mechanical and hardware
+  LIN: { to: 'BRG', route: { param: 'lin_type', to: routeTo('MOT', ['stepper motor', 'servo', 'DC motor', 'BLDC motor', 'gearbox', 'actuator', 'solenoid']) } },
+  SHFT: { to: 'GEAR' }, MAG: { to: 'SPR' }, SEAL: { to: 'SPR' }, HNG: { to: 'BRKT' }, HWO: { to: 'BRKT' }, HW: { to: 'MISC' },
+  PL: { to: 'PFIT', route: { param: 'fitting_type', to: { ...routeTo('VALVE', ['valve ball', 'valve gate', 'valve check', 'tap', 'float valve', 'isolation valve']), ...routeTo('HOSE', ['hose', 'hose barb', 'hose clip', 'quick connect']), ...routeTo('PIPE', ['pipe']), ...routeTo('WASTE', ['trap']) } } },
+  ELEC: { to: 'ELEC', route: { param: 'elec_type', to: {
+    ...routeTo('SOCK', ['socket', 'light switch', 'faceplate']), ...routeTo('PLUG', ['plug', 'extension lead', 'fuse plug 13A']), ...routeTo('EBOX', ['junction box', 'back box']),
+    ...routeTo('TERM', ['connector block', 'Wago']), ...routeTo('DIN', ['MCB', 'RCD']), ...routeTo('BULB', ['bulb']), ...routeTo('LIGHT', ['lamp holder', 'batten', 'transformer/driver']),
+    ...routeTo('CABLE', ['cable clip', 'conduit', 'trunking', 'mains cable']), ...routeTo('SMART', ['smart plug']),
+  } } },
+  // tools, materials, supplies
+  MAKITA: { to: 'TOOLS' }, TLACC: { to: 'TOOLS' }, TAP: { to: 'BLD' }, RESIN: { to: 'FIL' }, ROD: { to: 'SHEET' }, ABR: { to: 'PAINT' }, PACK: { to: 'OFF' }, OFFICE: { to: 'CH' },
+  // computer
+  PCPARTS: { to: 'PC', route: { param: 'part_type', to: { ...routeTo('MBD', ['RAM', 'CPU', 'motherboard']), ...routeTo('STOR', ['SSD', 'HDD']), ...routeTo('GPU', ['GPU', 'network card', 'capture card', 'riser']), ...routeTo('CASE', ['PSU']), ...routeTo('THRM', ['cooler', 'case fan']) } } },
+};
+
+/** The current code for a category code that may be a retired one (unknown codes come back unchanged). */
+export function currentCategoryCode(code: string): string {
+  const up = code.toUpperCase();
+  const l = LEGACY_CATEGORIES[up];
+  return l && l.to !== up ? l.to : code;
+}
+
+/** The variant an item with these params belongs to, if any (first match wins). */
+export function matchVariant(variants: CategoryVariant[] | null | undefined, params: Record<string, unknown> | null | undefined): CategoryVariant | null {
+  if (!variants?.length || !params) return null;
+  for (const v of variants) {
+    const val = params[v.param];
+    if (val === undefined || val === null || val === '') continue;
+    if (v.equals === undefined || String(val).trim().toLowerCase() === v.equals.toLowerCase()) return v;
+  }
+  return null;
+}
 
 /** Flatten the seed into (code, path, seed, parentCode) rows in pre-order. */
 export function flattenSeed(nodes: CategorySeed[] = TAXONOMY_SEED, parentPath: string[] = [], parentCode: string | null = null): Array<{ seed: CategorySeed; path: string[]; parentCode: string | null; depth: number }> {
@@ -370,6 +730,28 @@ export function buildSynonymMap(rows: Array<{ code: string; name: string; synony
     add(r.name, r.code);
     add(r.code, r.code);
     for (const s of r.synonyms ?? []) add(s, r.code);
+  }
+  return map;
+}
+
+/** A typed phrase that names a variant: the category it belongs to and the param it sets. */
+export type VariantSynonymMap = Map<string, { code: string; param: string; value: string }>;
+
+/** Phrases that pick one variant of a category ("socket cap" → SCR, head: socket cap). A phrase two variants share picks neither. */
+export function buildVariantSynonymMap(rows: Array<{ code: string; variants?: CategoryVariant[] | null }>): VariantSynonymMap {
+  const map: VariantSynonymMap = new Map();
+  const shared = new Set<string>();
+  for (const r of rows) {
+    for (const v of r.variants ?? []) {
+      if (v.equals === undefined) continue;
+      for (const s of v.synonyms ?? []) {
+        const w = s.toLowerCase().trim();
+        if (!w || shared.has(w)) continue;
+        const had = map.get(w);
+        if (had && (had.code !== r.code || had.param !== v.param || had.value !== v.equals)) { map.delete(w); shared.add(w); continue; }
+        map.set(w, { code: r.code, param: v.param, value: v.equals });
+      }
+    }
   }
   return map;
 }

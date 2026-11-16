@@ -1,4 +1,4 @@
-import { composeName, newId, normaliseParams, primaryValue, displayParam } from '@inventory/shared';
+import { LEGACY_CATEGORIES, composeName, newId, normaliseParams, primaryValue, displayParam } from '@inventory/shared';
 import type { Item, ItemSupplier, ParamDef } from '@inventory/shared';
 import { all, one, run } from '../db/index.js';
 import type { DB } from '../db/index.js';
@@ -7,7 +7,7 @@ import { j, parseJson } from '../lib/json.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { issueShortCode } from './codes.js';
 import { logEvent } from './events.js';
-import { effectiveCategoryMeta, effectiveSchema, getCategory } from './categories.js';
+import { effectiveCategoryMeta, effectiveSchema, getCategory, getCategoryByCode, itemSchema, itemVariant } from './categories.js';
 import { containerCrumbs, getContainer } from './containers.js';
 import { recordParamUsage } from './fields.js';
 
@@ -79,13 +79,31 @@ function cleanParams(p: Record<string, unknown> | undefined): Record<string, unk
 
 function resolveCategoryId(db: DB, input: ItemInput, current: string | null): string | null {
   if (input.category_id !== undefined) return input.category_id;
-  if (input.category_code) return one<any>(db, 'SELECT id FROM categories WHERE code = ? COLLATE NOCASE', input.category_code)?.id ?? current;
+  if (input.category_code) return getCategoryByCode(db, input.category_code)?.id ?? current;
   return current;
 }
 
+/**
+ * A retired category code still says what the item is: "SHC" was socket head cap screws, so an item
+ * sent with that code lands in "Screws & bolts" with head: socket cap unless it says otherwise.
+ */
+function withLegacyParams(db: DB, input: ItemInput, params: Record<string, unknown>): Record<string, unknown> {
+  const code = input.category_id === undefined ? input.category_code?.toUpperCase() : undefined;
+  const legacy = code ? LEGACY_CATEGORIES[code] : undefined;
+  if (!legacy?.set || legacy.to === code || one(db, 'SELECT id FROM categories WHERE code = ? COLLATE NOCASE', code)) return params;
+  const out = { ...params };
+  for (const [k, v] of Object.entries(legacy.set)) if (out[k] === undefined) out[k] = v;
+  return out;
+}
+
+/** The name this item would be given if it were composed now (what `name_auto` items carry). */
+export function composedName(db: DB, it: Pick<Item, 'category_id' | 'params' | 'manufacturer' | 'mpn' | 'package'>): string {
+  return deriveNames(db, it.category_id, it.params ?? {}, { manufacturer: it.manufacturer, mpn: it.mpn, package: it.package }).name;
+}
+
 function deriveNames(db: DB, categoryId: string | null, params: Record<string, unknown>, fields: { manufacturer?: string | null; mpn?: string | null; package?: string | null }): { name: string; primary: string | null; schema: ParamDef[] } {
-  const schema = effectiveSchema(db, categoryId);
-  const meta = effectiveCategoryMeta(db, categoryId);
+  const schema = itemSchema(db, categoryId, params);
+  const meta = effectiveCategoryMeta(db, categoryId, params);
   const ctx = { noun: meta.noun, categoryName: meta.leaf?.name ?? null, nameTemplate: meta.name_template, schema, params, manufacturer: fields.manufacturer, mpn: fields.mpn, package: fields.package, includeMpn: meta.mpn_in_name };
   return { name: composeName(ctx), primary: primaryValue(ctx), schema };
 }
@@ -93,7 +111,7 @@ function deriveNames(db: DB, categoryId: string | null, params: Record<string, u
 export function createItem(db: DB, input: ItemInput): Item {
   const id = newId();
   const now = nowIso();
-  const params = cleanParams(input.params);
+  const params = withLegacyParams(db, input, cleanParams(input.params));
   const categoryId = resolveCategoryId(db, input, null);
   if (input.container_id && !getContainer(db, input.container_id)) throw badRequest('container not found');
   const pkg = input.package?.trim() || (typeof params.package === 'string' ? params.package : null) || null;
@@ -184,7 +202,7 @@ export function deleteItemSupplier(db: DB, itemId: string, supplierRowId: string
   run(db, 'DELETE FROM item_suppliers WHERE id = ? AND item_id = ?', supplierRowId, itemId);
 }
 
-function writeParams(db: DB, itemId: string, params: Record<string, unknown>, schema: ParamDef[]): void {
+export function writeParams(db: DB, itemId: string, params: Record<string, unknown>, schema: ParamDef[]): void {
   run(db, 'DELETE FROM item_params WHERE item_id = ?', itemId);
   const ins = db.prepare('INSERT INTO item_params (item_id, key, text_value, numeric_value, unit) VALUES (?, ?, ?, ?, ?)');
   for (const r of normaliseParams(params, schema)) ins.run(itemId, r.key, r.text_value, r.numeric_value, r.unit);
@@ -208,9 +226,12 @@ export function reindexItemFts(db: DB, id: string): void {
   if (!it) return;
   const cat = it.category_id ? getCategory(db, it.category_id) : null;
   const cont = it.container_id ? getContainer(db, it.container_id) : null;
+  // the kind of thing inside a broad category is searchable too ("socket head cap screw" in "Screws & bolts")
+  const variant = cat ? itemVariant(db, cat.id, it.params) : null;
+  const catText = [cat?.path, variant?.label, variant?.noun].filter(Boolean).join(' ');
   const pns = all<any>(db, 'SELECT supplier_part_number FROM item_suppliers WHERE item_id = ?', id).map((r) => r.supplier_part_number).filter(Boolean).join(' ');
   run(db, 'INSERT INTO items_fts (item_id, name, description, mpn, manufacturer, package, category_path, params_text, supplier_pns, tags, notes, container_path, short_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    id, it.name, it.description ?? '', it.mpn ?? '', it.manufacturer ?? '', it.package ?? '', cat?.path ?? '', paramsText(db, it), pns, it.tags.join(' '), it.notes ?? '', cont?.path ?? '', it.short_code);
+    id, it.name, it.description ?? '', it.mpn ?? '', it.manufacturer ?? '', it.package ?? '', catText, paramsText(db, it), pns, it.tags.join(' '), it.notes ?? '', cont?.path ?? '', it.short_code);
 }
 
 export function reindexItemsInContainers(db: DB, containerIds: Array<string | null>): void {

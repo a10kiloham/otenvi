@@ -14,14 +14,16 @@ describe('parseQuery', () => {
     const q = parseQuery('M3x10 socket cap A2 x100');
     expect(q.textParams.thread).toBe('M3');
     expect(q.params.length.value).toBeCloseTo(0.01);
-    expect(q.categoryCodes).toContain('SHC');
+    expect(q.categoryCodes).toContain('SCR');
+    expect(q.textParams.head).toBe('socket cap'); // the words also say which kind of screw
     expect(q.quantity).toBe(100);
   });
   it('parses imperial thread', () => {
     const q = parseQuery('1/4-20x1 hex bolt');
     expect(q.textParams.thread).toBe('1/4-20');
     expect(q.params.length.value).toBeCloseTo(0.0254);
-    expect(q.categoryCodes).toContain('HEX');
+    expect(q.categoryCodes).toContain('SCR');
+    expect(q.textParams.head).toBe('hex');
   });
   it('parses capacitor with split units', () => {
     const q = parseQuery('100n 50 V X7R cap');
@@ -47,6 +49,10 @@ describe('parseQuery', () => {
   });
   it('handles multi-word synonyms', () => {
     expect(parseQuery('heat shrink 6mm black').categoryCodes).toContain('HS');
-    expect(parseQuery('socket head cap screw m4').categoryCodes).toContain('SHC');
+    expect(parseQuery('socket head cap screw m4').categoryCodes).toContain('SCR');
+    expect(parseQuery('socket head cap screw m4').textParams).toMatchObject({ head: 'socket cap', thread: 'M4' });
+    expect(parseQuery('set screw m4').textParams.head).toBeUndefined(); // "set screw" means a hex bolt to some and a grub screw to others
+    expect(parseQuery('gu10 bulb').categoryCodes).toContain('BULB');
+    expect(parseQuery('wago 221').categoryCodes).toContain('TERM');
   });
 });

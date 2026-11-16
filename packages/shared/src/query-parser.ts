@@ -6,14 +6,18 @@
  * "Add manually" in the app and by the guided entry form.
  */
 import { parseEngineering, parseFraction } from './units.js';
-import { KNOWN_PACKAGES, TAXONOMY_SEED, buildSynonymMap, flattenSeed } from './taxonomy.js';
+import { KNOWN_PACKAGES, TAXONOMY_SEED, buildSynonymMap, buildVariantSynonymMap, flattenSeed, type VariantSynonymMap } from './taxonomy.js';
 import type { ParsedQuery } from './types.js';
 import { normaliseShortCode, shortCodeFromUrl } from './ids.js';
 
 const DEFAULT_SYNONYMS = buildSynonymMap(flattenSeed(TAXONOMY_SEED).map((r) => ({ code: r.seed.code, name: r.seed.name, synonyms: r.seed.synonyms })));
 
+const DEFAULT_VARIANT_SYNONYMS = buildVariantSynonymMap(flattenSeed(TAXONOMY_SEED).map((r) => ({ code: r.seed.code, variants: r.seed.variants })));
+
 export interface ParseOptions {
   synonyms?: Map<string, string[]>;
+  /** phrases that also say which kind within a category ("socket cap" → head: socket cap) */
+  variantSynonyms?: VariantSynonymMap;
   /** key the bare prefixless numbers should default to (e.g. when a category is already chosen) */
   defaultKey?: string;
 }
@@ -31,6 +35,7 @@ const RS_RE = /^\d{3}-?\d{3,4}$/;
 
 export function parseQuery(input: string, opts: ParseOptions = {}): ParsedQuery {
   const synonyms = opts.synonyms ?? DEFAULT_SYNONYMS;
+  const variantSynonyms = opts.variantSynonyms ?? (opts.synonyms ? new Map() : DEFAULT_VARIANT_SYNONYMS);
   const out: ParsedQuery = { original: input, params: {}, textParams: {}, packages: [], categoryCodes: [], categoryWords: [], quantity: null, text: [], codeHints: [] };
   const raw = input.trim();
   if (!raw) return out;
@@ -52,6 +57,8 @@ export function parseQuery(input: string, opts: ParseOptions = {}): ParsedQuery 
       if (codes && n === 1 && UNIT_WORDS.has(phrase) && i > 0 && looksNumeric(tokens[i - 1])) continue;
       if (codes && (n > 1 || !looksNumeric(tokens[i]))) {
         for (const c of codes) if (!out.categoryCodes.includes(c)) out.categoryCodes.push(c);
+        const variant = variantSynonyms.get(phrase) ?? variantSynonyms.get(singular(phrase));
+        if (variant && codes.includes(variant.code) && !(variant.param in out.textParams)) out.textParams[variant.param] = variant.value;
         for (let k = i; k < i + n; k++) { consumed[k] = true; out.categoryWords.push(tokens[k].replace(/[,;]+$/, '')); }
       }
     }

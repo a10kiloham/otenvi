@@ -28,8 +28,8 @@ export const coreRoutes: Plugin = async (app, { ctx }) => {
 
   app.get('/api/parse', async (req) => {
     const { parseQuery } = await import('@inventory/shared');
-    const { getSynonymMap } = await import('../services/categories.js');
-    return parseQuery(q(req).q ?? '', { synonyms: getSynonymMap(db) });
+    const { parseOptions } = await import('../services/categories.js');
+    return parseQuery(q(req).q ?? '', parseOptions(db));
   });
 
   const resolve = (raw: string) => {

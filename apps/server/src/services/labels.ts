@@ -14,7 +14,7 @@ import { HttpError, badRequest, notFound } from '../lib/errors.js';
 import { today } from '../lib/time.js';
 import { getItem, hydrateItem } from './items.js';
 import { containerCrumbs, containerSummary, getContainer } from './containers.js';
-import { effectiveCategoryMeta, effectiveSchema } from './categories.js';
+import { effectiveCategoryMeta, effectiveSchema, itemSchema } from './categories.js';
 import { getLabelSize } from './labelSizes.js';
 import { getBool, getSetting } from './settings.js';
 
@@ -61,8 +61,8 @@ export function itemLabelsEnabled(ctx: Ctx): boolean {
 
 export function itemLabelFields(ctx: Ctx, item: Item): LabelFields {
   const it = hydrateItem(ctx.db, item, { suppliers: false });
-  const meta = effectiveCategoryMeta(ctx.db, it.category_id);
-  const schema = effectiveSchema(ctx.db, it.category_id);
+  const meta = effectiveCategoryMeta(ctx.db, it.category_id, it.params);
+  const schema = itemSchema(ctx.db, it.category_id, it.params);
   const nctx = { schema, params: it.params ?? {}, package: it.package, mpn: it.mpn, manufacturer: it.manufacturer, noun: meta.noun, categoryName: meta.leaf?.name };
   const primary = (it.primary_value && it.primary_value.trim()) || primaryValue(nctx) || it.name;
   const l2 = secondaryValues(nctx, 2);

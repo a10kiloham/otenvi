@@ -90,8 +90,8 @@ describe('container photo and items from a photo', () => {
     _setProviderImpl('anthropic', async (req) => { seen = req; return { text: JSON.stringify({ items: [
       { name: 'Cordless drill', category_path_guess: null, quantity: 1, confidence: 0.9, notes: 'Makita' },
       { name: 'Zip ties 200 mm', quantity: 50, confidence: 0.8 },
-      { name: 'Resistor 10 kΩ', category_path_guess: 'Electronics / Passives / Resistors', params_guess: { resistance: '10 kΩ' }, quantity: 20, confidence: 0.7 },
-      { category_path_guess: 'Electronics / Passives / Resistors', confidence: 0.2, notes: 'could not read value' },
+      { name: 'Resistor 10 kΩ', category_path_guess: 'Electronics / Resistors & pots', params_guess: { resistance: '10 kΩ' }, quantity: 20, confidence: 0.7 },
+      { category_path_guess: 'Electronics / Resistors & pots', confidence: 0.2, notes: 'could not read value' },
       { name: 'cordless drill', quantity: 1 },
     ] }), model: req.model, inputTokens: 1000, outputTokens: 200, stopReason: 'end_turn' }; });
     const r = (await t.api('POST', `/api/containers/${box.id}/items-from-photo`, { image_base64: b64 })).body;
@@ -99,10 +99,10 @@ describe('container photo and items from a photo', () => {
     expect(seen!.text).toContain('Photo box');
     expect(r.created).toBe(3);
     expect(r.detected.map((d: any) => [d.name, !!d.item, d.skipped ?? null])).toEqual([
-      ['Cordless drill', true, null], ['Zip ties 200 mm', false, 'already in this container'], ['Resistor 10 kΩ', true, null], ['Resistors', true, null],
+      ['Cordless drill', true, null], ['Zip ties 200 mm', false, 'already in this container'], ['Resistor 10 kΩ', true, null], ['Resistors & pots', true, null],
     ]);
     const res = r.detected[2].item;
-    expect(res).toMatchObject({ name: 'Resistor 10 kΩ', quantity: 20, source: 'photo', container_id: box.id, category_path: 'Electronics / Passives / Resistors' });
+    expect(res).toMatchObject({ name: 'Resistor 10 kΩ', quantity: 20, source: 'photo', container_id: box.id, category_path: 'Electronics / Resistors & pots' });
     expect(r.detected[0].item.category_id).toBeNull();
     // second photo of the same box: nothing new
     const again = (await t.api('POST', `/api/containers/${box.id}/items-from-photo`, { image_base64: b64 })).body;
@@ -141,5 +141,7 @@ describe('container photo and items from a photo', () => {
     expect(seen!.system).toContain('empty bags');
     expect(seen!.system).toContain('a single cable tie');
     expect(seen!.system).toContain('a few loose wires');
+    expect(seen!.system).toContain('A mains plug with no cable attached is stock');
+    expect(seen!.system).toContain('the plug on the end of a cable');
   });
 });

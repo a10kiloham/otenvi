@@ -1,5 +1,5 @@
-import { newId } from '@inventory/shared';
-import type { Container, ContainerCrumb, ContainerKind } from '@inventory/shared';
+import { matchVariant, newId } from '@inventory/shared';
+import type { CategoryVariant, Container, ContainerCrumb, ContainerKind } from '@inventory/shared';
 import { all, one, run } from '../db/index.js';
 import type { DB } from '../db/index.js';
 import { nowIso } from '../lib/time.js';
@@ -193,13 +193,16 @@ interface ContentGroup { category_id: string | null; label: string; count: numbe
  * their category. Nothing is ever "uncategorised". What the user entered comes before what a photo
  * scan guessed. Rows must arrive newest first.
  */
-function groupContents(rows: Array<{ category_id: string | null; cat_name: string | null; package: string | null; name: string; name_auto: number; q: number | null; source?: string | null }>): ContentGroup[] {
+function groupContents(rows: Array<{ category_id: string | null; cat_name: string | null; cat_extra?: string | null; params?: string | null; package: string | null; name: string; name_auto: number; q: number | null; source?: string | null }>): ContentGroup[] {
   const groupMap = new Map<string, ContentGroup>();
   const typed = new Set<string>(); // groups holding something the user entered (not detected from a photo)
   for (const r of rows) {
     const byCategory = !!r.name_auto && !!r.category_id;
-    const label = byCategory ? (r.cat_name as string) : plainItemName(r.name, r.cat_name);
-    const key = byCategory ? `c:${r.category_id}` : `n:${label.toLowerCase()}`;
+    // a broad category says which kind it holds: "Socket head cap" rather than "Screws & bolts"
+    const variant = byCategory && r.cat_extra && r.cat_extra.includes('"variants"') ? matchVariant(parseJson<{ variants?: CategoryVariant[] }>(r.cat_extra, {}).variants, parseJson<Record<string, unknown>>(r.params, {})) : null;
+    const kind = variant?.label ?? variant?.noun ?? null;
+    const label = byCategory ? kind ?? (r.cat_name as string) : plainItemName(r.name, r.cat_name);
+    const key = byCategory ? `c:${r.category_id}${kind ? `:${kind}` : ''}` : `n:${label.toLowerCase()}`;
     const g = groupMap.get(key) ?? { category_id: r.category_id, label, count: 0, qty: 0, packages: [] as string[] };
     g.count += 1; g.qty += r.q ?? 0;
     if (byCategory && r.package && !g.packages.includes(r.package)) g.packages.push(r.package);
@@ -216,7 +219,7 @@ function groupContents(rows: Array<{ category_id: string | null; cat_name: strin
  */
 export function contentsPreview(db: DB, limit = 8): Map<string, string[]> {
   const out = new Map<string, string[]>();
-  const rows = all<any>(db, `SELECT i.container_id, i.category_id, cat.name cat_name, i.package, i.name, i.name_auto, i.source, i.quantity q FROM items i LEFT JOIN categories cat ON cat.id = i.category_id WHERE i.container_id IS NOT NULL AND i.status != 'archived' ORDER BY i.created_at DESC`);
+  const rows = all<any>(db, `SELECT i.container_id, i.category_id, cat.name cat_name, cat.extra cat_extra, i.params, i.package, i.name, i.name_auto, i.source, i.quantity q FROM items i LEFT JOIN categories cat ON cat.id = i.category_id WHERE i.container_id IS NOT NULL AND i.status != 'archived' ORDER BY i.created_at DESC`);
   const byContainer = new Map<string, any[]>();
   for (const r of rows) { const l = byContainer.get(r.container_id); if (l) l.push(r); else byContainer.set(r.container_id, [r]); }
   for (const [id, list] of byContainer) out.set(id, groupContents(list).slice(0, limit).map((g) => g.label).filter(Boolean));
@@ -235,7 +238,7 @@ export function containerSummary(db: DB, id: string): { children: Array<{ id: st
   const preview = contentsPreview(db);
   const children = all<any>(db, `SELECT c.id, c.short_code, c.name, c.kind, c.content_hint, (SELECT COUNT(*) FROM items i WHERE i.container_id = c.id AND i.status != 'archived') item_count FROM containers c WHERE c.parent_id = ? ORDER BY c.sort_order, c.name`, id)
     .map((c) => ({ ...c, contents: preview.get(c.id) ?? [] }));
-  const rows = all<any>(db, `SELECT i.category_id, cat.name cat_name, i.package, i.name, i.name_auto, i.source, i.quantity q FROM items i LEFT JOIN categories cat ON cat.id = i.category_id WHERE i.container_id = ? AND i.status != 'archived' ORDER BY i.created_at DESC`, id);
+  const rows = all<any>(db, `SELECT i.category_id, cat.name cat_name, cat.extra cat_extra, i.params, i.package, i.name, i.name_auto, i.source, i.quantity q FROM items i LEFT JOIN categories cat ON cat.id = i.category_id WHERE i.container_id = ? AND i.status != 'archived' ORDER BY i.created_at DESC`, id);
   const groups = groupContents(rows);
   const ids = containerSubtreeIds(db, id);
   const subtree = one<any>(db, `SELECT COUNT(*) c FROM items WHERE status != 'archived' AND container_id IN (${ids.map(() => '?').join(',')})`, ...ids)?.c ?? 0;

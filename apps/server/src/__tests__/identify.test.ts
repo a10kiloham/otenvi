@@ -24,7 +24,7 @@ afterEach(() => {
   for (const k of ['anthropic_api_key', 'google_ai_api_key', 'ai_default_provider', 'ai_pricing', 'ai_anthropic_model']) deleteSetting(t.ctx, k);
 });
 
-const SAMPLE = { candidates: [{ name: 'Resistor 10 kΩ 0603', category_path_guess: 'Electronics > Passives > Resistors', params_guess: { resistance: '10 kΩ', package: '0603' }, manufacturer_guess: null, mpn_guess: null, confidence: 0.8, search_terms: ['10k 0603 resistor'], notes: 'marking 103' }] };
+const SAMPLE = { candidates: [{ name: 'Resistor 10 kΩ 0603', category_path_guess: 'Electronics > Resistors & pots', params_guess: { resistance: '10 kΩ', package: '0603' }, manufacturer_guess: null, mpn_guess: null, confidence: 0.8, search_terms: ['10k 0603 resistor'], notes: 'marking 103' }] };
 
 describe('JSON extraction', () => {
   it('handles fences, prose, trailing commas and arrays', () => {
@@ -166,9 +166,9 @@ describe('classify fallback and provider test', () => {
     const c = await classifyWithLlm(t.ctx, { ...part, description: 'other' });
     expect(c!.categoryCode).toBeNull();
     // POST /api/classify uses the fallback when rules are weak
-    _setProviderImpl('anthropic', async () => ({ text: '{"categoryCode":"MAG","params":{"grade":"N52"},"package":null,"confidence":0.85}', model: 'claude-sonnet-5-5', inputTokens: 1, outputTokens: 1, stopReason: 'end_turn' }));
+    _setProviderImpl('anthropic', async () => ({ text: '{"categoryCode":"SPR","params":{"grade":"N52"},"package":null,"confidence":0.85}', model: 'claude-sonnet-5-5', inputTokens: 1, outputTokens: 1, stopReason: 'end_turn' }));
     const r = await t.api('POST', '/api/classify', { part: { supplier: 'other', supplierPartNumber: '', description: 'Round disc 10x2 N52', categoryHints: [], parameters: {} } });
-    expect(r.body).toMatchObject({ categoryCode: 'MAG', via: 'llm' });
+    expect(r.body).toMatchObject({ categoryCode: 'SPR', via: 'llm' });
   });
 
   it('testProvider reports model, ok and cost', async () => {

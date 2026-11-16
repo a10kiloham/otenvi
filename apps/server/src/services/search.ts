@@ -5,7 +5,7 @@ import { formatSI, parseQuery, PARAM_UNITS } from '@inventory/shared';
 import type { ParamDef, ParsedQuery, SearchFacet, SearchResponse, SearchResult } from '@inventory/shared';
 import { all, one } from '../db/index.js';
 import type { DB } from '../db/index.js';
-import { effectiveSchema, getCategoryByCode, getSynonymMap, subtreeIds } from './categories.js';
+import { effectiveSchema, getCategoryByCode, parseOptions, subtreeIds } from './categories.js';
 import { containerCrumbs, containerSubtreeIds, getContainer, getContainerByCode } from './containers.js';
 import { getItemByCode, rowToItem } from './items.js';
 import { parseJson } from '../lib/json.js';
@@ -29,7 +29,7 @@ function sanitizeFts(tokens: string[]): string {
 
 export function search(db: DB, q: string, opts: SearchOptions = {}): SearchResponse {
   const t0 = performance.now();
-  const parsed: ParsedQuery = parseQuery(q, { synonyms: getSynonymMap(db) });
+  const parsed: ParsedQuery = parseQuery(q, parseOptions(db));
   const limit = Math.min(opts.limit ?? 50, 500);
   const cands = new Map<string, Cand>();
   const add = (id: string, score: number, why: string, match: Cand['match'] = 'text') => {
