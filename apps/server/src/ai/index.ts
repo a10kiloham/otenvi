@@ -157,6 +157,27 @@ function categoryFor(guess: string | null, cats: Category[]): Category | null {
   return cats.find((c) => c.path.toLowerCase() === pathStr) ?? null;
 }
 
+/** A bag with a label is named after the label: "Hue" → "Hue Zip Bag" (the user's naming rule). */
+export function bagName(label: string): string | null {
+  if (/^(?:un-?labell?ed|unknown|unidentified|illegible|unreadable|no label|none|null|n\/a)\b/i.test(label.trim())) return null; // not a label
+  const words = label.replace(/\s+/g, ' ').trim().replace(/[\s,;:.-]*\b(?:zip[- ]?(?:lock|loc)?|grip[- ]?seal|resealable|plastic|poly)?\s*bags?$/i, '').trim();
+  return words ? `${words} Zip Bag`.slice(0, 120) : null;
+}
+
+/** Clutter the model is told to leave out; dropped here too in case it lists it anyway: empty packaging
+ *  ("Empty zip bag", "Antistatic bags (empty/used)") and a bag that is named only as unlabelled. */
+function isClutter(name: string): boolean {
+  if (/\bempty\b/i.test(name) && /\b(?:bags?|packets?|wrappers?|packaging)\b/i.test(name)) return true;
+  return /^(?:un-?labell?ed|unidentified|unknown|unmarked)\b[^,()]*\bbags?$/i.test(name.trim());
+}
+
+/** The label when the model wrote it into the name instead of `bag_label`: "Mesh zip bag labeled 'POE Splitters'". */
+function labelInName(name: string): string | null {
+  const quoted = /\bbag\b[^'"“‘]*['"“‘]([A-Za-z0-9][^'"”’]{1,60})['"”’]\s*$/i.exec(name);
+  if (quoted) return quoted[1]!;
+  return /\bzip[- ]?(?:lock |loc )?bag$/i.test(name) ? name : null; // "M3 nuts zip-lock bag"
+}
+
 export function normaliseDetected(parsed: any, cats: Category[]): DetectedCandidate[] {
   const list = Array.isArray(parsed?.items) ? parsed.items : Array.isArray(parsed?.candidates) ? parsed.candidates : Array.isArray(parsed) ? parsed : [];
   const out: DetectedCandidate[] = [];
@@ -165,8 +186,11 @@ export function normaliseDetected(parsed: any, cats: Category[]): DetectedCandid
     if (!c || typeof c !== 'object') continue;
     const category = categoryFor(asString(c.category_path_guess ?? c.category ?? c.category_path), cats);
     // "use a category or best guess": an entry without a usable name falls back to its category name
-    const name = asString(c.name) ?? asString(c.title) ?? category?.name ?? null;
+    let name = asString(c.name) ?? asString(c.title) ?? category?.name ?? null;
     if (!name) continue;
+    if (isClutter(name)) continue;
+    const label = asString(c.bag_label) ?? labelInName(name.trim());
+    if (label) name = bagName(label) ?? name;
     const key = name.trim().toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);

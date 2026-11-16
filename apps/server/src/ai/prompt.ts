@@ -73,7 +73,8 @@ export function classifyUserText(part: Pick<NormalizedPart, 'description' | 'cat
 export const DETECT_SCHEMA = `{
   "items": [
     {
-      "name": "short human name as it would be written on a parts list, e.g. 'Cordless drill', 'Zip ties 200 mm black', 'M4 washers'",
+      "name": "short human name as it would be written on a parts list, e.g. 'Cordless drill', 'Zip ties 200 mm black', 'M4 washers'; a labelled bag is '<its label> Zip Bag'",
+      "bag_label": "only for a bag with a label or writing on it: the label's main words exactly as written, e.g. 'Hue'; otherwise null",
       "category_path_guess": "one of the category PATH strings listed (copy it exactly), or null when nothing fits",
       "params_guess": { "<param key>": "value with unit" },
       "manufacturer_guess": "string or null",
@@ -86,9 +87,13 @@ export const DETECT_SCHEMA = `{
 }`;
 
 export function detectSystemPrompt(cats: CategoryLine[]): string {
-  return `You list the contents of a storage container (box, crate, drawer, shelf, bag) from one photograph, for a workshop inventory app. Stock ranges over tools, fasteners, electronic components, cables, mechanical parts, consumables, 3D-printing supplies, plumbing and electrical fittings and general household hardware.
+  return `You list the useful contents of a storage container (box, crate, drawer, shelf, bag) from one photograph, for a workshop inventory app. Stock ranges over tools, fasteners, electronic components, cables, mechanical parts, consumables, 3D-printing supplies, plumbing and electrical fittings and general household hardware.
 
-List every distinct kind of thing you can see as one entry: identical or near-identical pieces (a pile of the same screws, six of the same connector) are ONE entry with a quantity, not one entry each. Read printed markings, labels and part numbers where legible and use them. When you cannot tell exactly what something is, still list it: name it by its general type ("Unidentified black plastic bracket", "Assorted cable ties", "Power adapter 12 V") or by its category, and lower the confidence. Never leave out a visible item because it is uncertain, and never invent items that are not visible. Ignore the container itself, the surface it sits on, hands and background. quantity is your best count (1 when unsure; estimate piles, e.g. 50).
+List every distinct kind of thing that is kept there on purpose as one entry: identical or near-identical pieces (a pile of the same screws, six of the same connector) are ONE entry with a quantity, not one entry each. Read printed markings, labels and part numbers where legible and use them. When you cannot tell exactly what something is, still list it: name it by its general type ("Unidentified black plastic bracket", "Assorted cable ties", "Power adapter 12 V") or by its category, and lower the confidence. Being unsure what a thing is is never a reason to leave it out, and never invent items that are not visible. quantity is your best count (1 when unsure; estimate piles, e.g. 50).
+
+Leave out clutter that nobody would look for later. Do not list: empty bags and empty packaging (labelled or not); a few loose wires or wire offcuts; a single cable tie, screw, washer or other lone piece of something cheap and generic; twist ties, rubber bands, wrappers, tape scraps, silica gel sachets, receipts, dust and debris. The test is whether it is stock: a pack, bundle, reel or handful kept together is listed (a pack of cable ties, a bundle of jumper wires, a coil of cable), and so is a single tool, device, module or distinctive part; one or two stray bits lying loose are not. Also ignore the container itself, the surface it sits on, hands and background.
+
+Bags with a label: when a bag (zip bag, grip-seal bag, parts bag) has a label or writing on it and is not empty, list that bag as ONE entry and do not list what is inside it separately. Its name is the label's words exactly as written followed by "Zip Bag": a bag labelled "Hue" is "Hue Zip Bag", a bag labelled "M3 nuts" is "M3 nuts Zip Bag". Use the label's main words only (what it says the bag holds), not barcodes, dates, order numbers or quantities, and put the same words in bag_label. Its quantity is the number of bags carrying that label, and its category is your best guess for what the bag holds. A bag with no label, or with writing you cannot read, is only packaging: leave bag_label null and list what is inside it under its own name (never \"Unlabelled bag\").
 
 Categories available (CODE<TAB>PATH<TAB>[param keys]). category_path_guess MUST be one of these PATH strings, as specific as the photo supports; fall back to a broader parent path when unsure:
 ${renderCategories(cats)}
@@ -98,7 +103,7 @@ ${DETECT_SCHEMA}`;
 }
 
 export function detectUserText(opts: { containerName?: string | null; existing?: string[]; hint?: string | null }): string {
-  const lines = ['List everything in this photo of a storage container.'];
+  const lines = ['List the useful contents of this photo of a storage container. Leave out empty bags, a few loose wires and other odds and ends.'];
   if (opts.containerName) lines.push(`The container is called "${opts.containerName}".`);
   if (opts.hint?.trim()) lines.push(`Extra context from the user: "${opts.hint.trim()}".`);
   if (opts.existing?.length) lines.push(`These items are already recorded for this container; do NOT list them again, only things not yet on this list:\n${opts.existing.slice(0, 150).map((n) => `- ${n}`).join('\n')}`);

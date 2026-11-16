@@ -114,4 +114,32 @@ describe('container photo and items from a photo', () => {
     expect(dry.created).toBe(0);
     expect(dry.detected[0]).toMatchObject({ name: 'Hammer', item: null });
   });
+
+  it('leaves out clutter and names a labelled bag after its label', async () => {
+    setSetting(t.ctx, 'anthropic_api_key', 'sk-test');
+    const box = (await t.api('POST', '/api/containers', { name: 'Bag box', kind: 'box' })).body;
+    let seen: CompletionRequest | null = null;
+    _setProviderImpl('anthropic', async (req) => { seen = req; return { text: JSON.stringify({ items: [
+      { name: 'Smart bulbs', bag_label: 'Hue', quantity: 1 },
+      { name: 'M3 nuts zip-lock bag', quantity: 2 },
+      { name: 'Empty zip bag', quantity: 3 },
+      { name: '2 empty plastic bags' },
+      { name: 'Antistatic foil bags (empty/used)', quantity: 4 },
+      { name: 'Label printer', bag_label: null },
+      { name: "Mesh zip bag labeled 'POE Splitters'" },
+      { name: "Mesh zip bag (label partially obscured, ends '...cks')" },
+      { name: 'GU10 spotlight housing (white, empty fitting)' },
+      { name: 'Assorted USB cables', bag_label: 'Unlabelled handwritten' },
+      { name: 'Unlabelled handwritten text bag' },
+      { name: 'Unidentified bag of screws' },
+    ] }), model: req.model, inputTokens: 1, outputTokens: 1, stopReason: 'end_turn' }; });
+    const r = (await t.api('POST', `/api/containers/${box.id}/items-from-photo`, { image_base64: b64 })).body;
+    expect(r.detected.map((d: any) => d.name)).toEqual(['Hue Zip Bag', 'M3 nuts Zip Bag', 'Label printer', 'POE Splitters Zip Bag', "Mesh zip bag (label partially obscured, ends '...cks')", 'GU10 spotlight housing (white, empty fitting)', 'Assorted USB cables', 'Unidentified bag of screws']);
+    expect(r.detected[1].item.quantity).toBe(2);
+    // the model is told the same rules
+    expect(seen!.system).toContain('followed by "Zip Bag"');
+    expect(seen!.system).toContain('empty bags');
+    expect(seen!.system).toContain('a single cable tie');
+    expect(seen!.system).toContain('a few loose wires');
+  });
 });
