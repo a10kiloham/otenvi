@@ -1,6 +1,9 @@
 /**
  * One container: what it is, the two things people do here (add an item, and the quick actions under
  * it), then what is inside. Rows show a name and one muted line; swipe a row left to delete it.
+ *
+ * "Select" (or a long press on a row) puts tick boxes on the rows; the bar at the bottom then moves
+ * everything ticked in one step. Afterwards this page is still the one in front.
  */
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -10,17 +13,19 @@ import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { displayCode } from '@inventory/shared';
 import { absUrl, errorMessage } from '@/api/client';
 import { endpoints, imageFormData, imageHeaders, type ContainerNode } from '@/api/endpoints';
-import { invalidateContainers, keys, useContainer, useContainerContents, useContainerKinds, useLabelSizes, useMoveContainerMutation } from '@/api/queries';
+import { invalidateContainers, keys, useContainer, useContainerContents, useContainerKinds, useLabelSizes } from '@/api/queries';
 import { ContainerRow, ItemRow } from '@/components/ItemRow';
 import { ItemsFromPhotoSheet } from '@/components/ItemsFromPhotoSheet';
 import { LabelPreview } from '@/components/LabelPreview';
 import { PrintSheet } from '@/components/PrintSheet';
 import { SwipeRow, closeSwipeRows, useSwipeScrollLock } from '@/components/SwipeRow';
 import { UpHeader } from '@/components/UpHeader';
-import { ActionTile, Button, Card, Cell, Empty, Group, IconButton, IconTile, Loading, Row, Screen, Section, Txt } from '@/components/ui';
+import { ActionTile, BottomBar, Button, Card, Cell, Empty, Group, IconButton, IconTile, LinkButton, Loading, Row, SELECT_MARK_SPACE, Screen, Section, Txt } from '@/components/ui';
 import { useDelete } from '@/hooks/useDelete';
-import { useContainerPicker } from '@/hooks/usePlacePicker';
+import { useMove } from '@/hooks/useMove';
+import { useSelection } from '@/hooks/useSelection';
 import { haptic } from '@/lib/haptics';
+import { shortCount } from '@/lib/move';
 import { choosePhotos } from '@/lib/pick-photo';
 import { placeFromContainer } from '@/lib/place-ref';
 import { radius, space, useTheme } from '@/lib/theme';
@@ -36,8 +41,8 @@ export default function ContainerScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const c = useContainer(id);
   const contents = useContainerContents(id);
-  const move = useMoveContainerMutation();
-  const pick = useContainerPicker();
+  const moveThings = useMove();
+  const sel = useSelection();
   const kinds = useContainerKinds();
   const sizes = useLabelSizes();
   const del = useDelete();
@@ -89,20 +94,26 @@ export default function ContainerScreen() {
       extra: k.photo ? [{ text: 'Remove photo', destructive: true, onPress: () => { void endpoints.deleteContainerPhoto(k.id).then(() => { invalidateContainers(qc, [k.id]); toast('Photo removed'); }).catch((e) => toast(errorMessage(e), { kind: 'error' })); } }] : [],
     });
   const itemsFromPhoto = () => choosePhotos(`Photograph what is in ${k.name}`, (uris) => setScanUris(uris), { multiple: true });
-  const doMove = () =>
-    pick(
-      (p) => {
-        const from = k.parent_id;
-        const to = p.id || null;
-        if (to === k.id) return toast('Cannot move into itself', { kind: 'error' });
-        move
-          .mutateAsync({ id: k.id, parentId: to, fromId: from })
-          .then(() => toast(`Moved to ${p.name || 'top level'}`, { kind: 'success', action: { label: 'Undo', onPress: () => move.mutateAsync({ id: k.id, parentId: from, fromId: to }).then(() => toast('Move undone')) } }))
-          .catch((e) => toast(errorMessage(e), { kind: 'error' }));
-      },
-      { title: 'Move into', allowNone: true },
-    );
-  const doDelete = () => del.deleteContainer(k, { hasContents: k.summary.children.length > 0 || itemCount > 0, parentName: parent?.name, after: () => router.back() });
+  // moving this container itself: its page closes afterwards, back to the place it was in
+  const doMove = () => moveThings({ containers: [k.id], from: k.parent_id }, { leave: true });
+  // select mode: tick rows, then move them all together; this page stays in front
+  const kids = k.summary.children;
+  const tickedItems = sel.active ? items.filter((it) => sel.has(it.id)) : [];
+  const tickedKids = sel.active ? kids.filter((ch) => sel.has(ch.id)) : [];
+  const ticked = tickedItems.length + tickedKids.length;
+  const startSelecting = (rowId: string) => {
+    if (sel.active) return;
+    haptic.select();
+    sel.start(rowId);
+  };
+  const moveTicked = () => moveThings({ items: tickedItems.map((x) => x.id), containers: tickedKids.map((x) => x.id), from: k.id }, { onMoved: sel.stop });
+  // at the right of a list's heading: "Select" starts select mode; in it, tick or untick that whole list
+  const selectLink = (ids: string[], tickedCount: number) => {
+    if (!sel.active) return <LinkButton title="Select" onPress={() => sel.start()} />;
+    const all = tickedCount === ids.length;
+    return <LinkButton title={all ? 'Deselect all' : 'Select all'} onPress={() => sel.setAll(ids, !all)} />;
+  };
+  const doDelete = () => del.deleteContainer(k, { hasContents: kids.length > 0 || itemCount > 0, parentName: parent?.name, after: () => router.back() });
   const refresh = async () => {
     setRefreshing(true);
     try { await Promise.all([c.refetch(), contents.refetch()]); } finally { setRefreshing(false); }
@@ -139,31 +150,31 @@ export default function ContainerScreen() {
           <ActionTile icon="image-outline" label={k.photo ? 'Change photo' : 'Add photo'} onPress={photoMenu} loading={photoBusy} />
         </Row>
 
-        {k.summary.children.length ? (
-          <Section title={`Containers · ${k.summary.children.length}`}>
-            <Group>
-              {k.summary.children.map((ch) => (
-                <SwipeRow key={ch.id} onSwipeChange={swipe.onSwipeChange} onDelete={() => del.deleteContainer({ id: ch.id, name: ch.name, parent_id: k.id }, { hasContents: ch.item_count > 0 || (ch.contents?.length ?? 0) > 0, parentName: k.name })}>
-                  <ContainerRow container={ch} onPress={() => open(ch.id)} />
+        {kids.length ? (
+          <Section title={`Containers · ${kids.length}`} right={selectLink(kids.map((ch) => ch.id), tickedKids.length)}>
+            <Group inset={66 + (sel.active ? SELECT_MARK_SPACE : 0)}>
+              {kids.map((ch) => (
+                <SwipeRow key={ch.id} disabled={sel.active} onSwipeChange={swipe.onSwipeChange} onDelete={() => del.deleteContainer({ id: ch.id, name: ch.name, parent_id: k.id }, { hasContents: ch.item_count > 0 || (ch.contents?.length ?? 0) > 0, parentName: k.name })}>
+                  <ContainerRow container={ch} selected={sel.active ? sel.has(ch.id) : undefined} onPress={() => (sel.active ? sel.toggle(ch.id) : open(ch.id))} onLongPress={() => startSelecting(ch.id)} />
                 </SwipeRow>
               ))}
             </Group>
           </Section>
         ) : null}
 
-        <Section title={itemCount ? `Items · ${itemCount}` : 'Items'}>
+        <Section title={itemCount ? `Items · ${itemCount}` : 'Items'} right={items.length ? selectLink(items.map((it) => it.id), tickedItems.length) : undefined}>
           {contents.isLoading && !contents.data ? (
             <Loading />
           ) : items.length ? (
-            <Group>
+            <Group inset={66 + (sel.active ? SELECT_MARK_SPACE : 0)}>
               {items.map((it) => (
-                <SwipeRow key={it.id} onSwipeChange={swipe.onSwipeChange} onDelete={() => del.deleteItem(it)}>
-                  <ItemRow item={it} showLocation={false} onPress={() => router.push({ pathname: '/item/[id]', params: { id: it.id } })} />
+                <SwipeRow key={it.id} disabled={sel.active} onSwipeChange={swipe.onSwipeChange} onDelete={() => del.deleteItem(it)}>
+                  <ItemRow item={it} showLocation={false} selected={sel.active ? sel.has(it.id) : undefined} onPress={() => (sel.active ? sel.toggle(it.id) : router.push({ pathname: '/item/[id]', params: { id: it.id } }))} onLongPress={() => startSelecting(it.id)} />
                 </SwipeRow>
               ))}
             </Group>
           ) : (
-            <Card><Txt muted size={14} style={{ textAlign: 'center', paddingVertical: space.sm }}>{k.summary.children.length ? 'No loose items here. Everything is in the containers above.' : 'Nothing in here yet.'}</Txt></Card>
+            <Card><Txt muted size={14} style={{ textAlign: 'center', paddingVertical: space.sm }}>{kids.length ? 'No loose items here. Everything is in the containers above.' : 'Nothing in here yet.'}</Txt></Card>
           )}
         </Section>
 
@@ -184,6 +195,14 @@ export default function ContainerScreen() {
           </Group>
         </Section>
       </ScrollView>
+      {sel.active ? (
+        <BottomBar>
+          <Row gap={space.sm}>
+            <Button title="Cancel" onPress={sel.stop} style={{ flex: 1 }} />
+            <Button title={ticked ? `Move ${shortCount(tickedItems.length, tickedKids.length)}` : 'Move'} icon="swap-horizontal" variant="primary" disabled={!ticked} onPress={moveTicked} style={{ flex: 2 }} />
+          </Row>
+        </BottomBar>
+      ) : null}
       <PrintSheet visible={print} onClose={() => setPrint(false)} target={{ kind: 'container', id: k.id }} defaultSizeId={k.label_size_id ?? sizeId} />
       <ItemsFromPhotoSheet containerId={k.id} containerName={k.name} uris={scanUris} onClose={() => { setScanUris(null); void contents.refetch(); }} />
     </Screen>

@@ -4,6 +4,7 @@
  * for tests.
  */
 import type { ContainerCrumb } from '@inventory/shared';
+import { withRecent } from '@/lib/move';
 import { createStore, useStore } from '@/lib/store';
 
 export interface PlaceRef {
@@ -31,6 +32,8 @@ export interface PlaceState {
   /** category id → how often it was chosen in the guided flow */
   categoryUsage: Record<string, number>;
   printOnSave: boolean;
+  /** containers things were moved into lately, most recent first (offered first when moving) */
+  recentDestinations?: string[];
   /** container page that was open last (null: the Places list); the app reopens there */
   lastViewedContainerId?: string | null;
   loaded: boolean;
@@ -84,6 +87,11 @@ export function setPlace(place: PlaceRef | null) {
 export function setLastViewedContainer(id: string | null) {
   if (placeStore.get().lastViewedContainerId === id) return;
   placeStore.set({ lastViewedContainerId: id });
+  persist();
+}
+
+export function rememberDestination(id: string) {
+  placeStore.set((s) => ({ ...s, recentDestinations: withRecent(s.recentDestinations, id) }));
   persist();
 }
 

@@ -111,6 +111,14 @@ export function invalidateContainers(qc: QueryClient, ids: Array<string | null |
   for (const c of ids) if (c) qc.invalidateQueries({ queryKey: keys.container(c) });
 }
 
+/** After things moved between containers: every list, page and search result that showed them. */
+export function invalidateAfterMove(qc: QueryClient, containerIds: Array<string | null | undefined>) {
+  qc.invalidateQueries({ queryKey: ['item'] }); // also items inside a moved container: their location line changed
+  qc.invalidateQueries({ queryKey: ['search'] });
+  qc.invalidateQueries({ queryKey: keys.recentItems });
+  invalidateContainers(qc, containerIds);
+}
+
 /** Optimistic quantity change. */
 export function useQuantityMutation(item: Item | undefined) {
   const qc = useQueryClient();

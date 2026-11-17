@@ -7,7 +7,7 @@ import { ScrollView, View } from 'react-native';
 import { displayCode } from '@inventory/shared';
 import { absUrl, errorMessage } from '@/api/client';
 import { imageHeaders } from '@/api/endpoints';
-import { useContainerKinds, useItem, useItemLabelsEnabled, useMoveItemMutation, useQuantityMutation } from '@/api/queries';
+import { useContainerKinds, useItem, useItemLabelsEnabled, useQuantityMutation } from '@/api/queries';
 import { ItemPhotos } from '@/components/ItemPhotos';
 import { LabelPreview } from '@/components/LabelPreview';
 import { PrintSheet } from '@/components/PrintSheet';
@@ -15,12 +15,10 @@ import { UpHeader } from '@/components/UpHeader';
 import { WhereIsIt } from '@/components/WhereIsIt';
 import { Badge, Button, Card, Cell, Chip, Empty, Group, IconButton, IconTile, Input, KV, Loading, Row, Screen, Section, Txt } from '@/components/ui';
 import { useDelete } from '@/hooks/useDelete';
-import { useContainerPicker } from '@/hooks/usePlacePicker';
+import { useMove } from '@/hooks/useMove';
 import { useDefaultItemSize } from '@/hooks/usePrint';
 import { fmtParam, fmtPrice, fmtQty, relTime } from '@/lib/format';
-import { haptic } from '@/lib/haptics';
 import { radius, space, useTheme } from '@/lib/theme';
-import { toast } from '@/lib/toast';
 import { UP_BACK, upTo } from '@/lib/up';
 
 export default function ItemScreen() {
@@ -30,8 +28,7 @@ export default function ItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const item = useItem(id);
   const qty = useQuantityMutation(item.data);
-  const move = useMoveItemMutation();
-  const pickContainer = useContainerPicker();
+  const moveThings = useMove();
   const defaultSize = useDefaultItemSize();
   const itemLabels = useItemLabelsEnabled(); // labels go on containers unless the server setting says otherwise
   const [print, setPrint] = useState(false);
@@ -47,21 +44,8 @@ export default function ItemScreen() {
   const defFor = (k: string) => schema.find((d) => d.key === k);
   const img = it.image_url ?? (it.image_path ? `/api/items/${it.id}/image` : null);
 
-  const doMove = () =>
-    pickContainer(
-      (p) => {
-        const from = it.container_id;
-        const to = p.id || null;
-        move
-          .mutateAsync({ id: it.id, containerId: to, fromId: from })
-          .then(() => {
-            haptic.success();
-            toast(`Moved to ${p.name || 'no container'}`, { kind: 'success', action: { label: 'Undo', onPress: () => move.mutateAsync({ id: it.id, containerId: from, fromId: to }).then(() => toast('Move undone')) } });
-          })
-          .catch((e) => toast(errorMessage(e), { kind: 'error' }));
-      },
-      { title: 'Move to', allowNone: true },
-    );
+  // once it has moved, this page closes: back to the box (or list) it was opened from, not on to where it went
+  const doMove = () => moveThings({ items: [it.id], from: it.container_id }, { leave: true });
 
   const edit = () => router.push({ pathname: '/item/[id]/edit', params: { id: it.id } });
   const doDelete = () => del.deleteItem(it, () => router.back());

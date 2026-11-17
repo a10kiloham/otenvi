@@ -1,0 +1,49 @@
+/**
+ * Moving several things at once: any mix of items and containers into one destination (or out of
+ * every container). All of it happens or none of it does. The result says where each thing was, so
+ * the caller can put everything back.
+ */
+import type { DB } from '../db/index.js';
+import { one } from '../db/index.js';
+import { badRequest } from '../lib/errors.js';
+import { containerSubtreeIds, getContainer, moveContainer } from './containers.js';
+import { moveItem } from './items.js';
+
+export interface MoveManyInput {
+  /** destination container; null: not inside anything */
+  to: string | null;
+  items?: string[];
+  containers?: string[];
+}
+
+export interface MoveManyResult {
+  to: string | null;
+  /** what moved, with the container each thing was in before */
+  items: Array<{ id: string; from: string | null }>;
+  containers: Array<{ id: string; from: string | null }>;
+  /** already in the destination, or no longer there to move */
+  unchanged: number;
+}
+
+export function moveMany(db: DB, input: MoveManyInput, reindexItems: (ids: Array<string | null>) => void): MoveManyResult {
+  const to = input.to || null;
+  if (to && !getContainer(db, to)) throw badRequest('Destination not found');
+  const res: MoveManyResult = { to, items: [], containers: [], unchanged: 0 };
+  const tx = db.transaction(() => {
+    for (const id of new Set(input.containers ?? [])) {
+      const c = getContainer(db, id);
+      if (!c || (c.parent_id ?? null) === to) { res.unchanged++; continue; }
+      if (to && (to === id || containerSubtreeIds(db, id).includes(to))) throw badRequest(`${c.name} cannot be moved into itself`);
+      moveContainer(db, id, to, reindexItems);
+      res.containers.push({ id, from: c.parent_id ?? null });
+    }
+    for (const id of new Set(input.items ?? [])) {
+      const it = one<{ container_id: string | null }>(db, 'SELECT container_id FROM items WHERE id = ?', id);
+      if (!it || (it.container_id ?? null) === to) { res.unchanged++; continue; }
+      moveItem(db, id, to);
+      res.items.push({ id, from: it.container_id ?? null });
+    }
+  });
+  tx();
+  return res;
+}

@@ -26,8 +26,8 @@ export function Thumb({ uri, size = 40, icon = 'pricetag-outline' }: { uri: stri
   );
 }
 
-/** An item in a list: its name and one muted line. */
-export function ItemRow({ item, onPress, onPressIn, showLocation = true, flat }: { item: RowItem; onPress: () => void; onPressIn?: () => void; showLocation?: boolean; flat?: boolean }) {
+/** An item in a list: its name and one muted line. `selected` (true/false) puts a tick box in front: the list is in select mode. */
+export function ItemRow({ item, onPress, onPressIn, onLongPress, showLocation = true, flat, selected }: { item: RowItem; onPress: () => void; onPressIn?: () => void; onLongPress?: () => void; showLocation?: boolean; flat?: boolean; selected?: boolean }) {
   const match = isSearchResult(item) ? item.match : null;
   const img = thumbUrl(isSearchResult(item) ? item.image_url : item.image_url ?? (item.image_path ? `/api/items/${item.id}/image` : null));
   return (
@@ -35,6 +35,8 @@ export function ItemRow({ item, onPress, onPressIn, showLocation = true, flat }:
       flat={flat}
       onPress={onPress}
       onPressIn={onPressIn}
+      onLongPress={onLongPress}
+      selected={selected}
       title={item.name}
       subtitle={itemLine(item, showLocation) || undefined}
       left={<Thumb uri={img} />}
@@ -44,6 +46,6 @@ export function ItemRow({ item, onPress, onPressIn, showLocation = true, flat }:
 }
 
 /** A container in a list: its name and one line with part of its contents. */
-export function ContainerRow({ container, onPress, left }: { container: { name: string; kind: string; contents?: string[] | null; content_hint?: string | null }; onPress: () => void; left?: React.ReactNode }) {
-  return <Cell onPress={onPress} title={container.name} subtitle={contentsLine(container) || undefined} left={left ?? <IconTile name={iconForKind(container.kind) as keyof typeof Ionicons.glyphMap} />} />;
+export function ContainerRow({ container, onPress, onLongPress, left, selected }: { container: { name: string; kind: string; contents?: string[] | null; content_hint?: string | null }; onPress: () => void; onLongPress?: () => void; left?: React.ReactNode; selected?: boolean }) {
+  return <Cell onPress={onPress} onLongPress={onLongPress} selected={selected} title={container.name} subtitle={contentsLine(container) || undefined} left={left ?? <IconTile name={iconForKind(container.kind) as keyof typeof Ionicons.glyphMap} />} />;
 }

@@ -152,11 +152,13 @@ export function IconTile({ name, size = 40, tone = 'accent' }: { name: keyof typ
  * One list row: a bold one-line title and at most one muted line under it. The text block takes the
  * free width and truncates; whatever sits on the right keeps its own width, so nothing can overlap.
  */
-export function Cell({ title, subtitle, left, right, chevron, onPress, onPressIn, onLongPress, destructive, titleLines = 1, subtitleLines = 1, flat }: { title: string; subtitle?: string | null; left?: React.ReactNode; right?: React.ReactNode; chevron?: boolean; onPress?: () => void; onPressIn?: () => void; onLongPress?: () => void; destructive?: boolean; titleLines?: number; subtitleLines?: number; /** full-width row on the screen background (not inside a Group) */ flat?: boolean }) {
+export function Cell({ title, subtitle, left, right, chevron, onPress, onPressIn, onLongPress, destructive, titleLines = 1, subtitleLines = 1, flat, selected }: { title: string; subtitle?: string | null; left?: React.ReactNode; right?: React.ReactNode; chevron?: boolean; onPress?: () => void; onPressIn?: () => void; onLongPress?: () => void; destructive?: boolean; titleLines?: number; subtitleLines?: number; /** full-width row on the screen background (not inside a Group) */ flat?: boolean; /** the list is in select mode: a tick box leads the row, ticked or not (leave undefined otherwise) */ selected?: boolean }) {
   const t = useTheme();
-  const showChevron = chevron ?? !!onPress;
+  const selecting = selected !== undefined;
+  const showChevron = !selecting && (chevron ?? !!onPress);
   return (
-    <Pressable onPress={onPress} onPressIn={onPressIn} onLongPress={onLongPress} disabled={!onPress && !onLongPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 58, paddingVertical: 10, paddingHorizontal: flat ? space.lg : 14, backgroundColor: pressed ? t.elevated : flat ? t.bg : t.card })}>
+    <Pressable onPress={onPress} onPressIn={onPressIn} onLongPress={onLongPress} disabled={!onPress && !onLongPress} accessibilityState={selecting ? { selected } : undefined} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 58, paddingVertical: 10, paddingHorizontal: flat ? space.lg : 14, backgroundColor: pressed ? t.elevated : flat ? t.bg : t.card })}>
+      {selecting ? <SelectMark on={!!selected} /> : null}
       {left}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Txt size={16} weight="600" numberOfLines={titleLines} color={destructive ? t.danger : undefined}>{title}</Txt>
@@ -164,6 +166,25 @@ export function Cell({ title, subtitle, left, right, chevron, onPress, onPressIn
       </View>
       {right ? <View style={{ flexShrink: 0, maxWidth: '40%', alignItems: 'flex-end' }}>{right}</View> : null}
       {showChevron && !destructive ? <Ionicons name="chevron-forward" size={16} color={t.muted} style={{ opacity: 0.55 }} /> : null}
+    </Pressable>
+  );
+}
+
+/** Width a select-mode tick box adds in front of a row (the mark plus the gap after it). */
+export const SELECT_MARK_SPACE = 24 + space.md;
+
+/** The tick box that leads a row in select mode. */
+export function SelectMark({ on }: { on: boolean }) {
+  const t = useTheme();
+  return <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={on ? t.accent : t.muted} style={{ width: 24 }} />;
+}
+
+/** A short text action, e.g. "Select" at the right of a section heading. */
+export function LinkButton({ title, onPress }: { title: string; onPress?: () => void }) {
+  const t = useTheme();
+  return (
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1, flexShrink: 0 })}>
+      <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ color: t.accent, fontSize: 14, fontWeight: '600' }}>{title}</Text>
     </Pressable>
   );
 }

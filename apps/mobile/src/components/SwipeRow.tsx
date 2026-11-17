@@ -6,6 +6,7 @@
  *    progress the parent is told (`onSwipeChange`) so it can switch its own scrolling off.
  *  - One row is open at a time; tapping an open row, or starting to scroll, closes it.
  *  - Lists that reuse row components pass `resetKey` (the row's id) so a reused row starts closed.
+ *  - `disabled` switches the swipe off (a list in select mode): the row stays put and closes if open.
  */
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -27,7 +28,7 @@ export function useSwipeScrollLock(): { scrollEnabled: boolean; onSwipeChange: (
   return { scrollEnabled: !active, onSwipeChange: setActive };
 }
 
-export function SwipeRow({ children, onDelete, onSwipeChange, resetKey, label = 'Delete', bg }: { children: React.ReactNode; onDelete: () => void; onSwipeChange?: (active: boolean) => void; resetKey?: string; label?: string; /** colour behind the row's content; defaults to the card colour */ bg?: string }) {
+export function SwipeRow({ children, onDelete, onSwipeChange, resetKey, label = 'Delete', bg, disabled }: { children: React.ReactNode; onDelete: () => void; onSwipeChange?: (active: boolean) => void; resetKey?: string; label?: string; /** colour behind the row's content; defaults to the card colour */ bg?: string; disabled?: boolean }) {
   const t = useTheme();
   const x = useRef(new Animated.Value(0)).current;
   const rest = useRef(0); // resting position: 0 (closed) or -ACTION_W (open)
@@ -85,6 +86,12 @@ export function SwipeRow({ children, onDelete, onSwipeChange, resetKey, label = 
     return () => { if (closeOpenRow === api.close) closeOpenRow = null; };
   }, [resetKey, api, x]);
 
+  useEffect(() => {
+    if (!disabled) return;
+    cb.current.onSwipeChange?.(false); // a swipe cut short by select mode must not leave the list locked
+    api.close();
+  }, [disabled, api]);
+
   // the red layer only exists once the row has moved, so nothing red can show through at rest
   const reveal = x.interpolate({ inputRange: [-1, 0], outputRange: [1, 0], extrapolate: 'clamp' });
   return (
@@ -100,7 +107,7 @@ export function SwipeRow({ children, onDelete, onSwipeChange, resetKey, label = 
           <Text numberOfLines={1} style={{ color: '#fff', fontSize: 12, fontWeight: '600' }}>{label}</Text>
         </Pressable>
       </Animated.View>
-      <Animated.View {...pan.panHandlers} style={{ transform: [{ translateX: x }], backgroundColor: bg ?? t.card }}>
+      <Animated.View {...(disabled ? null : pan.panHandlers)} style={{ transform: [{ translateX: x }], backgroundColor: bg ?? t.card }}>
         {children}
       </Animated.View>
     </View>

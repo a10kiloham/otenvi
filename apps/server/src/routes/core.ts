@@ -6,6 +6,7 @@ import { search } from '../services/search.js';
 import { getItemByCode, getItem, hydrateItem, moveItem } from '../services/items.js';
 import { getContainerByCode, getContainer, moveContainer } from '../services/containers.js';
 import { listEvents } from '../services/events.js';
+import { moveMany } from '../services/move.js';
 import { one, run } from '../db/index.js';
 import { notFound, badRequest } from '../lib/errors.js';
 import { reindexItemsInContainers } from '../services/items.js';
@@ -62,6 +63,13 @@ export const coreRoutes: Plugin = async (app, { ctx }) => {
   app.get('/api/events', async (req) => {
     const qs = q(req);
     return listEvents(db, qs.limit ? parseInt(qs.limit, 10) : 50, qs.before);
+  });
+
+  // several items and/or containers into one place in a single step (the phone's select-and-move)
+  app.post('/api/move', async (req) => {
+    const ids = z.array(z.string()).max(1000).optional();
+    const b = z.object({ to: z.string().nullable(), items: ids, containers: ids }).parse(req.body ?? {});
+    return moveMany(db, b, (cids) => reindexItemsInContainers(db, cids));
   });
 
   app.post('/api/events/:id/undo', async (req) => {
