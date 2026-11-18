@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, Switch, View } from 'react-native';
+import { headerAction } from '@/components/HeaderAction';
 import { KeyboardAvoid } from '@/components/KeyboardAvoid';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorMessage } from '@/api/client';
@@ -57,7 +58,7 @@ export default function EditItemScreen() {
 
   return (
     <Screen padded={false}>
-      <Stack.Screen options={{ headerRight: () => <Button title="Save" small variant="primary" loading={saving} onPress={save} /> }} />
+      <Stack.Screen options={{ ...headerAction({ title: 'Save', loading: saving, onPress: save }) }} />
       <KeyboardAvoid>
         <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: insets.bottom + 40, gap: space.sm }} keyboardShouldPersistTaps="handled">
           <Section title="Name" style={{ marginTop: 0 }}>

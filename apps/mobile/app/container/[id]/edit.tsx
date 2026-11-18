@@ -7,6 +7,7 @@ import { errorMessage } from '@/api/client';
 import { endpoints } from '@/api/endpoints';
 import { invalidateContainers, useContainer } from '@/api/queries';
 import { ContainerForm, containerBody, type ContainerFormValue } from '@/components/ContainerForm';
+import { headerAction } from '@/components/HeaderAction';
 import { Button, Loading, Screen } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { space } from '@/lib/theme';
@@ -48,7 +49,7 @@ export default function EditContainerScreen() {
   };
   return (
     <Screen>
-      <Stack.Screen options={{ headerRight: () => <Button title="Save" small variant="primary" loading={saving} onPress={save} /> }} />
+      <Stack.Screen options={{ ...headerAction({ title: 'Save', loading: saving, onPress: save }) }} />
       <KeyboardAvoid>
         <ScrollView contentContainerStyle={{ paddingVertical: space.lg, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
           <ContainerForm value={v} onChange={setV} />

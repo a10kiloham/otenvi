@@ -7,6 +7,7 @@ import { Image } from 'expo-image';
 import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Switch, View } from 'react-native';
+import { headerAction } from '@/components/HeaderAction';
 import { KeyboardAvoid } from '@/components/KeyboardAvoid';
 import { applyVariant, composeName, nextInSequence, typedName, type Category, type CategoryVariant } from '@inventory/shared';
 import { thumbUrl } from '@/api/client';
@@ -104,7 +105,7 @@ export default function ReviewScreen() {
 
   return (
     <Screen padded={false}>
-      <Stack.Screen options={{ title: d.itemId ? 'Review (editing)' : 'Review', headerRight: () => <Button title="Save" variant="primary" small onPress={() => doSave('save')} loading={saving} /> }} />
+      <Stack.Screen options={{ title: d.itemId ? 'Review (editing)' : 'Review', ...headerAction({ title: 'Save', loading: saving, onPress: () => doSave('save') }) }} />
       <KeyboardAvoid>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.lg }} keyboardShouldPersistTaps="handled">
           <Row align="flex-start">
