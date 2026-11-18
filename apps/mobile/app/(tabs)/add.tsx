@@ -8,12 +8,13 @@ import type { CameraView } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { useIsFocused, useRouter } from 'expo-router';
 import React, { useCallback, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IdentifyCandidate, LookupCard } from '@inventory/shared';
 import { errorMessage } from '@/api/client';
 import { endpoints } from '@/api/endpoints';
 import { IdentifySheet } from '@/components/IdentifySheet';
+import { KeyboardAvoid } from '@/components/KeyboardAvoid';
 import { LookupSheet, type LookupRequest } from '@/components/LookupSheet';
 import { Scanner } from '@/components/Scanner';
 import { Button, Chip, IconButton, Input, Row, Txt } from '@/components/ui';
@@ -212,7 +213,7 @@ export default function AddScreen() {
         <View pointerEvents="none" style={{ position: 'absolute', top: '30%', left: '12%', right: '12%', aspectRatio: 1, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', borderRadius: 18 }} />
 
         {/* bottom controls */}
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+        <KeyboardAvoid fill={false} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           <View style={{ paddingHorizontal: space.lg, paddingBottom: insets.bottom + 8, gap: space.md }}>
             {typing ? (
               <Row>
@@ -246,7 +247,7 @@ export default function AddScreen() {
             </Row>
             <Txt size={11} color="#ccc" style={{ textAlign: 'center' }}>Scan a bag barcode, our label (sets the place), or tap the shutter to identify by photo</Txt>
           </View>
-        </KeyboardAvoidingView>
+        </KeyboardAvoid>
       </Scanner>
       <LookupSheet request={lookup} onClose={() => setLookup(null)} onPick={onPickCard} onManual={onManual} />
       <IdentifySheet imageUri={photo} onClose={() => setPhoto(null)} onLookup={onIdentifyLookup} onAdd={onIdentifyAdd} />
