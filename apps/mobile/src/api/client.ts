@@ -2,7 +2,18 @@
  * Thin fetch wrapper. Base URL and optional `X-Inventory-Key` header come from the settings store
  * so every request picks up changes immediately.
  */
+import { isSignInRefusal, noteRequest, problemText, type ConnectionProblem } from '@/lib/connection';
+import { toast } from '@/lib/toast';
 import { settingsStore } from '@/store/settings';
+
+/**
+ * Keep track of whether requests get through. Pages fall back to what was saved on the phone, so the
+ * first read that fails is the only moment to say the phone is not connected.
+ */
+function connection(outcome: ConnectionProblem | null, method: string | undefined) {
+  const say = noteRequest(outcome, { announce: !method || method.toUpperCase() === 'GET' });
+  if (say) toast(say, { kind: 'error' });
+}
 
 export class ApiError extends Error {
   status: number;
@@ -70,7 +81,9 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
     if (e?.name === 'AbortError') throw new ApiError(0, 'aborted', signal?.aborted ? 'Request cancelled' : 'The server took too long to answer');
     // only a real transport failure is "cannot reach the server"; anything else (a body that could not be built) keeps its own message
     const m = String(e?.message ?? 'Network error');
-    throw new ApiError(0, /network|internet|connect|offline|timed out|host|ssl|tls/i.test(m) ? 'network' : 'request', m);
+    const network = /network|internet|connect|offline|timed out|host|ssl|tls/i.test(m);
+    if (network) connection('network', rest.method);
+    throw new ApiError(0, network ? 'network' : 'request', m);
   }
   clearTimeout(timer);
   const text = await res.text();
@@ -82,6 +95,10 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
       json = null;
     }
   }
+  // the server asks for no sign-in itself: a 401/403 without its own error text is the proxy in front of it refusing the app
+  const refused = !res.ok && isSignInRefusal(res.status) && !json?.error;
+  connection(refused ? 'signin' : null, rest.method);
+  if (refused) throw new ApiError(res.status, 'signin', problemText('signin'));
   if (!res.ok) {
     const code = json?.code ?? (res.status === 404 ? 'not_found' : `http_${res.status}`);
     const msg = json?.error ?? json?.message ?? `${res.status} ${res.statusText}`;
@@ -97,7 +114,7 @@ export function isNotFound(e: unknown): boolean {
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 404) return 'Not available on this server yet (404)';
-    if (e.code === 'network') return 'Cannot reach the server';
+    if (e.code === 'network') return problemText('network');
     if (e.code === 'request') return `Could not send the request: ${e.message}`;
     return e.message;
   }

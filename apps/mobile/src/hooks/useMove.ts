@@ -3,7 +3,8 @@
  * Undo, and leave the person where the things were (not at the destination), so they can carry on
  * with the place they were sorting out.
  *
- *  - From a list in select mode (`onMoved`): the page stays; the moved rows are gone from it.
+ *  - From a list in select mode (`onMoved`): the page stays; the moved rows are gone from it (in
+ *    search results they stay, now showing where they went).
  *  - From the page of the thing itself (`leave`): that page closes and the one underneath, where it
  *    was opened from, is back in front.
  */
@@ -17,7 +18,7 @@ import { haptic } from '@/lib/haptics';
 import { movedText, shortCount, touchedContainers, undoMoves, type MoveResult } from '@/lib/move';
 import { toast } from '@/lib/toast';
 import { rememberDestination } from '@/store/place';
-import { useContainerPicker } from './usePlacePicker';
+import { FROM_VARIOUS, useContainerPicker } from './usePlacePicker';
 
 /** Long enough for the destination sheet to have slid away before the page under it changes. */
 const SHEET_CLOSE_MS = 450;
@@ -25,8 +26,8 @@ const SHEET_CLOSE_MS = 450;
 export interface MoveWhat {
   items?: string[];
   containers?: string[];
-  /** the container they are in now (null: not inside anything) */
-  from: string | null;
+  /** the container they are in now (null: not inside anything; left out: they are not all in one place) */
+  from?: string | null;
 }
 
 export interface MoveOptions {
@@ -98,7 +99,7 @@ export function useMove() {
       pick((p) => void run(p.id || null, p.name), {
         title: count === 1 ? 'Move to' : `Move ${shortCount(items.length, containers.length)} to`,
         allowNone: true,
-        from: what.from,
+        from: what.from === undefined ? FROM_VARIOUS : what.from,
         exclude: containers,
         recent: true,
       });

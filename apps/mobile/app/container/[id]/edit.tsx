@@ -28,6 +28,7 @@ export default function EditContainerScreen() {
   }, [c.data, v]);
   if (!v || !c.data) return <Screen><Loading /></Screen>;
   const save = async () => {
+    if (!v.name.trim()) return toast('Name is required', { kind: 'error' });
     setSaving(true);
     try {
       const body = containerBody(v);

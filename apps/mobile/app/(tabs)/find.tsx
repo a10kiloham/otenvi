@@ -1,7 +1,15 @@
+/**
+ * Find: search as you type, or the things added lately while the box is empty. Swipe a row left to
+ * delete it.
+ *
+ * "Select" (or a long press on a row) puts tick boxes on the rows; the bar at the bottom then moves
+ * everything ticked in one step. Afterwards this list is still the one in front, with the rows
+ * showing where they went.
+ */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Keyboard, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
 import type { SearchResult } from '@inventory/shared';
@@ -9,11 +17,18 @@ import { ApiError, errorMessage } from '@/api/client';
 import { endpoints } from '@/api/endpoints';
 import { keys, useRecentItems } from '@/api/queries';
 import { ItemRow, type RowItem } from '@/components/ItemRow';
+import { SelectBar } from '@/components/SelectBar';
 import { SwipeRow, closeSwipeRows, useSwipeScrollLock } from '@/components/SwipeRow';
-import { Chip, Empty, IconButton, Input, Loading, Row, Screen, Title, Txt } from '@/components/ui';
+import { Chip, Empty, IconButton, Input, LinkButton, Loading, Row, Screen, Title, Txt } from '@/components/ui';
 import { useDelete } from '@/hooks/useDelete';
 import { useDebounced } from '@/hooks/useDebounced';
+import { useMove } from '@/hooks/useMove';
+import { useSelection } from '@/hooks/useSelection';
+import { haptic } from '@/lib/haptics';
 import { space, useTheme } from '@/lib/theme';
+
+/** The container a row's item is in (null: not inside anything). */
+const placeOf = (item: RowItem): string | null => ('match' in item ? item.container?.id : item.container_id) ?? null;
 
 export default function FindScreen() {
   const t = useTheme();
@@ -44,11 +59,8 @@ export default function FindScreen() {
   const recent = useRecentItems(40);
   const del = useDelete();
   const swipe = useSwipeScrollLock();
-  const row = (item: RowItem) => (
-    <SwipeRow resetKey={item.id} bg={t.bg} onSwipeChange={swipe.onSwipeChange} onDelete={() => del.deleteItem({ id: item.id, name: item.name, container_id: 'match' in item ? item.container?.id : item.container_id })}>
-      <ItemRow flat item={item} onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })} onPressIn={() => qc.prefetchQuery({ queryKey: keys.item(item.id), queryFn: () => endpoints.item(item.id) })} />
-    </SwipeRow>
-  );
+  const moveThings = useMove();
+  const sel = useSelection();
 
   useEffect(() => {
     setFacet(null);
@@ -57,6 +69,40 @@ export default function FindScreen() {
   const results: SearchResult[] = search.data?.results ?? [];
   const facets = search.data?.facets ?? [];
   const showRecent = query.length === 0;
+
+  // select mode: tick rows, then move them all together; this list stays in front
+  const shown: RowItem[] = showRecent ? recent.data?.items ?? [] : results;
+  const ticked = sel.active ? shown.filter((it) => sel.has(it.id)) : [];
+  const startSelecting = (rowId?: string) => {
+    if (sel.active) return;
+    if (rowId) haptic.select();
+    Keyboard.dismiss(); // it would cover the bar with the Move button
+    closeSwipeRows();
+    sel.start(rowId);
+  };
+  const moveTicked = () => {
+    // the ticked rows can be spread over many places; only when they share one is it marked in the list of destinations
+    const places = new Set(ticked.map(placeOf));
+    moveThings({ items: ticked.map((it) => it.id), from: places.size === 1 ? [...places][0] : undefined }, { onMoved: sel.stop });
+  };
+  // beside the list's heading: "Select" starts select mode; in it, tick or untick everything listed
+  const selectLink = !shown.length ? null : !sel.active ? (
+    <LinkButton title="Select" onPress={() => startSelecting()} />
+  ) : (
+    <LinkButton title={ticked.length === shown.length ? 'Deselect all' : 'Select all'} onPress={() => sel.setAll(shown.map((it) => it.id), ticked.length !== shown.length)} />
+  );
+  const row = (item: RowItem) => (
+    <SwipeRow resetKey={item.id} bg={t.bg} disabled={sel.active} onSwipeChange={swipe.onSwipeChange} onDelete={() => del.deleteItem({ id: item.id, name: item.name, container_id: placeOf(item) })}>
+      <ItemRow
+        flat
+        item={item}
+        selected={sel.active ? sel.has(item.id) : undefined}
+        onPress={() => (sel.active ? sel.toggle(item.id) : router.push({ pathname: '/item/[id]', params: { id: item.id } }))}
+        onLongPress={() => startSelecting(item.id)}
+        onPressIn={sel.active ? undefined : () => qc.prefetchQuery({ queryKey: keys.item(item.id), queryFn: () => endpoints.item(item.id) })}
+      />
+    </SwipeRow>
+  );
 
   return (
     <Screen padded={false} style={{ paddingTop: insets.top }}>
@@ -86,6 +132,7 @@ export default function FindScreen() {
         {search.data && !showRecent ? (
           <Row style={{ justifyContent: 'space-between' }}>
             <Txt muted size={12} numberOfLines={1}>{search.data.total} result{search.data.total === 1 ? '' : 's'}{search.isFetching ? ' · updating' : ''}</Txt>
+            {selectLink}
           </Row>
         ) : null}
       </View>
@@ -97,10 +144,16 @@ export default function FindScreen() {
           <FlashList
             data={recent.data?.items ?? []}
             keyExtractor={(it) => it.id}
+            extraData={sel.ids}
             scrollEnabled={swipe.scrollEnabled}
             onScrollBeginDrag={closeSwipeRows}
             keyboardDismissMode="on-drag"
-            ListHeaderComponent={<Txt muted size={13} weight="600" style={{ paddingHorizontal: space.lg, paddingVertical: 6, textTransform: 'uppercase', letterSpacing: 0.6 }}>Recently added</Txt>}
+            ListHeaderComponent={
+              <Row style={{ justifyContent: 'space-between', paddingHorizontal: space.lg, paddingVertical: 6 }}>
+                <Txt muted size={13} weight="600" numberOfLines={1} style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>Recently added</Txt>
+                {selectLink}
+              </Row>
+            }
             renderItem={({ item }) => row(item)}
             ListEmptyComponent={<Empty title="No items yet" hint="Open a place and tap Add item." />}
             contentContainerStyle={{ paddingBottom: 40 }}
@@ -110,6 +163,7 @@ export default function FindScreen() {
         <FlashList
           data={results}
           keyExtractor={(it) => it.id}
+          extraData={sel.ids}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           scrollEnabled={swipe.scrollEnabled}
@@ -128,6 +182,7 @@ export default function FindScreen() {
           contentContainerStyle={{ paddingBottom: 40 }}
         />
       )}
+      {sel.active ? <SelectBar aboveTabs items={ticked.length} onCancel={sel.stop} onMove={moveTicked} /> : null}
     </Screen>
   );
 }

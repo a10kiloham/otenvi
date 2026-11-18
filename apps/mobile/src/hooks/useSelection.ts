@@ -27,5 +27,6 @@ export function useSelection() {
     }),
     [],
   );
-  return { active: ids !== null, has: (id: string) => !!ids?.has(id), ...actions };
+  // `ids` changes whenever a tick does: a recycling list passes it as `extraData` so its rows redraw
+  return { active: ids !== null, ids, has: (id: string) => !!ids?.has(id), ...actions };
 }

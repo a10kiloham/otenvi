@@ -16,16 +16,16 @@ import { endpoints, imageFormData, imageHeaders, type ContainerNode } from '@/ap
 import { invalidateContainers, keys, useContainer, useContainerContents, useContainerKinds, useLabelSizes } from '@/api/queries';
 import { ContainerRow, ItemRow } from '@/components/ItemRow';
 import { ItemsFromPhotoSheet } from '@/components/ItemsFromPhotoSheet';
+import { SelectBar } from '@/components/SelectBar';
 import { LabelPreview } from '@/components/LabelPreview';
 import { PrintSheet } from '@/components/PrintSheet';
 import { SwipeRow, closeSwipeRows, useSwipeScrollLock } from '@/components/SwipeRow';
 import { UpHeader } from '@/components/UpHeader';
-import { ActionTile, BottomBar, Button, Card, Cell, Empty, Group, IconButton, IconTile, LinkButton, Loading, Row, SELECT_MARK_SPACE, Screen, Section, Txt } from '@/components/ui';
+import { ActionTile, Button, Card, Cell, Empty, Group, IconButton, IconTile, LinkButton, Loading, Row, SELECT_MARK_SPACE, Screen, Section, Txt } from '@/components/ui';
 import { useDelete } from '@/hooks/useDelete';
 import { useMove } from '@/hooks/useMove';
 import { useSelection } from '@/hooks/useSelection';
 import { haptic } from '@/lib/haptics';
-import { shortCount } from '@/lib/move';
 import { choosePhotos } from '@/lib/pick-photo';
 import { placeFromContainer } from '@/lib/place-ref';
 import { radius, space, useTheme } from '@/lib/theme';
@@ -100,7 +100,6 @@ export default function ContainerScreen() {
   const kids = k.summary.children;
   const tickedItems = sel.active ? items.filter((it) => sel.has(it.id)) : [];
   const tickedKids = sel.active ? kids.filter((ch) => sel.has(ch.id)) : [];
-  const ticked = tickedItems.length + tickedKids.length;
   const startSelecting = (rowId: string) => {
     if (sel.active) return;
     haptic.select();
@@ -195,14 +194,7 @@ export default function ContainerScreen() {
           </Group>
         </Section>
       </ScrollView>
-      {sel.active ? (
-        <BottomBar>
-          <Row gap={space.sm}>
-            <Button title="Cancel" onPress={sel.stop} style={{ flex: 1 }} />
-            <Button title={ticked ? `Move ${shortCount(tickedItems.length, tickedKids.length)}` : 'Move'} icon="swap-horizontal" variant="primary" disabled={!ticked} onPress={moveTicked} style={{ flex: 2 }} />
-          </Row>
-        </BottomBar>
-      ) : null}
+      {sel.active ? <SelectBar items={tickedItems.length} containers={tickedKids.length} onCancel={sel.stop} onMove={moveTicked} /> : null}
       <PrintSheet visible={print} onClose={() => setPrint(false)} target={{ kind: 'container', id: k.id }} defaultSizeId={k.label_size_id ?? sizeId} />
       <ItemsFromPhotoSheet containerId={k.id} containerName={k.name} uris={scanUris} onClose={() => { setScanUris(null); void contents.refetch(); }} />
     </Screen>

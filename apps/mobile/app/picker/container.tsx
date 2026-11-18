@@ -14,6 +14,7 @@ import { useContainerTree } from '@/api/queries';
 import { contentsLine } from '@/components/ItemRow';
 import { Button, IconTile, Input, Loading, Screen, Txt } from '@/components/ui';
 import type { ContainerNode } from '@/api/endpoints';
+import { FROM_VARIOUS } from '@/hooks/usePlacePicker';
 import { pathTo, pickerRows, type PickerRow } from '@/lib/move';
 import { placeFromContainer } from '@/lib/place-ref';
 import { iconForKind, space, useTheme } from '@/lib/theme';
@@ -27,7 +28,7 @@ export default function ContainerPicker() {
   const router = useRouter();
   const { title, allowNone, from, exclude, recent } = useLocalSearchParams<{ title?: string; allowNone?: string; from?: string; exclude?: string; recent?: string }>();
   const moving = from !== undefined; // choosing a destination for things that are in `from` now
-  const fromId = from && from !== 'none' ? from : null;
+  const fromId = from && from !== 'none' && from !== FROM_VARIOUS ? from : null;
   const tree = useContainerTree();
   const place = usePlace((s) => s.place);
   const recents = usePlace((s) => s.recentDestinations) ?? NONE;

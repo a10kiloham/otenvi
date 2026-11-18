@@ -228,11 +228,11 @@ export function Field({ label, help, children }: { label: string; help?: string;
 }
 
 /** Bar of actions pinned to the bottom of a screen; stacks its children, clear of the home indicator. */
-export function BottomBar({ children }: { children: React.ReactNode }) {
+export function BottomBar({ children, aboveTabs }: { children: React.ReactNode; /** on a tab page: the tab bar underneath already clears the home indicator */ aboveTabs?: boolean }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardVisible(); // with the keyboard up the home-indicator gap is not needed
-  return <View style={{ paddingHorizontal: space.lg, paddingTop: 10, paddingBottom: (keyboard ? 0 : insets.bottom) + 10, backgroundColor: t.card, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.border, gap: space.sm }}>{children}</View>;
+  return <View style={{ paddingHorizontal: space.lg, paddingTop: 10, paddingBottom: (keyboard || aboveTabs ? 0 : insets.bottom) + 10, backgroundColor: t.card, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.border, gap: space.sm }}>{children}</View>;
 }
 
 export function ListRow({ title, subtitle, right, left, onPress, onPressIn, onLongPress }: { title: string; subtitle?: string; right?: React.ReactNode; left?: React.ReactNode; onPress?: () => void; onPressIn?: () => void; onLongPress?: () => void }) {
