@@ -26,7 +26,13 @@ export function Thumb({ uri, size = 40, icon = 'pricetag-outline' }: { uri: stri
   );
 }
 
-/** An item in a list: its name and one muted line. `selected` (true/false) puts a tick box in front: the list is in select mode. */
+/**
+ * An item in a list: its name and one muted line. The name may run to a second line: many items in
+ * one box differ only at the end of the name ("Resistor 10 kΩ 100 mW 1% 0603" / "… 0805"), and cut to
+ * one line they looked the same. When the muted line shows where the item is and is too long, its
+ * start is cut, so the box the item is in stays readable. `selected` (true/false) puts a tick box in
+ * front: the list is in select mode.
+ */
 export function ItemRow({ item, onPress, onPressIn, onLongPress, showLocation = true, flat, selected }: { item: RowItem; onPress: () => void; onPressIn?: () => void; onLongPress?: () => void; showLocation?: boolean; flat?: boolean; selected?: boolean }) {
   const match = isSearchResult(item) ? item.match : null;
   const img = thumbUrl(isSearchResult(item) ? item.image_url : item.image_url ?? (item.image_path ? `/api/items/${item.id}/image` : null));
@@ -38,7 +44,9 @@ export function ItemRow({ item, onPress, onPressIn, onLongPress, showLocation = 
       onLongPress={onLongPress}
       selected={selected}
       title={item.name}
+      titleLines={2}
       subtitle={itemLine(item, showLocation) || undefined}
+      subtitleKeepsEnd={showLocation}
       left={<Thumb uri={img} />}
       right={match && match !== 'text' ? <Badge text={match === 'exact' ? 'exact' : 'close'} tone={match === 'exact' ? 'success' : 'muted'} /> : undefined}
     />
@@ -47,5 +55,6 @@ export function ItemRow({ item, onPress, onPressIn, onLongPress, showLocation = 
 
 /** A container in a list: its name and one line with part of its contents. */
 export function ContainerRow({ container, onPress, onLongPress, left, selected }: { container: { name: string; kind: string; contents?: string[] | null; content_hint?: string | null }; onPress: () => void; onLongPress?: () => void; left?: React.ReactNode; selected?: boolean }) {
+  // contentsLine reads the name too: a note that only repeats it is not shown
   return <Cell onPress={onPress} onLongPress={onLongPress} selected={selected} title={container.name} subtitle={contentsLine(container) || undefined} left={left ?? <IconTile name={iconForKind(container.kind) as keyof typeof Ionicons.glyphMap} />} />;
 }

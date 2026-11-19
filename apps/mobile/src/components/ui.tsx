@@ -10,10 +10,10 @@ export function Screen({ children, style, padded = true }: { children: React.Rea
   return <View style={[{ flex: 1, backgroundColor: t.bg }, padded && { paddingHorizontal: space.lg }, style]}>{children}</View>;
 }
 
-export function Txt({ children, muted, size = 15, weight, style, numberOfLines, mono, color }: { children: React.ReactNode; muted?: boolean; size?: number; weight?: TextStyle['fontWeight']; style?: StyleProp<TextStyle>; numberOfLines?: number; mono?: boolean; color?: string }) {
+export function Txt({ children, muted, size = 15, weight, style, numberOfLines, mono, color, ellipsizeMode }: { children: React.ReactNode; muted?: boolean; size?: number; weight?: TextStyle['fontWeight']; style?: StyleProp<TextStyle>; numberOfLines?: number; mono?: boolean; color?: string; /** where a one-line text is cut when it does not fit: `head` keeps the end */ ellipsizeMode?: 'head' | 'tail' }) {
   const t = useTheme();
   return (
-    <Text numberOfLines={numberOfLines} style={[{ color: color ?? (muted ? t.muted : t.text), fontSize: size, fontWeight: weight, fontFamily: mono ? 'Menlo' : undefined, flexShrink: 1 }, style]}>
+    <Text numberOfLines={numberOfLines} ellipsizeMode={ellipsizeMode} style={[{ color: color ?? (muted ? t.muted : t.text), fontSize: size, fontWeight: weight, fontFamily: mono ? 'Menlo' : undefined, flexShrink: 1 }, style]}>
       {children}
     </Text>
   );
@@ -152,7 +152,7 @@ export function IconTile({ name, size = 40, tone = 'accent' }: { name: keyof typ
  * One list row: a bold one-line title and at most one muted line under it. The text block takes the
  * free width and truncates; whatever sits on the right keeps its own width, so nothing can overlap.
  */
-export function Cell({ title, subtitle, left, right, chevron, onPress, onPressIn, onLongPress, destructive, titleLines = 1, subtitleLines = 1, flat, selected }: { title: string; subtitle?: string | null; left?: React.ReactNode; right?: React.ReactNode; chevron?: boolean; onPress?: () => void; onPressIn?: () => void; onLongPress?: () => void; destructive?: boolean; titleLines?: number; subtitleLines?: number; /** full-width row on the screen background (not inside a Group) */ flat?: boolean; /** the list is in select mode: a tick box leads the row, ticked or not (leave undefined otherwise) */ selected?: boolean }) {
+export function Cell({ title, subtitle, left, right, chevron, onPress, onPressIn, onLongPress, destructive, titleLines = 1, subtitleLines = 1, subtitleKeepsEnd, flat, selected }: { title: string; subtitle?: string | null; left?: React.ReactNode; right?: React.ReactNode; chevron?: boolean; onPress?: () => void; onPressIn?: () => void; onLongPress?: () => void; destructive?: boolean; titleLines?: number; subtitleLines?: number; /** when the muted line is too long, cut its start, not its end (a path: the last part matters most) */ subtitleKeepsEnd?: boolean; /** full-width row on the screen background (not inside a Group) */ flat?: boolean; /** the list is in select mode: a tick box leads the row, ticked or not (leave undefined otherwise) */ selected?: boolean }) {
   const t = useTheme();
   const selecting = selected !== undefined;
   const showChevron = !selecting && (chevron ?? !!onPress);
@@ -162,7 +162,7 @@ export function Cell({ title, subtitle, left, right, chevron, onPress, onPressIn
       {left}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Txt size={16} weight="600" numberOfLines={titleLines} color={destructive ? t.danger : undefined}>{title}</Txt>
-        {subtitle ? <Txt muted size={13} numberOfLines={subtitleLines}>{subtitle}</Txt> : null}
+        {subtitle ? <Txt muted size={13} numberOfLines={subtitleLines} ellipsizeMode={subtitleKeepsEnd && subtitleLines === 1 ? 'head' : undefined}>{subtitle}</Txt> : null}
       </View>
       {right ? <View style={{ flexShrink: 0, maxWidth: '40%', alignItems: 'flex-end' }}>{right}</View> : null}
       {showChevron && !destructive ? <Ionicons name="chevron-forward" size={16} color={t.muted} style={{ opacity: 0.55 }} /> : null}
@@ -205,13 +205,19 @@ export function Group({ children, style, inset = 66 }: { children: React.ReactNo
   );
 }
 
-/** Square-ish action with the icon above a short label; a row of these replaces cramped button rows. */
+/**
+ * Square-ish action with the icon above a short label; a row of these replaces cramped button rows.
+ * The label always has room for two lines, so in a row of tiles every icon sits at the same height
+ * whether its own label takes one line or two.
+ */
 export function ActionTile({ icon, label, onPress, loading, disabled }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress?: () => void; loading?: boolean; disabled?: boolean }) {
   const t = useTheme();
   return (
-    <Pressable onPress={onPress} disabled={disabled || loading} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ flex: 1, minHeight: 76, borderRadius: radius.lg, backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.border, alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 4, opacity: disabled ? 0.5 : pressed ? 0.6 : 1 })}>
-      {loading ? <ActivityIndicator color={t.accent} /> : <Ionicons name={icon} size={22} color={t.accent} />}
-      <Text numberOfLines={2} style={{ color: t.text, fontSize: 12, fontWeight: '600', textAlign: 'center', lineHeight: 15 }}>{label}</Text>
+    <Pressable onPress={onPress} disabled={disabled || loading} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ flex: 1, minHeight: 84, borderRadius: radius.lg, backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.border, alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 4, opacity: disabled ? 0.5 : pressed ? 0.6 : 1 })}>
+      <View style={{ height: 24, justifyContent: 'center' }}>{loading ? <ActivityIndicator color={t.accent} /> : <Ionicons name={icon} size={22} color={t.accent} />}</View>
+      <View style={{ height: 30, justifyContent: 'center' }}>
+        <Text numberOfLines={2} maxFontSizeMultiplier={1.2} style={{ color: t.text, fontSize: 12, fontWeight: '600', textAlign: 'center', lineHeight: 15 }}>{label}</Text>
+      </View>
     </Pressable>
   );
 }

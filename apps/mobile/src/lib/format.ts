@@ -67,9 +67,12 @@ export function itemLine(item: SearchResult | Item, showLocation: boolean): stri
 }
 
 /** The one muted line under a container's name in a list: a few of the things inside. */
-export function contentsLine(c: { contents?: string[] | null; content_hint?: string | null }): string {
+export function contentsLine(c: { name?: string | null; contents?: string[] | null; content_hint?: string | null }): string {
   const list = (c.contents ?? []).filter(Boolean);
   if (list.length) return list.join(', ');
+  // a note that only repeats the name ("Plant Room" under "Plant Room") adds nothing
+  const note = c.content_hint?.trim() ?? '';
+  const says = note && note.toLowerCase() !== (c.name ?? '').trim().toLowerCase() ? note : '';
   // no list at all means data from before the server sent one: say nothing rather than a wrong "Empty"
-  return c.content_hint?.trim() || (c.contents ? 'Empty' : '');
+  return says || (c.contents ? 'Empty' : '');
 }

@@ -25,7 +25,7 @@ export function CategoryGrid({ categories, onPick, childCounts }: { categories: 
             <Ionicons name={ICONS[c.code] ?? 'folder-outline'} size={22} color={t.accent} />
             <View>
               <Txt weight="700" numberOfLines={2}>{c.name}</Txt>
-              <Txt muted size={12}>{[c.item_count ? `${c.item_count} items` : null, kids ? `${kids} sub` : null].filter(Boolean).join(' · ') || c.code}</Txt>
+              <Txt muted size={12}>{[c.item_count ? `${c.item_count} item${c.item_count === 1 ? '' : 's'}` : null, kids ? `${kids} sub` : null].filter(Boolean).join(' · ') || c.code}</Txt>
             </View>
           </Pressable>
         );

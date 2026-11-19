@@ -120,7 +120,8 @@ export default function ScanScreen() {
         ) : null}
       </View>
       <View pointerEvents="none" style={{ position: 'absolute', top: '32%', left: '15%', right: '15%', aspectRatio: 1, borderWidth: 2, borderColor: mode === 'move' && dest ? t.accent : 'rgba(255,255,255,0.7)', borderRadius: 18 }} />
-      <View style={{ position: 'absolute', bottom: insets.bottom + 16, left: 0, right: 0, alignItems: 'center' }}>
+      {/* a tab page ends above the tab bar, which already clears the home indicator: no bottom inset here */}
+      <View style={{ position: 'absolute', bottom: 16, left: 0, right: 0, alignItems: 'center' }}>
         <Pressable style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.5)', paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.pill }}>
           <Ionicons name="qr-code-outline" size={14} color="#fff" />
           <Txt color="#fff" size={12}>{mode === 'scan' ? 'Labels open the item or place; bag barcodes start a lookup' : 'Each scan moves immediately — Undo in the toast'}</Txt>

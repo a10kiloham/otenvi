@@ -10,7 +10,7 @@ import { errorMessage } from '@/api/client';
 import { endpoints, type ItemInput } from '@/api/endpoints';
 import { invalidateItem, useCategories, useCategoryForm, useItem } from '@/api/queries';
 import { ParamForm } from '@/components/ParamForm';
-import { Button, Card, Chip, Input, Loading, Row, Screen, Section, Txt } from '@/components/ui';
+import { Button, Card, Chip, Field, Input, Loading, Row, Screen, Section, Txt } from '@/components/ui';
 import { useCategoryPicker } from '@/hooks/usePlacePicker';
 import { haptic } from '@/lib/haptics';
 import { space, useTheme } from '@/lib/theme';
@@ -84,31 +84,34 @@ export default function EditItemScreen() {
             </Card>
           </Section>
           <Section title="Identity">
-            <Card style={{ gap: space.sm }}>
-              <Input value={f.manufacturer ?? ''} onChangeText={(v) => set({ manufacturer: v || null })} placeholder="Manufacturer" />
-              <Input value={f.mpn ?? ''} onChangeText={(v) => set({ mpn: v || null })} placeholder="MPN" autoCapitalize="characters" autoCorrect={false} />
-              <Input value={f.package ?? ''} onChangeText={(v) => set({ package: v || null })} placeholder="Package" autoCapitalize="characters" autoCorrect={false} />
-              <Input value={f.description ?? ''} onChangeText={(v) => set({ description: v || null })} placeholder="Description" />
-              <Input value={f.datasheet_url ?? ''} onChangeText={(v) => set({ datasheet_url: v || null })} placeholder="Datasheet URL" autoCapitalize="none" keyboardType="url" />
-              <Input value={f.notes ?? ''} onChangeText={(v) => set({ notes: v || null })} placeholder="Notes" multiline />
-              <Input value={(f.tags ?? []).join(', ')} onChangeText={(v) => set({ tags: v.split(',').map((s) => s.trim()).filter(Boolean) })} placeholder="Tags (comma separated)" autoCapitalize="none" />
+            {/* a label above each box: a placeholder alone disappears once the box is filled in, and "THT" on its own says nothing */}
+            <Card style={{ gap: space.lg }}>
+              <Field label="Manufacturer"><Input value={f.manufacturer ?? ''} onChangeText={(v) => set({ manufacturer: v || null })} /></Field>
+              <Field label="Manufacturer part number"><Input value={f.mpn ?? ''} onChangeText={(v) => set({ mpn: v || null })} autoCapitalize="characters" autoCorrect={false} /></Field>
+              <Field label="Package"><Input value={f.package ?? ''} onChangeText={(v) => set({ package: v || null })} placeholder="e.g. 0603, TO-220" autoCapitalize="characters" autoCorrect={false} /></Field>
+              <Field label="Description"><Input value={f.description ?? ''} onChangeText={(v) => set({ description: v || null })} /></Field>
+              <Field label="Datasheet link"><Input value={f.datasheet_url ?? ''} onChangeText={(v) => set({ datasheet_url: v || null })} placeholder="https://" autoCapitalize="none" autoCorrect={false} keyboardType="url" /></Field>
+              <Field label="Notes"><Input value={f.notes ?? ''} onChangeText={(v) => set({ notes: v || null })} multiline /></Field>
+              <Field label="Tags" help="Separate with commas."><Input value={(f.tags ?? []).join(', ')} onChangeText={(v) => set({ tags: v.split(',').map((s) => s.trim()).filter(Boolean) })} autoCapitalize="none" /></Field>
             </Card>
           </Section>
           <Section title="Stock">
-            <Card style={{ gap: space.sm }}>
-              <Row>
-                <View style={{ flex: 1 }}><Txt muted size={12}>Quantity</Txt><Input value={String(f.quantity ?? 0)} onChangeText={(v) => set({ quantity: num(v) ?? 0 })} keyboardType="decimal-pad" /></View>
-                <View style={{ flex: 1 }}><Txt muted size={12}>Unit</Txt><Input value={f.quantity_unit ?? 'pcs'} onChangeText={(v) => set({ quantity_unit: v })} autoCapitalize="none" /></View>
+            <Card style={{ gap: space.lg }}>
+              <Row gap={space.md} align="flex-start">
+                <View style={{ flex: 1 }}><Field label="Quantity"><Input value={String(f.quantity ?? 0)} onChangeText={(v) => set({ quantity: num(v) ?? 0 })} keyboardType="decimal-pad" /></Field></View>
+                <View style={{ flex: 1 }}><Field label="Unit"><Input value={f.quantity_unit ?? 'pcs'} onChangeText={(v) => set({ quantity_unit: v })} autoCapitalize="none" autoCorrect={false} /></Field></View>
               </Row>
-              <Row>
-                <View style={{ flex: 1 }}><Txt muted size={12}>Pack qty</Txt><Input value={f.pack_quantity == null ? '' : String(f.pack_quantity)} onChangeText={(v) => set({ pack_quantity: num(v) })} keyboardType="decimal-pad" /></View>
-                <View style={{ flex: 1 }}><Txt muted size={12}>Min qty</Txt><Input value={f.min_quantity == null ? '' : String(f.min_quantity)} onChangeText={(v) => set({ min_quantity: num(v) })} keyboardType="decimal-pad" /></View>
+              <Row gap={space.md} align="flex-start">
+                <View style={{ flex: 1 }}><Field label="Pack size"><Input value={f.pack_quantity == null ? '' : String(f.pack_quantity)} onChangeText={(v) => set({ pack_quantity: num(v) })} keyboardType="decimal-pad" /></Field></View>
+                <View style={{ flex: 1 }}><Field label="Minimum stock"><Input value={f.min_quantity == null ? '' : String(f.min_quantity)} onChangeText={(v) => set({ min_quantity: num(v) })} keyboardType="decimal-pad" /></Field></View>
               </Row>
-              <Row>
-                {(['active', 'depleted', 'archived'] as const).map((s) => (
-                  <Chip key={s} small label={s} selected={f.status === s} onPress={() => set({ status: s })} />
-                ))}
-              </Row>
+              <Field label="Status">
+                <Row style={{ flexWrap: 'wrap' }} gap={6}>
+                  {(['active', 'depleted', 'archived'] as const).map((s) => (
+                    <Chip key={s} small label={s[0]!.toUpperCase() + s.slice(1)} selected={f.status === s} onPress={() => set({ status: s })} />
+                  ))}
+                </Row>
+              </Field>
             </Card>
           </Section>
           <Button title="Save changes" variant="primary" icon="checkmark" loading={saving} onPress={save} style={{ marginTop: space.md }} />

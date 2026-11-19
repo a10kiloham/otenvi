@@ -214,7 +214,8 @@ export default function AddScreen() {
 
         {/* bottom controls */}
         <KeyboardAvoid fill={false} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-          <View style={{ paddingHorizontal: space.lg, paddingBottom: insets.bottom + 8, gap: space.md }}>
+          {/* a tab page ends above the tab bar, which already clears the home indicator: no bottom inset here */}
+          <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.md }}>
             {typing ? (
               <Row>
                 <Input

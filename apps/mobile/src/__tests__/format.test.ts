@@ -18,4 +18,9 @@ describe('list row text', () => {
     expect(contentsLine({ contents: [] })).toBe('Empty');
     expect(contentsLine({})).toBe(''); // older cached data without the list
   });
+  it('leaves out a note that only repeats the name', () => {
+    expect(contentsLine({ name: 'Plant Room', contents: [], content_hint: 'plant room ' })).toBe('Empty');
+    expect(contentsLine({ name: 'Annexe', contents: [], content_hint: 'Garden Building' })).toBe('Garden Building');
+    expect(contentsLine({ name: 'Plant Room', contents: ['Valve'], content_hint: 'Plant Room' })).toBe('Valve');
+  });
 });

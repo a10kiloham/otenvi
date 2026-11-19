@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { useContainerKinds, useLabelSizes } from '@/api/queries';
 import { Card, Cell, Chip, Field, Group, IconTile, Input, Section, Txt } from '@/components/ui';
 import { useContainerPicker } from '@/hooks/usePlacePicker';
@@ -31,11 +31,12 @@ export function ContainerForm({ value, onChange, lockParent }: { value: Containe
           <Input value={value.name} onChangeText={(name) => set({ name })} placeholder={noLabel ? 'e.g. Workshop' : 'e.g. Crate 5'} autoFocus={!value.name} autoCapitalize="words" />
         </Field>
         <Field label="Kind">
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
+          {/* wrapped, not a sideways scroller: the chosen kind was often off the edge of the screen */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {(kinds.data ?? []).map((k) => (
               <Chip key={k.id} small label={kindLabel(k.id, kinds.data)} selected={value.kind === k.id} onPress={() => set({ kind: k.id })} />
             ))}
-          </ScrollView>
+          </View>
         </Field>
       </Card>
 
@@ -68,12 +69,12 @@ export function ContainerForm({ value, onChange, lockParent }: { value: Containe
         <Txt muted size={13} style={{ marginTop: space.lg, paddingHorizontal: 4 }}>A {(kind?.name ?? value.kind).toLowerCase()} is a place, so it gets no label. Labels go on the containers inside.</Txt>
       ) : (
         <Section title="Label size">
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             <Chip small label={kind?.default_label_size_id ? `Default (${kind.default_label_size_id.replace('ls_', '')})` : 'Default'} selected={value.label_size_id === null} onPress={() => set({ label_size_id: null })} />
             {(sizes.data ?? []).map((s) => (
               <Chip key={s.id} small label={s.name} selected={value.label_size_id === s.id} onPress={() => set({ label_size_id: s.id })} />
             ))}
-          </ScrollView>
+          </View>
         </Section>
       )}
     </View>

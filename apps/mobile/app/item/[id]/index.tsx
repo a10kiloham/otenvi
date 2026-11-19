@@ -94,22 +94,24 @@ export default function ItemScreen() {
           </Card>
         </Section>
 
-        <ItemPhotos item={it} />
-
+        {/* where it is comes before the photos: it is what people open this page for, and an empty photo box is tall */}
         <Section title="Where is it">
           <Card>
             <WhereIsIt crumbs={it.container_crumbs} item={{ name: it.name, short_code: it.short_code }} />
           </Card>
         </Section>
 
-        <Section title="Parameters">
-          <Card>
-            {Object.keys(it.params).length === 0 ? <Txt muted>No parameters</Txt> : null}
-            {[...schema.filter((d) => it.params[d.key] !== undefined && it.params[d.key] !== null && it.params[d.key] !== ''), ...Object.keys(it.params).filter((k) => !schema.some((d) => d.key === k)).map((k) => ({ key: k, label: k.replace(/_/g, ' '), type: 'text' as const }))].map((d) => (
-              <KV key={d.key} k={d.label} v={fmtParam(d.key, it.params[d.key], defFor(d.key))} />
-            ))}
-          </Card>
-        </Section>
+        <ItemPhotos item={it} />
+
+        {Object.keys(it.params).length ? (
+          <Section title="Parameters">
+            <Card>
+              {[...schema.filter((d) => it.params[d.key] !== undefined && it.params[d.key] !== null && it.params[d.key] !== ''), ...Object.keys(it.params).filter((k) => !schema.some((d) => d.key === k)).map((k) => ({ key: k, label: k.replace(/_/g, ' '), type: 'text' as const }))].map((d) => (
+                <KV key={d.key} k={d.label} v={fmtParam(d.key, it.params[d.key], defFor(d.key))} />
+              ))}
+            </Card>
+          </Section>
+        ) : null}
 
         {it.suppliers?.length ? (
           <Section title="Suppliers">
