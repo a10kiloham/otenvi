@@ -5,6 +5,11 @@
  * round-trip. The text is a comma-separated list of things and themes, which the label engine flows
  * over as many rows as the size allows (and trims with "+N" if it ever runs out).
  *
+ * The text is organised by theme. `contentThemes` reads the themes from the categories of the things
+ * inside (a group's name where two or more of its categories are present, the main theme where more
+ * than half of the contents share one) and the model is told to lead with them: "Fasteners: M3 to M6
+ * socket screws, nyloc nuts, washers".
+ *
  * A stored summary is used only while its fingerprint matches the container's current contents;
  * otherwise the label falls back to the plain list (hints, child containers, category groups) until
  * the sweeper has rewritten it. The sweeper waits for contents to stay unchanged for a short while, so
@@ -16,6 +21,7 @@ import type { Ctx } from '../context.js';
 import { all, one, run } from '../db/index.js';
 import { nowIso } from '../lib/time.js';
 import { getContainer, containerSubtreeIds, plainItemName } from './containers.js';
+import { themesOfContainers, type ContentThemes } from './contentThemes.js';
 import { hasAnyAiKey, resolveProvider, runCompletion } from '../ai/index.js';
 import { extractJsonObject, asString } from '../ai/json.js';
 
@@ -24,7 +30,10 @@ export const SUMMARY_BUDGET = { long: 480, short: 300 } as const;
 export type SummaryVariant = keyof typeof SUMMARY_BUDGET;
 
 export interface LabelSummary { container_id: string; hash: string; long_text: string; short_text: string; provider: string | null; model: string | null; generated_at: string }
-interface Snapshot { hash: string; empty: boolean; lines: string[]; children: string[]; hint: string }
+interface Snapshot { hash: string; empty: boolean; lines: string[]; children: string[]; hint: string; themes: ContentThemes }
+
+/** Part of the fingerprint: raise it when the instructions change, so every label text is written again. */
+const SUMMARY_VERSION = 2;
 
 /** Which stored text a label size uses: the long one only on a portrait label of 4x6 or more. */
 export function variantForSize(size: Pick<LabelSize, 'width_in' | 'height_in' | 'orientation'>): SummaryVariant {
@@ -39,8 +48,8 @@ export function contentsSnapshot(ctx: Ctx, c: Container): Snapshot {
   const children = all<{ name: string }>(ctx.db, 'SELECT name FROM containers WHERE parent_id = ? ORDER BY sort_order, name', c.id).map((r) => r.name);
   const hint = (c.content_hint ?? '').trim();
   const lines = items.map((i) => `${plainItemName(i.name)}${i.quantity > 1 ? ` x${i.quantity}` : ''}${i.path ? ` [${i.path}]` : ''}`);
-  const hash = createHash('sha1').update(JSON.stringify([c.name, hint, children, lines])).digest('hex');
-  return { hash, empty: !items.length && !children.length && !hint, lines, children, hint };
+  const hash = createHash('sha1').update(JSON.stringify([SUMMARY_VERSION, c.name, hint, children, lines])).digest('hex');
+  return { hash, empty: !items.length && !children.length && !hint, lines, children, hint, themes: themesOfContainers(ctx.db, ids, plainItemName) };
 }
 
 export function storedSummary(ctx: Ctx, containerId: string): LabelSummary | null {
@@ -78,16 +87,30 @@ export function fitToBudget(text: string, budget: number): string {
   return out.join(', ');
 }
 
-const SYSTEM = `You write the contents text printed on a storage container's label in a workshop, so someone can tell from across the room what is inside. You are given the container's name and everything recorded in it.
+const SYSTEM = `You write the contents text printed on a storage container's label in a home office and workshop, so someone can tell from across the room what is inside. You are given the container's name, everything recorded in it, and the themes those things fall into in the owner's own category list.
 
-Write a comma-separated list of the things and themes inside, most important or most numerous first. Group similar items into one term ("M3 to M6 screws", "USB cables", "drill bits 1 to 10 mm") instead of listing each, and keep distinctive single items by name ("Makita drill", "label printer"). Build the terms from the owner's own words in the item names and note, and always keep brand names, model names and other distinctive words the owner typed (\"Hue\", \"Makita\", \"IKEA\"), because that is what they will look for. Never write filler such as \"miscellaneous\", \"uncategorised\", \"other items\", \"various\" or \"assorted\"; name the things instead. Use plain short terms, no sentences, no quantities unless they are the point, no category paths, no brackets, no trailing full stop, and do not repeat the container's name. Do not invent anything that is not in the list.
+Write a comma-separated list of terms, organised by theme:
+- When a main theme is given, most of the contents share it: begin with that theme's name and a colon, then the terms that tell its contents apart (kinds, sizes, values, brands), for example "Fasteners: M3 to M6 socket screws, nyloc nuts, washers".
+- Then the other themes, largest first. Write a theme's name and a colon before its things when it covers several; a theme of one or two things is just those things.
+- Use the theme names exactly as given and do not replace them with words of your own. A theme is one category, or, where two or more categories of the same group are in the container, that group: never list those categories as separate themes.
+- Things that belong to no theme come last, by name.
+- If a theme only repeats the container's name or the owner's note, leave the theme word out and go straight to what tells the contents apart.
+
+Inside a theme, group similar items into one term ("M3 to M6 screws", "USB cables", "drill bits 1 to 10 mm") instead of listing each, and keep distinctive single items by name ("Makita drill", "label printer"). Build the terms from the owner's own words in the item names and note, and always keep brand names, model names and other distinctive words the owner typed (\"Hue\", \"Makita\", \"IKEA\"), because that is what they will look for. Never write filler such as \"miscellaneous\", \"uncategorised\", \"other items\", \"various\" or \"assorted\"; name the things instead. Use plain short terms, no sentences, no quantities unless they are the point, no category paths, no brackets, no trailing full stop, and do not repeat the container's name. Do not invent anything that is not in the list.
 
 Return two versions in one JSON object:
 - "long": for a 4x6 inch label. Use as much of the budget as the contents justify, up to ${SUMMARY_BUDGET.long} characters. A container with few things gets a short text; never pad.
-- "short": for a 3x3 inch label, up to ${SUMMARY_BUDGET.short} characters. It must stand on its own: the same contents, compressed further by grouping, not the long text cut off.
+- "short": for a 3x3 inch label, up to ${SUMMARY_BUDGET.short} characters. It must stand on its own: the same themes with fewer terms under each, not the long text cut off.
 
 Respond with ONLY this JSON object, no prose or fences:
-{"long": "term, term, term", "short": "term, term"}`;
+{"long": "Theme: term, term, term", "short": "Theme: term, term"}`;
+
+/** The themes as the model is given them: the main one marked, each with its categories and how many things. */
+export function themesText(t: ContentThemes): string | null {
+  if (!t.themes.length) return null;
+  const line = (th: ContentThemes['themes'][number]) => `- ${th === t.main ? 'MAIN THEME: ' : ''}${th.label} (${th.count} of ${t.total} things)${th.parts.length ? `, made up of ${th.parts.map((p) => `${p.label} ${p.count}`).join(', ')}` : ''}`;
+  return [`Themes, from the owner's categories:`, ...t.themes.map(line), t.loose.length ? `- in no theme: ${t.loose.length} thing${t.loose.length === 1 ? '' : 's'}` : null].filter(Boolean).join('\n');
+}
 
 function userText(c: Container, s: Snapshot): string {
   const lines = s.lines.slice(0, 400);
@@ -95,6 +118,7 @@ function userText(c: Container, s: Snapshot): string {
     `Container: "${c.name}" (${c.kind})`,
     s.hint ? `Owner's note about the contents: ${s.hint}` : null,
     s.children.length ? `Containers inside it: ${s.children.join(', ')}` : null,
+    themesText(s.themes),
     lines.length ? `Items inside (${s.lines.length}${s.lines.length > lines.length ? `, first ${lines.length} shown` : ''}), as "name xQuantity [category]":\n${lines.join('\n')}` : 'No items are recorded directly.',
     'Return the JSON only.',
   ].filter(Boolean).join('\n');

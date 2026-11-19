@@ -105,7 +105,7 @@ describe('taxonomy', () => {
   it('edits categories and adopts fields', async () => {
     const res = (await t.api('GET', '/api/categories')).body.find((c: any) => c.code === 'RES');
     const child = (await t.api('POST', '/api/categories', { name: 'Precision resistors', parent_id: res.id })).body;
-    expect(child.path).toBe('Electronics / Resistors & pots / Precision resistors');
+    expect(child.path).toBe('Electronics / Resistors / Precision resistors');
     const eff = (await t.api('GET', `/api/categories/${child.id}`)).body.effective_schema;
     expect(eff.some((d: any) => d.key === 'resistance')).toBe(true);
     const adopted = (await t.api('POST', `/api/categories/${child.id}/adopt-field`, { key: 'temp_coefficient', label: 'TCR', type: 'number', unit: 'ppm' })).body;

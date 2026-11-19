@@ -1,6 +1,8 @@
 /**
- * One-off data migration to the version 2 category list (fewer, broader choices; electrical,
- * plumbing, heating and ventilation, computer, household and maintenance added).
+ * One-off data migrations to a new category list. Version 2 (2026-11-16): fewer, broader choices;
+ * electrical, plumbing, heating and ventilation, computer, household and maintenance added.
+ * Version 3 (2026-11-19): the same categories under plainer names, regrouped for a home office and
+ * workshop, a few little-used ones folded into a neighbour. Both use the same steps:
  *
  *  - Categories that are still in the list move to their new place and take their new name, fields
  *    and synonyms. Synonyms and fields a person added to an original category are carried over.
@@ -8,11 +10,12 @@
  *    category said something the new one does not (a screw's head), that becomes a param on the item.
  *  - Categories a person created are left alone; if their parent is retired they move with its items.
  *  - No item is renamed: an auto-composed name that would now come out differently is kept as it is
- *    and stops being auto-composed. The one exception is the " · Category" tag the app appends to a
- *    typed name when a category is tapped: the tag follows the item to its new category.
+ *    and stops being auto-composed. The one exception is the " · Category" tag earlier versions of the
+ *    app appended to a typed name when a category was tapped: it is taken off, because the category
+ *    is recorded on the item and the owner asked for it not to be part of the name.
  */
-import { LEGACY_CATEGORIES, TAXONOMY_SEED, TAXONOMY_SEED_V1, flattenSeed, unionSchema } from '@inventory/shared';
-import type { ParamDef } from '@inventory/shared';
+import { LEGACY_CATEGORIES, TAXONOMY_SEED, TAXONOMY_SEED_V1, TAXONOMY_SEED_V2, flattenSeed, unionSchema, withoutCategoryTag } from '@inventory/shared';
+import type { CategorySeed, ParamDef } from '@inventory/shared';
 import { all, one, run } from '../db/index.js';
 import type { DB } from '../db/index.js';
 import { nowIso } from '../lib/time.js';
@@ -22,22 +25,34 @@ import { composedName, reindexAll, rowToItem, writeParams } from './items.js';
 import { logEvent } from './events.js';
 
 const NAME = '0008_taxonomy_v2_data';
+const NAME_V3 = '0009_taxonomy_v3_data';
 
-export interface TaxonomyV2Result { moved: number; removed: number; kept_names: number }
+export interface TaxonomyV2Result { moved: number; removed: number; kept_names: number; untagged: number }
 
+/** From the first list. A database still on it goes straight to the current list. */
 export function applyTaxonomyV2(db: DB): TaxonomyV2Result | null {
-  if (one(db, 'SELECT name FROM schema_migrations WHERE name = ?', NAME)) return null;
-  const stats: TaxonomyV2Result = { moved: 0, removed: 0, kept_names: 0 };
+  return applyOnce(db, NAME, TAXONOMY_SEED_V1, 'taxonomy.v2');
+}
+
+/** From the second list. `alreadyCurrent`: the step before has just brought this database to the current list. */
+export function applyTaxonomyV3(db: DB, opts: { alreadyCurrent?: boolean } = {}): TaxonomyV2Result | null {
+  return applyOnce(db, NAME_V3, opts.alreadyCurrent ? null : TAXONOMY_SEED_V2, 'taxonomy.v3');
+}
+
+function applyOnce(db: DB, name: string, from: CategorySeed[] | null, event: string): TaxonomyV2Result | null {
+  if (one(db, 'SELECT name FROM schema_migrations WHERE name = ?', name)) return null;
+  const stats: TaxonomyV2Result = { moved: 0, removed: 0, kept_names: 0, untagged: 0 };
   const tx = db.transaction(() => {
     // a new database has nothing to move: the current list is seeded directly
-    if (one(db, 'SELECT id FROM categories LIMIT 1')) migrate(db, stats);
-    run(db, 'INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)', NAME, nowIso());
+    if (from && one(db, 'SELECT id FROM categories LIMIT 1')) migrate(db, stats, from, event);
+    run(db, 'INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)', name, nowIso());
   });
   tx();
   return stats;
 }
 
-function migrate(db: DB, stats: TaxonomyV2Result): void {
+/** `from` is the list this database was seeded from: what differs from it is what people added. */
+function migrate(db: DB, stats: TaxonomyV2Result, from: CategorySeed[], event: string): void {
   const lower = (s: string) => s.toLowerCase();
   const seedRows = flattenSeed(TAXONOMY_SEED);
   const current = new Set(seedRows.map((r) => r.seed.code));
@@ -46,12 +61,19 @@ function migrate(db: DB, stats: TaxonomyV2Result): void {
   // names that are composed from category and params today; step 6 keeps them from changing
   const composedBefore = new Set(all<any>(db, 'SELECT * FROM items WHERE name_auto = 1').map(rowToItem).filter((it) => composedName(db, it) === it.name).map((it) => it.id));
 
-  // typed names that end in the " · Category" tag the app adds when a category is tapped; step 6 updates the tag
-  const tagged = all<{ id: string; name: string; cat: string }>(db, "SELECT i.id, i.name, c.name cat FROM items i JOIN categories c ON c.id = i.category_id WHERE i.name LIKE '% · %'")
-    .filter((r) => r.name.slice(r.name.lastIndexOf(' · ') + 3).trim().toLowerCase() === r.cat.toLowerCase());
+  // typed names lose the " · Category" tag earlier versions appended when a category was tapped. Only a tag
+  // that is the name of a category (now, or in any list so far) is taken off; each change is in the log.
+  const tagNames = new Set([...all<{ name: string }>(db, 'SELECT name FROM categories').map((r) => r.name), ...[TAXONOMY_SEED_V1, TAXONOMY_SEED_V2, TAXONOMY_SEED].flatMap((list) => flattenSeed(list).map((r) => r.seed.name))]);
+  for (const r of all<{ id: string; name: string }>(db, "SELECT id, name FROM items WHERE name LIKE '% · %'")) {
+    const plain = withoutCategoryTag(r.name, tagNames);
+    if (!plain || plain === r.name) continue;
+    run(db, 'UPDATE items SET name = ? WHERE id = ?', plain, r.id);
+    logEvent(db, 'item.updated', 'item', r.id, { fields: ['name'], from: r.name, to: plain, reason: 'category tag removed from the name' });
+    stats.untagged++;
+  }
 
-  // 1. what people added to the original categories, so it is carried over
-  const original = new Map(flattenSeed(TAXONOMY_SEED_V1).map((r) => [r.seed.code, r.seed]));
+  // 1. what people added to the categories of the list this database came from, so it is carried over
+  const original = new Map(flattenSeed(from).map((r) => [r.seed.code, r.seed]));
   const added = new Map<string, { synonyms: string[]; fields: ParamDef[] }>();
   for (const c of listCategories(db)) {
     const o = original.get(c.code);
@@ -131,11 +153,6 @@ function migrate(db: DB, stats: TaxonomyV2Result): void {
     run(db, 'UPDATE items SET name_auto = 0 WHERE id = ?', it.id);
     stats.kept_names++;
   }
-  // the category tag on a typed name follows the item ("Quickwire · Electrical (mains)" → "Quickwire · Connectors & terminals")
-  for (const t of tagged) {
-    const now = one<{ name: string }>(db, 'SELECT c.name FROM items i JOIN categories c ON c.id = i.category_id WHERE i.id = ?', t.id);
-    if (now && now.name.toLowerCase() !== t.cat.toLowerCase()) run(db, 'UPDATE items SET name = ? WHERE id = ?', `${t.name.slice(0, t.name.lastIndexOf(' · '))} · ${now.name}`, t.id);
-  }
   reindexAll(db);
-  logEvent(db, 'taxonomy.v2', 'category', null, { ...stats });
+  logEvent(db, event, 'category', null, { ...stats });
 }

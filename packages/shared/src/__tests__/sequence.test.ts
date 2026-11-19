@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextInSequence, typedName } from '../sequence.js';
+import { nextInSequence, typedName, withoutCategoryTag } from '../sequence.js';
 
 describe('nextInSequence', () => {
   it('increments a trailing number and keeps padding', () => {
@@ -18,13 +18,24 @@ describe('nextInSequence', () => {
 });
 
 describe('typedName', () => {
-  it('keeps the typed text and appends the chosen category', () => {
-    expect(typedName('10k 1% 0603', 'Resistors')).toBe('10k 1% 0603 · Resistors');
-    expect(typedName('  Resistor kit E24  ', 'Resistors')).toBe('Resistor kit E24');
-    expect(typedName('Hinges', null)).toBe('Hinges');
-    expect(typedName('', 'Hinges')).toBe('');
+  it('is the typed text: a chosen category is not added to the name', () => {
+    expect(typedName('10k 1% 0603')).toBe('10k 1% 0603');
+    expect(typedName('  Resistor kit E24  ')).toBe('Resistor kit E24');
+    expect(typedName('')).toBe('');
   });
-  it('does not repeat a category already in the text', () => {
-    expect(typedName('M3 nyloc nuts', 'Nuts')).toBe('M3 nyloc nuts');
+});
+
+describe('withoutCategoryTag', () => {
+  const names = ['Resistors', 'Batteries & chargers', 'Networking'];
+  it('removes the category tag older versions added', () => {
+    expect(withoutCategoryTag('10k 1% 0603 · Resistors', names)).toBe('10k 1% 0603');
+    expect(withoutCategoryTag('Batteries · batteries & chargers', names)).toBe('Batteries');
+    expect(withoutCategoryTag('Unifi siren · Networking ', names)).toBe('Unifi siren');
+  });
+  it('leaves every other name alone', () => {
+    expect(withoutCategoryTag('Hinges', names)).toBe('Hinges');
+    expect(withoutCategoryTag('Red · blue wire', names)).toBe('Red · blue wire'); // not a category
+    expect(withoutCategoryTag(' · Resistors', names)).toBe('· Resistors'); // nothing before the tag
+    expect(withoutCategoryTag('A · B · Networking', names)).toBe('A · B');
   });
 });

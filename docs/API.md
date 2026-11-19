@@ -130,3 +130,14 @@ The server takes one every 24 hours while the `backup_enabled` setting is on. Ke
 ## Places have no label
 
 Container kinds carry `has_label` (0 for building, room, workspace, vehicle). Containers of those kinds are left out of the print queue and of the AI label text, and `GET /api/containers/:id` returns `has_label: false` so clients hide the label preview and Print button.
+
+## Label text follows the categories (2026-11-19)
+
+The contents text under a container's name is organised by theme, read from the categories of what is inside
+(`services/contentThemes.ts`): things are gathered by the group their category belongs to; a group with two or more of
+its categories present is one theme under the group's name (screws and nuts: "Fasteners"), a group with one category
+present is a theme under that category's name; the theme holding more than half of everything is the main theme; things
+without a category, or in "Unsorted", belong to none. The model that writes the text (`services/labelSummary.ts`) is
+given the themes and told to lead with them ("Fasteners: M3 to M6 socket screws, nyloc nuts, washers"), using the theme
+names as given. Without a written text the plain list puts the themes of two or more things ahead of the item names.
+Raising `SUMMARY_VERSION` makes every stored text stale so the sweeper writes it again.

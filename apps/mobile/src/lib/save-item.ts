@@ -10,7 +10,7 @@ import { printLabels, describeMismatch } from '@/hooks/usePrint';
 import { haptic } from '@/lib/haptics';
 import { toast } from '@/lib/toast';
 import type { Draft } from '@/store/draft';
-import { rememberValues, setLastItem } from '@/store/place';
+import { rememberLastAdded, rememberValues, setLastItem } from '@/store/place';
 
 export function draftToInput(d: Draft): ItemInput {
   const extra: Record<string, unknown> = {};
@@ -73,6 +73,7 @@ export async function saveDraft(d: Draft, opts: SaveOptions): Promise<string | n
     } else {
       const it = await endpoints.createItem(input);
       id = it.id;
+      rememberLastAdded(it.name, it.category_id ?? d.categoryId ?? null);
     }
   } catch (e) {
     haptic.error();

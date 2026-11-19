@@ -1,4 +1,4 @@
-import { newId, buildSynonymMap, buildVariantSynonymMap, currentCategoryCode, flattenSeed, matchVariant, TAXONOMY_SEED, TAXONOMY_SEED_V1, unionSchema } from '@inventory/shared';
+import { newId, buildSynonymMap, buildVariantSynonymMap, currentCategoryCode, flattenSeed, matchVariant, TAXONOMY_SEED, TAXONOMY_SEED_V1, TAXONOMY_SEED_V2, unionSchema } from '@inventory/shared';
 import type { Category, CategorySeed, CategoryVariant, ParamDef, VariantSynonymMap } from '@inventory/shared';
 import { all, one, run } from '../db/index.js';
 import type { DB } from '../db/index.js';
@@ -37,7 +37,8 @@ export function findCategoryByPath(db: DB, path: string): Category | null {
   const old = ORIGINAL_PATHS.get(norm.toLowerCase()) ?? ORIGINAL_NAMES.get(last);
   return old ? getCategoryByCode(db, old) : null;
 }
-const ORIGINAL_ROWS = flattenSeed(TAXONOMY_SEED_V1);
+// names and paths of the earlier lists still find their category (an old CSV, a path a model remembers)
+const ORIGINAL_ROWS = [...flattenSeed(TAXONOMY_SEED_V1), ...flattenSeed(TAXONOMY_SEED_V2)];
 const ORIGINAL_PATHS = new Map(ORIGINAL_ROWS.map((r) => [r.path.join(' / ').toLowerCase(), r.seed.code]));
 const ORIGINAL_NAMES = new Map(ORIGINAL_ROWS.map((r) => [r.seed.name.toLowerCase(), r.seed.code]));
 

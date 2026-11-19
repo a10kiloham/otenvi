@@ -171,7 +171,7 @@ export default function ItemNewPage() {
   const primary = useMemo(() => { try { return primaryValue(nameCtx); } catch { return null; } }, [nameCtx]);
   // The typed "add manually" line is the item's name (plus the category when the user chose one) unless a name was typed/prefilled.
   const typed = smart.trim();
-  const effectiveName = nameEdited ? nameOverride : typedName(typed, catChosen ? category?.name : null);
+  const effectiveName = nameEdited ? nameOverride : typedName(typed);
   const containerCrumbs = useMemo(() => (tree.data && containerId ? containerAncestors(tree.data, containerId) : []), [tree.data, containerId]);
 
   const buildInput = (): ItemInput => ({

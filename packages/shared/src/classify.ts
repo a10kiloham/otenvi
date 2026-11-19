@@ -28,14 +28,14 @@ const RULES: Rule[] = [
   // heating, ventilation and plumbing
   { re: /\b(radiator|trv|boiler|immersion heater|underfloor heating)\b/, code: 'HEAT' },
   { re: /\b(extractor fan|inline fan|ducting|flexible duct|louvre)\b/, code: 'VENT' },
-  { re: /\b(air condition\w*|refrigerant|condensate pump|heat pump|dehumidifier)\b/, code: 'AIRCON' },
-  { re: /\b(thermostat|room stat|heating programmer)\b/, code: 'TSTAT' },
-  { re: /\b(air filter|hepa filter|carbon filter|pipe lagging|loft insulation)\b/, code: 'FILT' },
+  { re: /\b(air condition\w*|refrigerant|condensate pump|heat pump|dehumidifier)\b/, code: 'VENT' },
+  { re: /\b(thermostat|room stat|heating programmer)\b/, code: 'HEAT' },
+  { re: /\b(air filter|hepa filter|carbon filter|pipe lagging|loft insulation)\b/, code: 'VENT' },
   { re: /\b(valve|stopcock|tap cartridge|ballcock)\b/, code: 'VALVE' },
   { re: /\b(hose|sprinkler|irrigation|jubilee clip)\b/, code: 'HOSE' },
   { re: /\b(bottle trap|p-?trap|waste (pipe|fitting)|soil pipe|gutter|downpipe|drainage)\b/, code: 'WASTE' },
   { re: /\b((circulation|submersible|booster|water|pond|pool) pump|impeller|water softener|filter cartridge)\b/, code: 'PUMP' },
-  { re: /\b(copper pipe|plastic pipe|pex pipe|mdpe)\b/, code: 'PIPE' },
+  { re: /\b(copper pipe|plastic pipe|pex pipe|mdpe)\b/, code: 'PFIT' },
 
   // fasteners
   { re: /\b(socket head|cap screw|shcs|din ?912|iso ?4762)\b/, code: 'SCR', params: { head: 'socket cap' } },
@@ -121,8 +121,8 @@ const RULES: Rule[] = [
   // computer, household, office
   { re: /\b(ram|ddr[345]|so-?dimm|cpu|processor|motherboard)\b/, code: 'MBD' },
   { re: /\b(ssd|nvme|hdd|hard drive|flash drive|sd card|microsd)\b/, code: 'STOR' },
-  { re: /\b(gpu|graphics card|network card|capture card)\b/, code: 'GPU' },
-  { re: /\b(pc case|atx|sfx)\b/, code: 'CASE' },
+  { re: /\b(gpu|graphics card|network card|capture card)\b/, code: 'MBD' },
+  { re: /\b(pc case|atx|sfx)\b/, code: 'MBD' },
   { re: /\b(mouse|keyboard|usb hub|webcam|docking station)\b/, code: 'USB' },
   { re: /\b(headphones?|earbuds?|remote control|hdmi (switch|splitter)|soundbar)\b/, code: 'AV' },
   { re: /\b(padlock|door lock|euro cylinder|key safe|key blank)\b/, code: 'LOCK' },

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { loadPlace, placeStore, previousValues, rankCategories, recentCategories, rememberValues, setPlace, type KV } from '../store/place';
+import { loadPlace, placeStore, previousValues, rankCategories, recentCategories, rememberLastAdded, rememberValues, setPlace, type KV } from '../store/place';
 
 function memKV(initial: Record<string, string> = {}): KV & { data: Record<string, string> } {
   const data = { ...initial };
@@ -22,6 +22,17 @@ describe('place persistence', () => {
     await loadPlace(kv);
     expect(placeStore.get().place?.name).toBe('Crate 5');
     expect(previousValues(placeStore.get(), 'c1', 'screws')?.params).toEqual({ thread: 'M3', length: 10 });
+  });
+
+  it('remembers the item added last, with its category, across restarts', async () => {
+    const kv = memKV();
+    await loadPlace(kv);
+    rememberLastAdded('  Coated photo paper ', 'cat-print');
+    rememberLastAdded('   ', 'cat-other'); // nothing typed: the last real one stays
+    await sleep(80);
+    placeStore.set({ lastAdded: null });
+    await loadPlace(kv);
+    expect(placeStore.get().lastAdded).toEqual({ name: 'Coated photo paper', categoryId: 'cat-print' });
   });
 
   it('pre-selects the most recent category in a container when none is given', async () => {

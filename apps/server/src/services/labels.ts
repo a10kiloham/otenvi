@@ -13,7 +13,8 @@ import { all, one } from '../db/index.js';
 import { HttpError, badRequest, notFound } from '../lib/errors.js';
 import { today } from '../lib/time.js';
 import { getItem, hydrateItem } from './items.js';
-import { containerCrumbs, containerSummary, getContainer } from './containers.js';
+import { containerCrumbs, containerSubtreeIds, containerSummary, getContainer } from './containers.js';
+import { themeLines, themesOfContainers } from './contentThemes.js';
 import { effectiveCategoryMeta, effectiveSchema, itemSchema } from './categories.js';
 import { getLabelSize } from './labelSizes.js';
 import { getBool, getSetting } from './settings.js';
@@ -96,6 +97,11 @@ export function containerLabelFields(ctx: Ctx, c: Container, variant: SummaryVar
   const summary = containerSummary(ctx.db, c.id);
   // children by item count (the label shows "Bag 1 · Bag 2 · Bag 3"), then what is inside: the names the user typed, category groups for auto-named items
   for (const ch of [...summary.children].sort((a, b) => b.item_count - a.item_count)) contents.push({ text: ch.name, qty: String(ch.item_count), isChild: true });
+  // what the things inside have in common comes first ("Fasteners", "Lighting"), then the things themselves.
+  // No count on these lines: the label lists lines without a count ahead of everything else, which is where a theme belongs.
+  // (not a theme that only repeats the name, the note, a container inside or a line that follows anyway)
+  const said = [c.name, ...contents.map((x) => x.text), ...summary.groups.map((g) => g.label)];
+  for (const th of themeLines(themesOfContainers(ctx.db, containerSubtreeIds(ctx.db, c.id)), { skip: said })) contents.push({ text: th.text, qty: '' });
   for (const g of summary.groups) contents.push({ text: g.label + (g.packages.length ? ' ' + g.packages.slice(0, 2).join('/') : ''), qty: g.count > 1 ? String(g.count) : '' });
   void firstLine;
   // the AI-written contents text for this label size replaces the plain list while it matches the current contents

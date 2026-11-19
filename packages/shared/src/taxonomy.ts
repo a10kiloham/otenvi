@@ -6,8 +6,9 @@
  *
  * The file has two parts. First the original fine-grained categories (one per component family or
  * screw head): they are no longer offered as choices, but they are the library of field definitions.
- * Then, from "The taxonomy people see", the list that is seeded: twelve groups, two levels deep, where
- * each category either is one of the originals or folds several of them into one broader choice.
+ * Then the second list (twelve groups, two levels deep, each category one of the originals or several
+ * folded into one broader choice), kept for the migration. Last, from "The taxonomy people see", the
+ * list that is seeded: the second list under plainer names, in fifteen groups.
  */
 import type { CategorySeed, CategoryVariant, ParamDef } from './types.js';
 
@@ -651,7 +652,171 @@ const STOCK = group('3D', 'Materials & 3D printing', 'outline', ['3d', '3d print
 
 const MISC_V2: CategorySeed = { ...MISC, children: [v1('KIT')] };
 
-export const TAXONOMY_SEED: CategorySeed[] = [ELECTRONICS_V2, ELECTRICAL, COMPUTER_V2, FASTENERS_V2, MECH_V2, TOOLS_V2, PLUMBING, HVAC, HOUSEHOLD, SUPPLIES, STOCK, MISC_V2];
+/** The second list (2026-11-16), as seeded then. Only the data migration (and its test) should need it. */
+export const TAXONOMY_SEED_V2: CategorySeed[] = [ELECTRONICS_V2, ELECTRICAL, COMPUTER_V2, FASTENERS_V2, MECH_V2, TOOLS_V2, PLUMBING, HVAC, HOUSEHOLD, SUPPLIES, STOCK, MISC_V2];
+
+/* ============================================================================================
+ * The taxonomy people see (version 3, 2026-11-19): a home office and a workshop.
+ *
+ * The owner found the second list clumsily worded ("Sheet, rod & stock material", "Heating,
+ * ventilation & AC") and not suited to a home office and workshop. This one is the same categories
+ * under plain names of one or two things, in groups that each say one theme, because a group's name
+ * is what a container label reads when a box holds two or more kinds from the same group ("Lighting"
+ * for bulbs and fittings, "Fasteners" for screws and nuts). So "Electrical" is now Mains wiring,
+ * Lighting, and Batteries & power; heating and ventilation join Plumbing; office things have a group.
+ *
+ * Every category is built from its version 2 definition (`keep`), so fields, choices, kinds, nouns and
+ * pictograms carry over and composed names do not change. A few little-used categories are folded
+ * into a neighbour (`parts`); LEGACY_CATEGORIES says where their items go.
+ * ============================================================================================ */
+const V2_BY_CODE = new Map(flattenSeed(TAXONOMY_SEED_V2).map((r) => [r.seed.code, r.seed]));
+function v2(code: string): CategorySeed {
+  const n = V2_BY_CODE.get(code);
+  if (!n) throw new Error(`taxonomy: no version 2 category ${code}`);
+  return n;
+}
+const v2Choices = (code: string, key: string): string[] => v2(code).paramSchema?.find((d) => d.key === key)?.enumValues ?? [];
+
+interface KeepOptions { dropSynonyms?: string[]; dropFields?: string[]; patch?: Record<string, Partial<ParamDef>> }
+
+/** A version 2 category under its new name. `parts` are version 2 categories folded into it: it takes their fields, choices, kinds and synonyms. */
+function keep(code: string, name: string, over: Partial<CategorySeed> = {}, parts: string[] = [], opts: KeepOptions = {}): CategorySeed {
+  const { children: _children, ...base } = v2(code);
+  const nodes = parts.map(v2);
+  const drop = new Set((opts.dropSynonyms ?? []).map((w) => w.toLowerCase()));
+  const synonyms = uniq([...(base.synonyms ?? []), ...nodes.flatMap((n) => n.synonyms ?? []), ...(over.synonyms ?? [])]).filter((w) => !drop.has(w.toLowerCase()));
+  let paramSchema = unionSchema(base.paramSchema, ...nodes.map((n) => n.paramSchema), over.paramSchema).filter((d) => !(opts.dropFields ?? []).includes(d.key));
+  if (opts.patch) paramSchema = paramSchema.map((d) => (opts.patch![d.key] ? { ...d, ...opts.patch![d.key] } : d));
+  const variants = [...(base.variants ?? []), ...nodes.flatMap((n) => n.variants ?? []), ...(over.variants ?? [])];
+  return { ...base, ...over, name, synonyms, paramSchema, ...(variants.length ? { variants } : {}) };
+}
+/** A version 2 group under its new name, with its new children. */
+function regroup(code: string, name: string, synonyms: string[], children: CategorySeed[]): CategorySeed {
+  const { children: _children, ...base } = v2(code);
+  return { ...base, name, synonyms, children };
+}
+
+/** Kinds of thing that moved from "Audio, video & phone" to "Phones & tablets". */
+const PHONE_KINDS = ['phone', 'tablet', 'phone charger', 'phone case', 'smartwatch'];
+const PHONE_WORDS = ['phone', 'iphone', 'ipad', 'tablet', 'phone charger', 'phone case', 'smartwatch'];
+/** What "Office, packaging & storage" knew as stationery: now its own category. */
+const STATIONERY_KINDS = v2Choices('OFF', 'office_type');
+const STATIONERY_WORDS = ['paper', 'staples', 'stapler', 'pen', 'pens', 'pencil', 'marker', 'sharpie', 'notebook', 'envelope', 'envelopes', 'folder', 'binder', 'sticky notes', 'post-it', 'paperclip', 'tape dispenser', 'scissors', 'label maker', 'office', 'stationery', 'stationary'];
+
+export const TAXONOMY_SEED: CategorySeed[] = [
+  regroup('EL', 'Electronics', ['electronic', 'electronics', 'component', 'components'], [
+    keep('RES', 'Resistors'),
+    keep('CAP', 'Capacitors'),
+    keep('IND', 'Inductors & crystals'),
+    keep('DIO', 'Diodes & LEDs'),
+    keep('FET', 'Transistors'),
+    keep('IC', 'ICs & regulators'),
+    keep('CON', 'Connectors'),
+    keep('SW', 'Switches & relays'),
+    keep('MOD', 'Modules & sensors'),
+    keep('WIR', 'Wire & cable'),
+    keep('PCB', 'Circuit boards'),
+    keep('SOLDER', 'Soldering'),
+    keep('HS', 'Heatshrink'),
+  ]),
+  regroup('FA', 'Fasteners', ['fastener', 'fasteners', 'fixings'], [
+    keep('SCR', 'Screws & bolts'),
+    keep('STP', 'Wood screws'),
+    keep('NUT', 'Nuts'),
+    keep('WSH', 'Washers'),
+    keep('STO', 'Standoffs & inserts'),
+    keep('RIV', 'Rivets & pins'),
+    keep('ANC', 'Wall plugs & nails'),
+  ]),
+  group('HDW', 'Hardware', 'outline', ['hardware', 'ironmongery'], [
+    keep('BRKT', 'Brackets & fittings', {}, [], { dropSynonyms: ['hardware'] }),
+    keep('LOCK', 'Locks & keys'),
+  ]),
+  regroup('ME', 'Mechanical parts', ['mechanical', 'mech'], [
+    keep('BRG', 'Bearings & rails'),
+    keep('GEAR', 'Gears & belts'),
+    keep('SPR', 'Springs & magnets'),
+    keep('MOT', 'Motors'),
+  ]),
+  regroup('TL', 'Tools', ['tool', 'tools'], [
+    keep('HAND', 'Hand tools'),
+    keep('TOOLS', 'Power tools'),
+    keep('DRL', 'Drill bits'),
+    keep('BIT', 'Bits & sockets'),
+    keep('BLD', 'Blades & cutters'),
+    keep('MEAS', 'Measuring & testing'),
+  ]),
+  regroup('ELEC', 'Mains wiring', ['electrical', 'electrics', 'mains', 'wiring'], [
+    keep('SOCK', 'Sockets & switches'),
+    keep('EBOX', 'Boxes & enclosures'),
+    keep('CABLE', 'Cable & conduit'),
+    keep('TERM', 'Wire connectors'),
+    keep('PLUG', 'Plugs & extension leads'),
+    keep('DIN', 'Breakers & DIN rail'),
+    keep('SMART', 'Smart home'),
+  ]),
+  group('LGT', 'Lighting', 'double-rule', ['lighting', 'lights'], [
+    keep('BULB', 'Light bulbs'),
+    keep('LIGHT', 'Light fittings'),
+  ]),
+  group('POW', 'Batteries & power', 'solid', ['power'], [
+    keep('BAT', 'Batteries & chargers'),
+    keep('PWR', 'Power supplies'),
+  ]),
+  regroup('PC', 'Computers', ['computer', 'computers', 'pc', 'laptop', 'server', 'it'], [
+    keep('MBD', 'PC components', { noun: 'PC component' }, ['GPU', 'CASE']),
+    keep('STOR', 'Drives & memory cards'),
+    keep('THRM', 'Fans & cooling'),
+    keep('PCTOOLS', 'Cables & adapters'),
+    keep('USB', 'Peripherals'),
+    keep('NET', 'Networking'),
+    keep('AV', 'Audio & video', {}, [], { dropSynonyms: PHONE_WORDS, patch: { av_type: { enumValues: v2Choices('AV', 'av_type').filter((v) => !PHONE_KINDS.includes(v)) } } }),
+    fresh('PHONE', 'Phones & tablets', 'Phone accessory', [...PHONE_WORDS, 'android', 'kindle', 'e-reader', 'screen protector', 'sim card', 'phone stand', 'tablet case'], [
+      kind('phone_type', ['phone', 'tablet', 'e-reader', 'smartwatch', 'case', 'screen protector', 'charger', 'cable', 'stand', 'SIM card', 'earphones']),
+      BRAND_NAMED, MODEL_NAMED,
+    ], { mpnInName: true }),
+  ]),
+  group('DESK', 'Office', 'outline', ['office', 'desk', 'home office'], [
+    { ...v1('OFF'), children: undefined, code: 'STAT', name: 'Stationery', synonyms: [...STATIONERY_WORDS.filter((w) => w !== 'office'), 'highlighter', 'notepad', 'ring binder', 'paper clips', 'rubber bands', 'drawing pins', 'eraser', 'ruler', 'calculator', 'whiteboard marker', 'desk tidy'] },
+    keep('LBL', 'Printing & labels', { synonyms: ['printing', 'printer ink', 'label printer parts'] }),
+    keep('OFF', 'Packaging & storage', { noun: 'Packaging', synonyms: ['storage', 'storage bin', 'parts bin', 'gridfinity', 'divider', 'tote'] }, [], { dropSynonyms: STATIONERY_WORDS, dropFields: ['office_type', 'model'] }),
+  ]),
+  regroup('PL', 'Plumbing & heating', ['plumbing', 'plumber', 'heating', 'hvac', 'ventilation', 'air conditioning', 'aircon', 'air con'], [
+    keep('PFIT', 'Pipe & fittings', {}, ['PIPE']),
+    keep('VALVE', 'Valves & taps'),
+    keep('HOSE', 'Hoses & watering'),
+    keep('WASTE', 'Drainage'),
+    keep('PUMP', 'Pumps & filters'),
+    keep('HEAT', 'Heating & thermostats', {}, ['TSTAT']),
+    keep('VENT', 'Fans & ventilation', {}, ['AIRCON', 'FILT']),
+  ]),
+  regroup('CH', 'Materials & supplies', ['materials', 'stock', 'supplies', 'consumable', 'consumables', 'chemical', 'chemicals', 'decorating', 'diy', 'maintenance'], [
+    keep('SHEET', 'Raw materials', { synonyms: ['raw material', 'offcut', 'offcuts'] }),
+    keep('ADH', 'Glue & sealant', { synonyms: ['glue', 'adhesive', 'adhesives'] }),
+    keep('TAPE', 'Tape'),
+    keep('PAINT', 'Paint & sanding', { synonyms: ['sandpaper', 'sanding'] }),
+    keep('LUB', 'Lubricants & chemicals'),
+    keep('TIES', 'Cable ties & clips'),
+    keep('PPE', 'Safety gear', { synonyms: ['safety gear'] }),
+  ]),
+  regroup('3D', '3D printing', ['3d', '3d printing', '3d printer'], [
+    keep('FIL', 'Filament & resin'),
+    keep('3DACC', '3D printer parts'),
+  ]),
+  regroup('HOME', 'Household', ['household', 'home', 'house', 'kitchen', 'bathroom'], [
+    keep('CLEAN', 'Cleaning'),
+    keep('APPL', 'Appliances'),
+    keep('GARDEN', 'Garden'),
+    keep('AUTO', 'Car & bike'),
+    keep('TOY', 'Hobbies & toys'),
+  ]),
+  regroup('MISC', 'Unsorted', ['misc', 'miscellaneous', 'unsorted', 'other', 'unknown'], [
+    keep('KIT', 'Mixed kits'),
+  ]),
+];
+
+/** Groups whose name says nothing about what is in a container: never used as a container's theme. */
+export const CATCH_ALL_GROUPS = new Set(['MISC']);
 
 /**
  * Where the original categories went. `to` is the category that now holds its items; `set` are params
@@ -675,7 +840,7 @@ export const LEGACY_CATEGORIES: Record<string, LegacyCategory> = {
   // mechanical and hardware
   LIN: { to: 'BRG', route: { param: 'lin_type', to: routeTo('MOT', ['stepper motor', 'servo', 'DC motor', 'BLDC motor', 'gearbox', 'actuator', 'solenoid']) } },
   SHFT: { to: 'GEAR' }, MAG: { to: 'SPR' }, SEAL: { to: 'SPR' }, HNG: { to: 'BRKT' }, HWO: { to: 'BRKT' }, HW: { to: 'MISC' },
-  PL: { to: 'PFIT', route: { param: 'fitting_type', to: { ...routeTo('VALVE', ['valve ball', 'valve gate', 'valve check', 'tap', 'float valve', 'isolation valve']), ...routeTo('HOSE', ['hose', 'hose barb', 'hose clip', 'quick connect']), ...routeTo('PIPE', ['pipe']), ...routeTo('WASTE', ['trap']) } } },
+  PL: { to: 'PFIT', route: { param: 'fitting_type', to: { ...routeTo('VALVE', ['valve ball', 'valve gate', 'valve check', 'tap', 'float valve', 'isolation valve']), ...routeTo('HOSE', ['hose', 'hose barb', 'hose clip', 'quick connect']), ...routeTo('WASTE', ['trap']) } } },
   ELEC: { to: 'ELEC', route: { param: 'elec_type', to: {
     ...routeTo('SOCK', ['socket', 'light switch', 'faceplate']), ...routeTo('PLUG', ['plug', 'extension lead', 'fuse plug 13A']), ...routeTo('EBOX', ['junction box', 'back box']),
     ...routeTo('TERM', ['connector block', 'Wago']), ...routeTo('DIN', ['MCB', 'RCD']), ...routeTo('BULB', ['bulb']), ...routeTo('LIGHT', ['lamp holder', 'batten', 'transformer/driver']),
@@ -684,14 +849,25 @@ export const LEGACY_CATEGORIES: Record<string, LegacyCategory> = {
   // tools, materials, supplies
   MAKITA: { to: 'TOOLS' }, TLACC: { to: 'TOOLS' }, TAP: { to: 'BLD' }, RESIN: { to: 'FIL' }, ROD: { to: 'SHEET' }, ABR: { to: 'PAINT' }, PACK: { to: 'OFF' }, OFFICE: { to: 'CH' },
   // computer
-  PCPARTS: { to: 'PC', route: { param: 'part_type', to: { ...routeTo('MBD', ['RAM', 'CPU', 'motherboard']), ...routeTo('STOR', ['SSD', 'HDD']), ...routeTo('GPU', ['GPU', 'network card', 'capture card', 'riser']), ...routeTo('CASE', ['PSU']), ...routeTo('THRM', ['cooler', 'case fan']) } } },
+  PCPARTS: { to: 'PC', route: { param: 'part_type', to: { ...routeTo('MBD', ['RAM', 'CPU', 'motherboard', 'GPU', 'network card', 'capture card', 'riser', 'PSU']), ...routeTo('STOR', ['SSD', 'HDD']), ...routeTo('THRM', ['cooler', 'case fan']) } } },
+  // version 2 categories folded into a neighbour in version 3
+  GPU: { to: 'MBD' }, CASE: { to: 'MBD' }, PIPE: { to: 'PFIT' }, TSTAT: { to: 'HEAT' }, AIRCON: { to: 'VENT' }, FILT: { to: 'VENT' }, HVAC: { to: 'PL' },
+  // version 2 categories that gave part of themselves to a new one
+  AV: { to: 'AV', route: { param: 'av_type', to: routeTo('PHONE', PHONE_KINDS) } },
+  OFF: { to: 'OFF', route: { param: 'office_type', to: routeTo('STAT', STATIONERY_KINDS) } },
 };
 
 /** The current code for a category code that may be a retired one (unknown codes come back unchanged). */
 export function currentCategoryCode(code: string): string {
-  const up = code.toUpperCase();
-  const l = LEGACY_CATEGORIES[up];
-  return l && l.to !== up ? l.to : code;
+  let now = code;
+  // a code can have been retired more than once (first list → second → third): follow it to where it is today
+  for (let hops = 0; hops < 5; hops++) {
+    const up = now.toUpperCase();
+    const l = LEGACY_CATEGORIES[up];
+    if (!l || l.to === up) break;
+    now = l.to;
+  }
+  return now;
 }
 
 /** The variant an item with these params belongs to, if any (first match wins). */

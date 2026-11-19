@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyVariant, composeName, primaryValue } from '../compose-name.js';
-import { LEGACY_CATEGORIES, TAXONOMY_SEED_V1, currentCategoryCode, flattenSeed, matchVariant, unionSchema } from '../taxonomy.js';
+import { LEGACY_CATEGORIES, TAXONOMY_SEED_V1, TAXONOMY_SEED_V2, currentCategoryCode, flattenSeed, matchVariant, unionSchema } from '../taxonomy.js';
 import { classifyPart } from '../classify.js';
 import { normaliseParams } from '../params.js';
 
@@ -47,7 +47,11 @@ describe('the regrouped category list', () => {
     const codes = new Set(seed.map((r) => r.seed.code));
     for (const r of original) expect(codes.has(currentCategoryCode(r.seed.code)), r.seed.code).toBe(true);
     for (const l of Object.values(LEGACY_CATEGORIES)) for (const to of Object.values(l.route?.to ?? {})) expect(codes.has(to), to).toBe(true);
-    expect(seed.filter((r) => r.depth === 0).map((r) => r.seed.name)).toEqual(['Electronics', 'Electrical', 'Computer & networking', 'Fasteners', 'Mechanical', 'Tools', 'Plumbing', 'Heating, ventilation & AC', 'Household', 'Maintenance & supplies', 'Materials & 3D printing', 'Misc / unsorted']);
+    expect(seed.filter((r) => r.depth === 0).map((r) => r.seed.name)).toEqual(['Electronics', 'Fasteners', 'Hardware', 'Mechanical parts', 'Tools', 'Mains wiring', 'Lighting', 'Batteries & power', 'Computers', 'Office', 'Plumbing & heating', 'Materials & supplies', '3D printing', 'Household', 'Unsorted']);
+    // plain names: one thing, or two joined by "&"; never a list with commas or a slash
+    for (const r of seed) expect(/[,/]/.test(r.seed.name) || (r.seed.name.match(/&/g) ?? []).length > 1, r.seed.name).toBe(false);
+    // every category of the second list still has a home too
+    for (const r of flattenSeed(TAXONOMY_SEED_V2)) expect(codes.has(currentCategoryCode(r.seed.code)), r.seed.code).toBe(true);
   });
   it('a folded category keeps every field of its parts and names each kind as before', () => {
     for (const r of original) {

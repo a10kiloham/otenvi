@@ -27,11 +27,6 @@ export default function GuidedCategory() {
   const draft = useDraft();
   const category = cats.data?.find((c) => c.id === id);
   const children = useMemo(() => rankCategories((cats.data ?? []).filter((c) => c.parent_id === id && id !== null), usage), [cats.data, id, usage]);
-  const childCounts = useMemo(() => {
-    const m: Record<string, number> = {};
-    for (const c of cats.data ?? []) if (c.parent_id) m[c.parent_id] = (m[c.parent_id] ?? 0) + 1;
-    return m;
-  }, [cats.data]);
   const showForm = formFlag === '1' || (cats.data && children.length === 0);
   const form = useCategoryForm(id, !!showForm);
   const [params, setParams] = useState<Record<string, unknown>>({});
@@ -62,7 +57,7 @@ export default function GuidedCategory() {
         {cats.isLoading ? <Loading /> : null}
         {!showForm && children.length ? (
           <>
-            <CategoryGrid categories={children} childCounts={childCounts} onPick={(c) => { bumpCategoryUsage(c.id); router.push({ pathname: '/guided/[categoryId]', params: { categoryId: c.id } }); }} />
+            <CategoryGrid categories={children} onPick={(c) => { bumpCategoryUsage(c.id); router.push({ pathname: '/guided/[categoryId]', params: { categoryId: c.id } }); }} />
             <Button title={`Just “${category?.name ?? ''}”`} onPress={() => router.push({ pathname: '/guided/[categoryId]', params: { categoryId: categoryId!, form: '1' } })} />
           </>
         ) : null}

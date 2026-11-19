@@ -34,6 +34,8 @@ export interface PlaceState {
   printOnSave: boolean;
   /** containers things were moved into lately, most recent first (offered first when moving) */
   recentDestinations?: string[];
+  /** the item added last on this phone: offered on Add manually to start the next one from */
+  lastAdded?: { name: string; categoryId: string | null } | null;
   /** container page that was open last (null: the Places list); the app reopens there */
   lastViewedContainerId?: string | null;
   loaded: boolean;
@@ -92,6 +94,13 @@ export function setLastViewedContainer(id: string | null) {
 
 export function rememberDestination(id: string) {
   placeStore.set((s) => ({ ...s, recentDestinations: withRecent(s.recentDestinations, id) }));
+  persist();
+}
+
+export function rememberLastAdded(name: string, categoryId: string | null) {
+  const n = name.trim();
+  if (!n) return;
+  placeStore.set({ lastAdded: { name: n, categoryId } });
   persist();
 }
 

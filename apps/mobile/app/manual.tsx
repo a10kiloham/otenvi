@@ -4,7 +4,12 @@
  * category, parameters, more fields), Save and New… (the default: saves what was typed and starts
  * the next line, with a trailing number incremented) and Save and Finish (back to the container).
  * Under the line: the top three category guesses for the typed text, then the recently used
- * categories; tapping one tags the line without leaving the screen.
+ * categories; tapping one sets the item's category without leaving the screen. The category is not
+ * added to the name.
+ *
+ * Above the line, two shortcuts that fill it in so it can be edited: "Use category name" (the chosen
+ * category's name; with none chosen it opens the list of categories first) and a button showing the
+ * item added last, which brings back its name and its category.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
@@ -23,7 +28,7 @@ import { useSaveDraft } from '@/lib/save-item';
 import { space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { draftFromParsed, setDraft, useDraft, type Draft } from '@/store/draft';
-import { bumpCategoryUsage, guessCategories, recentCategories, usePlace } from '@/store/place';
+import { bumpCategoryUsage, guessCategories, recentCategories, rememberLastAdded, usePlace } from '@/store/place';
 
 const EXAMPLES = ['M3x10 socket cap A2 x100', '10k 0603 1% x50', 'Drill bit 3', 'LM317 TO-220', 'Hinge bag 1'];
 const RECENT_LIMIT = 10;
@@ -50,6 +55,11 @@ export default function ManualScreen() {
   const guesses = useMemo(() => guessCategories(q, categories.data ?? [], parsed.data && q.length > 1 ? parsed.data.categoryCodes : [], 3), [q, categories.data, parsed.data]);
   const recentRest = useMemo(() => recent.filter((c) => !guesses.some((g) => g.id === c.id)), [recent, guesses]);
   const save = useSaveDraft();
+  // the item added last: remembered on this phone, else the newest one on the server
+  const lastAdded = usePlace((s) => s.lastAdded) ?? null;
+  const newest = useQuery({ queryKey: ['items', 'newest'], queryFn: () => endpoints.items({ limit: '1', sort: 'created_desc' }), enabled: !lastAdded, staleTime: 60_000 });
+  const newestItem = newest.data?.items[0];
+  const last = lastAdded ?? (newestItem ? { name: newestItem.name, categoryId: newestItem.category_id ?? null } : null);
   const pickCategory = useCategoryPicker();
   const cat = useMemo(() => {
     const code = parsed.data?.categoryCodes[0];
@@ -67,7 +77,7 @@ export default function ManualScreen() {
     const guessed = p?.categoryCodes[0] ? categories.data?.find((x) => x.code === p!.categoryCodes[0]) : undefined;
     const c = chosen ?? guessed;
     const d = p ? draftFromParsed(p, { containerId, categoryId: c?.id ?? null, categoryPath: c?.path ?? null }) : { ...draftFromParsed({ params: {}, textParams: {}, packages: [], quantity: null, categoryCodes: [], text: [] } as never, { containerId, categoryId: null, categoryPath: null }) };
-    d.name = typedName(line, chosen?.name ?? null); // a tapped category is a choice and joins the name; the parser's guess does not
+    d.name = typedName(line); // the name is what was typed; a tapped category is the item's category, not part of its name
     d.nameAuto = false;
     d.typedText = line;
     d.description = null;
@@ -89,6 +99,7 @@ export default function ManualScreen() {
     if (!d) { setSaving(false); return; }
     const line = text.trim();
     setSaving(false);
+    rememberLastAdded(d.name, d.categoryId ?? null); // straight away, so the next line can start from it before the save has come back
     void save(d, { print: false, sizeId: null });
     if (mode === 'new') {
       // same container and chosen category, next number in the sequence pre-typed
@@ -104,6 +115,20 @@ export default function ManualScreen() {
 
   const canSave = text.trim().length > 0 && !saving;
 
+  // the two shortcuts above the line: both fill it in and leave the cursor there, so it can be edited
+  const editLine = () => requestAnimationFrame(() => inputRef.current?.focus());
+  const useCategoryName = () => {
+    if (chosen) { setText(chosen.name); editLine(); return; }
+    pickCategory((c) => { setChosen(c); setText(c.name); });
+  };
+  const useLast = () => {
+    if (!last) return;
+    setText(last.name);
+    const c = last.categoryId ? categories.data?.find((x) => x.id === last.categoryId) : undefined;
+    if (c) setChosen(c);
+    editLine();
+  };
+
   return (
     <Screen padded={false}>
       <KeyboardAvoid>
@@ -115,6 +140,10 @@ export default function ManualScreen() {
               {saved > 0 ? <Chip small muted label={`${saved} saved`} style={{ flexShrink: 0 }} /> : null}
             </Row>
           ) : saved > 0 ? <Chip small muted label={`${saved} saved`} style={{ alignSelf: 'flex-start' }} /> : null}
+          <Row gap={space.sm}>
+            <Button small title="Use category name" icon="pricetag-outline" onPress={useCategoryName} accessibilityLabel={chosen ? `Use the category name: ${chosen.name}` : 'Choose a category and use its name'} style={{ flex: 1, minHeight: 40 }} />
+            {last ? <Button small title={last.name} icon="time-outline" onPress={useLast} accessibilityLabel={`Same as the last item: ${last.name}`} style={{ flex: 1, minHeight: 40 }} /> : null}
+          </Row>
           <Input
             ref={inputRef}
             value={text}
@@ -132,7 +161,7 @@ export default function ManualScreen() {
             <Ionicons name="pricetags-outline" size={18} color={t.accent} />
             <View style={{ flex: 1 }}>
               <Txt weight="600" numberOfLines={1}>{chosen ? chosen.name : 'Choose category'}</Txt>
-              <Txt muted size={12} numberOfLines={1}>{chosen ? `${chosen.path} · added to the name` : cat ? `optional · looks like ${cat.name}` : 'optional · search all categories'}</Txt>
+              <Txt muted size={12} numberOfLines={1}>{chosen ? chosen.path : cat ? `optional · looks like ${cat.name}` : 'optional · search all categories'}</Txt>
             </View>
             {chosen ? <IconButton name="close-circle" size={20} color={t.muted} onPress={() => setChosen(null)} /> : <Ionicons name="chevron-forward" size={16} color={t.muted} />}
           </Pressable>

@@ -2,14 +2,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { LEGACY_CATEGORIES, TAXONOMY_SEED, TAXONOMY_SEED_V1, flattenSeed } from '@inventory/shared';
+import { LEGACY_CATEGORIES, TAXONOMY_SEED, TAXONOMY_SEED_V1, TAXONOMY_SEED_V2, flattenSeed } from '@inventory/shared';
 import { openDb } from '../db/index.js';
 import { one } from '../db/index.js';
-import { createCategory, getCategory, getCategoryByCode, listCategories, seedTaxonomy, updateCategory } from '../services/categories.js';
+import { createCategory, findCategoryByPath, getCategory, getCategoryByCode, listCategories, seedTaxonomy, updateCategory } from '../services/categories.js';
 import { createContainer, containerSummary } from '../services/containers.js';
 import { composedName, createItem, getItem, updateItem } from '../services/items.js';
 import { search as searchItems } from '../services/search.js';
-import { applyTaxonomyV2 } from '../services/taxonomyV2.js';
+import { applyTaxonomyV2, applyTaxonomyV3 } from '../services/taxonomyV2.js';
+import { run } from '../db/index.js';
 import { testApp } from './helpers.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inv-tax-'));
@@ -77,7 +78,7 @@ describe('moving existing data to the regrouped category list', () => {
     expect([elbow, valve].map((x) => cat(x).code)).toEqual(['PFIT', 'VALVE']);
     expect([stepper, rail].map((x) => cat(x).code)).toEqual(['MOT', 'BRG']);
     expect(cat(ram).code).toBe('MBD');
-    expect(cat(bulb).path).toBe('Electrical / Light bulbs');
+    expect(cat(bulb).path).toBe('Lighting / Light bulbs');
   });
 
   it('renames nothing, and auto-composed names still compose the same', () => {
@@ -100,11 +101,12 @@ describe('moving existing data to the regrouped category list', () => {
   it('carries over what the user added and keeps their own categories', () => {
     expect(code('SCR').synonyms).toContain('allen');
     expect(code('SCR').param_schema.map((d) => d.key)).toContain('torque');
-    expect(getCategory(db, precision.id)!.path).toBe('Electronics / Resistors & pots / Precision resistors');
+    expect(getCategory(db, precision.id)!.path).toBe('Electronics / Resistors / Precision resistors');
     expect(getCategory(db, thermistors.id)!.path).toBe('Electronics / Thermistors');
     expect(cat(ntc).id).toBe(thermistors.id);
     expect(code('SHC').code).toBe('SCR'); // an old code still finds its new home
-    expect(getItem(db, tagged.id)!.name).toBe('Quickwire · Connectors & terminals'); // the tag follows the item
+    expect(getItem(db, tagged.id)!.name).toBe('Quickwire'); // the category tag is taken off the name; the category itself stays on the item
+    expect(cat(tagged).code).toBe('TERM');
     expect(containerSummary(db, box.id).groups.map((g) => g.label)).toContain('Quickwire');
   });
 
@@ -116,6 +118,75 @@ describe('moving existing data to the regrouped category list', () => {
     const labels = containerSummary(db, box.id).groups.map((g) => g.label);
     expect(labels).toEqual(expect.arrayContaining(['Socket head cap', 'Countersunk', 'LEDs', 'Diodes & LEDs', 'Fridge magnets']));
     expect(labels).not.toContain('Screws & bolts');
+  });
+});
+
+describe('moving from the second list to the plainer one', () => {
+  const db = openDb(path.join(dir, 'v2.db'));
+  // a database on the second list, as the live one was
+  seedTaxonomy(db, TAXONOMY_SEED_V2);
+  run(db, "INSERT INTO schema_migrations (name, applied_at) VALUES ('0008_taxonomy_v2_data', '2026-11-16T00:00:00Z')");
+  const code = (c: string) => getCategoryByCode(db, c)!;
+  const idOf = (c: string) => one<{ id: string }>(db, 'SELECT id FROM categories WHERE code = ?', c)!.id;
+  updateCategory(db, idOf('OFF'), { synonyms: [...getCategory(db, idOf('OFF'))!.synonyms, 'gridfinity bin'] });
+  const box = createContainer(db, { name: 'Box', kind: 'box' }, () => {});
+  const mk = (c: string, params: Record<string, unknown>, more: Record<string, unknown> = {}) => createItem(db, { category_id: idOf(c), params, quantity: 2, container_id: box.id, ...more });
+  const resistor = mk('RES', { resistance: '10k', package: '0603' });
+  const stat = mk('TSTAT', { hvac_type: 'room thermostat' }, { name: 'Fujitsu Thermostats' });
+  const rack = mk('CASE', {}, { name: 'Rackmount Corners' });
+  const marker = mk('OFF', { office_type: 'marker', colour: 'black' });
+  const bag = mk('OFF', { pack_type: 'grip seal bag', size: '75x100 mm' });
+  const storage = mk('OFF', {}, { name: 'Small clear plastic storage box' });
+  const tablet = mk('AV', { av_type: 'tablet' }, { name: 'Old iPad' });
+  const tagged = mk('BAT', {}, { name: 'Batteries · Batteries & chargers' });
+  const dotted = mk('WIR', {}, { name: 'Red · blue pair' });
+  const bulb = mk('BULB', { fitting: 'GU10' }, { name: 'Hue white old · Light bulbs' });
+  const before = new Map([resistor, marker, bag].map((it) => [it.id, it.name]));
+  const bulbCategory = idOf('BULB');
+
+  const result = applyTaxonomyV3(db)!;
+  const cat = (it: { id: string }) => getCategory(db, getItem(db, it.id)!.category_id!)!;
+
+  it('leaves exactly the current list, under its new names and groups', () => {
+    const seeded = flattenSeed(TAXONOMY_SEED);
+    expect(listCategories(db).map((c) => c.code).sort()).toEqual(seeded.map((r) => r.seed.code).sort());
+    for (const r of seeded) expect(code(r.seed.code)).toMatchObject({ name: r.seed.name, path: r.path.join(' / '), depth: r.depth });
+    expect(code('BULB')).toMatchObject({ id: bulbCategory, path: 'Lighting / Light bulbs' }); // the same category, so what the phone remembers about it still applies
+    expect(code('HEAT').path).toBe('Plumbing & heating / Heating & thermostats');
+    expect(result.removed).toBe(7);
+    expect(applyTaxonomyV3(db)).toBeNull(); // once only
+  });
+
+  it('moves the items of folded and split categories, and renames nothing that was composed', () => {
+    expect(cat(stat).code).toBe('HEAT');
+    expect(cat(rack).code).toBe('MBD');
+    expect(cat(marker).code).toBe('STAT');
+    expect(cat(bag).code).toBe('OFF');
+    expect(cat(storage).code).toBe('OFF');
+    expect(cat(tablet).code).toBe('PHONE');
+    expect(cat(resistor).path).toBe('Electronics / Resistors');
+    for (const [id, name] of before) expect(getItem(db, id)!.name, name).toBe(name);
+    expect(getItem(db, marker.id)!.name).toBe('Office supply marker black');
+    expect(code('TSTAT').code).toBe('HEAT'); // a retired code still finds its new home
+    expect(code('HEAT').param_schema.find((d) => d.key === 'hvac_type')!.enumValues).toEqual(expect.arrayContaining(['radiator', 'room thermostat']));
+  });
+
+  it('takes the category tag off typed names and keeps what the owner added', () => {
+    expect(getItem(db, tagged.id)!.name).toBe('Batteries');
+    expect(cat(tagged).code).toBe('BAT');
+    expect(getItem(db, bulb.id)!.name).toBe('Hue white old');
+    expect(getItem(db, dotted.id)!.name).toBe('Red · blue pair'); // not a category: left alone
+    expect(result.untagged).toBe(2);
+    expect(code('OFF').synonyms).toContain('gridfinity bin');
+    expect(code('OFF').synonyms).not.toContain('stationery');
+    expect(code('STAT').synonyms).toContain('stationery');
+    expect(searchItems(db, 'batteries').results.some((r) => r.id === tagged.id)).toBe(true);
+  });
+
+  it('still finds a category by its old name or path', () => {
+    expect(findCategoryByPath(db, 'Heating, ventilation & AC / Thermostats & controls')!.path).toBe('Plumbing & heating / Heating & thermostats');
+    expect(findCategoryByPath(db, 'Electronics / Resistors & pots')!.code).toBe('RES');
+    expect(findCategoryByPath(db, 'Graphics & expansion cards')!.code).toBe('MBD');
   });
 });
 

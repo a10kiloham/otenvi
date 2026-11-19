@@ -28,7 +28,28 @@ params the schema does not list; the schema only shapes forms, labels and search
 5. **Promote ad-hoc fields.** If you keep typing `seal: NBR` into "Other fields", the Fields tab shows it with a count;
    click *Adopt into category* to make it a first-class row in the schema.
 
-## The category list (version 2, 2026-11-16)
+## The category list (version 3, 2026-11-19)
+
+Fifteen groups, two levels deep, 76 categories: Electronics, Fasteners, Hardware, Mechanical parts, Tools, Mains wiring,
+Lighting, Batteries & power, Computers, Office, Plumbing & heating, Materials & supplies, 3D printing, Household, Unsorted.
+The owner found the second list clumsily worded and not suited to a home office and workshop.
+
+- **Plain names.** A category is one thing or two joined by "&" ("Wood screws", "Glue & sealant", "Raw materials"); no
+  lists with commas or slashes. A test checks it.
+- **A group says one theme**, because a group's name is what a container label reads when a box holds two or more kinds
+  from the same group (see "Label text follows the categories" in `docs/API.md`). "Electrical" is now Mains wiring,
+  Lighting, and Batteries & power; heating and ventilation joined Plumbing; office things have their own group, with
+  Stationery split from Packaging & storage; Phones & tablets is split from Audio & video.
+- **Built from the second list** (`keep()` in `packages/shared/src/taxonomy.ts`), so fields, choices, kinds, nouns and
+  pictograms carry over and composed names do not change. Seven little-used categories were folded into a neighbour
+  (graphics cards and cases into PC components, pipe into Pipe & fittings, thermostats into Heating & thermostats, air
+  conditioning and filters into Fans & ventilation); `LEGACY_CATEGORIES` sends their items there and keeps the old codes
+  working. Names and paths of the earlier lists still resolve (`findCategoryByPath`).
+- **Existing databases are migrated once at start-up** (`0009_taxonomy_v3_data`, the same steps as version 2 below).
+  The " · Category" tag that earlier app versions appended to a typed name is taken off at the same time (each rename
+  is in the change log): the category is recorded on the item and is no longer part of its name.
+
+## The second list (version 2, 2026-11-16), which version 3 is built from
 
 Twelve groups, two levels deep, 80 categories: Electronics, Electrical, Computer & networking, Fasteners, Mechanical,
 Tools, Plumbing, Heating, ventilation & AC, Household, Maintenance & supplies, Materials & 3D printing, Misc / unsorted.

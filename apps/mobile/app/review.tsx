@@ -9,7 +9,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Switch, View } from 'react-native';
 import { headerAction } from '@/components/HeaderAction';
 import { KeyboardAvoid } from '@/components/KeyboardAvoid';
-import { applyVariant, composeName, nextInSequence, typedName, type Category, type CategoryVariant } from '@inventory/shared';
+import { applyVariant, composeName, nextInSequence, type Category, type CategoryVariant } from '@inventory/shared';
 import { thumbUrl } from '@/api/client';
 import { imageHeaders } from '@/api/endpoints';
 import { useCategories, useCategoryForm, useContainer, useLabelSizes, useItemLabelsEnabled } from '@/api/queries';
@@ -122,7 +122,7 @@ export default function ReviewScreen() {
                 />
                 {d.nameAuto ? <Chip small label="auto" selected /> : <IconButton name="refresh" size={18} onPress={() => patchDraft({ nameAuto: true, name: '' })} />}
               </Row>
-              <Pressable onPress={() => pickCategory((c) => patchDraft((cur) => ({ categoryId: c.id, categoryPath: c.path, ...(cur.typedText && !cur.nameAuto ? { name: typedName(cur.typedText, c.name) } : {}) })))} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}>
+              <Pressable onPress={() => pickCategory((c) => patchDraft({ categoryId: c.id, categoryPath: c.path }))} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}>
                 <Ionicons name="pricetags-outline" size={14} color={t.accent} />
                 <Txt size={13} color={t.accent} numberOfLines={1} style={{ flex: 1 }}>{category?.path ?? d.categoryPath ?? 'Choose category'}</Txt>
                 <Ionicons name="chevron-forward" size={14} color={t.muted} />
