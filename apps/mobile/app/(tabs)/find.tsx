@@ -3,8 +3,8 @@
  * delete it.
  *
  * "Select" (or a long press on a row) puts tick boxes on the rows; the bar at the bottom then moves
- * everything ticked in one step. Afterwards this list is still the one in front, with the rows
- * showing where they went.
+ * or deletes everything ticked in one step (deleting asks first). Afterwards this list is still the
+ * one in front: moved rows show where they went, deleted rows are gone.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -76,7 +76,7 @@ export default function FindScreen() {
   const startSelecting = (rowId?: string) => {
     if (sel.active) return;
     if (rowId) haptic.select();
-    Keyboard.dismiss(); // it would cover the bar with the Move button
+    Keyboard.dismiss(); // it would cover the bar with the Move and Delete buttons
     closeSwipeRows();
     sel.start(rowId);
   };
@@ -85,6 +85,7 @@ export default function FindScreen() {
     const places = new Set(ticked.map(placeOf));
     moveThings({ items: ticked.map((it) => it.id), from: places.size === 1 ? [...places][0] : undefined }, { onMoved: sel.stop });
   };
+  const deleteTicked = () => del.deleteMany({ items: ticked.map((it) => ({ id: it.id, name: it.name })) }, { onDeleted: sel.stop });
   // beside the list's heading: "Select" starts select mode; in it, tick or untick everything listed
   const selectLink = !shown.length ? null : !sel.active ? (
     <LinkButton title="Select" onPress={() => startSelecting()} />
@@ -182,7 +183,7 @@ export default function FindScreen() {
           contentContainerStyle={{ paddingBottom: 40 }}
         />
       )}
-      {sel.active ? <SelectBar aboveTabs items={ticked.length} onCancel={sel.stop} onMove={moveTicked} /> : null}
+      {sel.active ? <SelectBar aboveTabs items={ticked.length} onCancel={sel.stop} onMove={moveTicked} onDelete={deleteTicked} /> : null}
     </Screen>
   );
 }

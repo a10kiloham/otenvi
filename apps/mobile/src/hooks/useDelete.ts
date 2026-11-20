@@ -3,13 +3,23 @@ import { useCallback } from 'react';
 import { Alert } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { endpoints } from '@/api/endpoints';
-import { invalidateContainers, invalidateItem } from '@/api/queries';
+import { dropFromLists, invalidateAfterDelete, invalidateContainers, invalidateItem } from '@/api/queries';
+import { deleteQuestion, deletedText, touchedByDelete } from '@/lib/delete';
 import { haptic } from '@/lib/haptics';
 import { toast } from '@/lib/toast';
 
+/** Everything ticked in a list, to be deleted together. */
+export interface DeleteManyWhat {
+  items?: Array<{ id: string; name: string }>;
+  containers?: Array<{ id: string; name: string; hasContents?: boolean }>;
+  /** the place the ticked containers are in: what is inside them moves up to it */
+  parentName?: string | null;
+}
+
 /**
- * Delete with a confirmation, shared by the swipe action and the Delete rows. An item is removed for
- * good; a container is removed and whatever is inside moves up one level (the server does that).
+ * Delete with a confirmation, shared by the swipe action, the Delete rows and the Delete button of a
+ * list in select mode. An item is removed for good; a container is removed and whatever is inside
+ * moves up one level (the server does that). Nothing is deleted before the pop-up is answered.
  */
 export function useDelete() {
   const qc = useQueryClient();
@@ -45,5 +55,33 @@ export function useDelete() {
       ]),
     [qc],
   );
-  return { deleteItem, deleteContainer };
+  /** Everything ticked, in one step (all of it or none of it); `onDeleted` runs once it has happened. */
+  const deleteMany = useCallback(
+    (what: DeleteManyWhat, opts: { onDeleted?: () => void } = {}) => {
+      const items = what.items ?? [];
+      const containers = what.containers ?? [];
+      if (!items.length && !containers.length) return;
+      const ask = deleteQuestion({ items: items.map((i) => i.name), containers, parentName: what.parentName });
+      Alert.alert(ask.title, ask.message, [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () =>
+            endpoints
+              .deleteMany({ items: items.map((i) => i.id), containers: containers.map((c) => c.id) })
+              .then((r) => {
+                haptic.success();
+                dropFromLists(qc, [...r.items, ...r.containers], { everywhere: true });
+                invalidateAfterDelete(qc, touchedByDelete(r));
+                toast(deletedText(r));
+                opts.onDeleted?.();
+              })
+              .catch((e) => toast(errorMessage(e), { kind: 'error' })), // nothing was deleted: the ticks stay, to try again
+        },
+      ]);
+    },
+    [qc],
+  );
+  return { deleteItem, deleteContainer, deleteMany };
 }

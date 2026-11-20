@@ -55,12 +55,13 @@ export function Row({ children, style, gap = space.sm, align = 'center' }: { chi
   return <View style={[{ flexDirection: 'row', alignItems: align, gap }, style]}>{children}</View>;
 }
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+/** `destructive`: an ordinary button with red wording, for a delete that still asks before it does anything; `danger`: solid red, the delete itself. */
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'destructive';
 
 export function Button({ title, icon, variant = 'secondary', loading, disabled, style, small, ...rest }: PressableProps & { title?: string; icon?: keyof typeof Ionicons.glyphMap; variant?: ButtonVariant; loading?: boolean; style?: StyleProp<ViewStyle>; small?: boolean }) {
   const t = useTheme();
   const bg = variant === 'primary' ? t.accent : variant === 'danger' ? t.danger : variant === 'ghost' ? 'transparent' : t.elevated;
-  const fg = variant === 'primary' ? t.accentText : variant === 'danger' ? '#fff' : t.text;
+  const fg = variant === 'primary' ? t.accentText : variant === 'danger' ? '#fff' : variant === 'destructive' ? t.danger : t.text;
   return (
     <Pressable
       disabled={disabled || loading}
@@ -180,10 +181,10 @@ export function SelectMark({ on }: { on: boolean }) {
 }
 
 /** A short text action, e.g. "Select" at the right of a section heading. */
-export function LinkButton({ title, onPress }: { title: string; onPress?: () => void }) {
+export function LinkButton({ title, onPress, hitSlop = 10 }: { title: string; onPress?: () => void; /** how far around the words a touch still counts */ hitSlop?: number }) {
   const t = useTheme();
   return (
-    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1, flexShrink: 0 })}>
+    <Pressable onPress={onPress} hitSlop={hitSlop} accessibilityRole="button" style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1, flexShrink: 0 })}>
       <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ color: t.accent, fontSize: 14, fontWeight: '600' }}>{title}</Text>
     </Pressable>
   );

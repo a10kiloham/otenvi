@@ -8,12 +8,12 @@
  *  - From the page of the thing itself (`leave`): that page closes and the one underneath, where it
  *    was opened from, is back in front.
  */
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigation, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { errorMessage } from '@/api/client';
-import { endpoints, type ContainerContents, type ContainerDetail } from '@/api/endpoints';
-import { invalidateAfterMove, keys } from '@/api/queries';
+import { endpoints } from '@/api/endpoints';
+import { dropFromLists, invalidateAfterMove } from '@/api/queries';
 import { haptic } from '@/lib/haptics';
 import { movedText, shortCount, touchedContainers, undoMoves, type MoveResult } from '@/lib/move';
 import { toast } from '@/lib/toast';
@@ -35,17 +35,6 @@ export interface MoveOptions {
   onMoved?: () => void;
   /** the page showing the moved thing itself: close it afterwards */
   leave?: boolean;
-}
-
-/** Take the moved rows out of the lists they were in straight away; the refetch that follows confirms it. */
-function dropMoved(qc: QueryClient, r: MoveResult) {
-  const moved = [...r.items, ...r.containers];
-  const gone = new Set(moved.map((x) => x.id));
-  for (const from of new Set(moved.map((x) => x.from))) {
-    if (!from) continue;
-    qc.setQueryData<ContainerContents>(keys.containerContents(from), (old) => old && { ...old, items: old.items.filter((i) => !gone.has(i.id)), children: old.children.filter((c) => !gone.has(c.id)), total: Math.max(0, old.total - old.items.filter((i) => gone.has(i.id)).length) });
-    qc.setQueryData<ContainerDetail>(keys.container(from), (old) => old && { ...old, summary: { ...old.summary, children: old.summary.children.filter((c) => !gone.has(c.id)) } });
-  }
 }
 
 export function useMove() {
@@ -79,7 +68,7 @@ export function useMove() {
           invalidateAfterMove(qc, [what.from, to]);
           return;
         }
-        dropMoved(qc, r);
+        dropFromLists(qc, [...r.items, ...r.containers]);
         invalidateAfterMove(qc, touchedContainers(r));
         if (!r.items.length && !r.containers.length) {
           toast(toName ? `Already in ${toName}` : 'Nothing to move');

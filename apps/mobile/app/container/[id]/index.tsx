@@ -3,7 +3,8 @@
  * it), then what is inside. Rows show a name and one muted line; swipe a row left to delete it.
  *
  * "Select" (or a long press on a row) puts tick boxes on the rows; the bar at the bottom then moves
- * everything ticked in one step. Afterwards this page is still the one in front.
+ * or deletes everything ticked in one step (deleting asks first). Afterwards this page is still the
+ * one in front.
  */
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -106,6 +107,12 @@ export default function ContainerScreen() {
     sel.start(rowId);
   };
   const moveTicked = () => moveThings({ items: tickedItems.map((x) => x.id), containers: tickedKids.map((x) => x.id), from: k.id }, { onMoved: sel.stop });
+  // deleting them asks first; what is inside a ticked container is not deleted, it moves up to this one
+  const deleteTicked = () =>
+    del.deleteMany(
+      { items: tickedItems.map((x) => ({ id: x.id, name: x.name })), containers: tickedKids.map((ch) => ({ id: ch.id, name: ch.name, hasContents: ch.item_count > 0 || (ch.contents?.length ?? 0) > 0 })), parentName: k.name },
+      { onDeleted: sel.stop },
+    );
   // at the right of a list's heading: "Select" starts select mode; in it, tick or untick that whole list
   const selectLink = (ids: string[], tickedCount: number) => {
     if (!sel.active) return <LinkButton title="Select" onPress={() => sel.start()} />;
@@ -194,7 +201,7 @@ export default function ContainerScreen() {
           </Group>
         </Section>
       </ScrollView>
-      {sel.active ? <SelectBar items={tickedItems.length} containers={tickedKids.length} onCancel={sel.stop} onMove={moveTicked} /> : null}
+      {sel.active ? <SelectBar items={tickedItems.length} containers={tickedKids.length} onCancel={sel.stop} onMove={moveTicked} onDelete={deleteTicked} /> : null}
       <PrintSheet visible={print} onClose={() => setPrint(false)} target={{ kind: 'container', id: k.id }} defaultSizeId={k.label_size_id ?? sizeId} />
       <ItemsFromPhotoSheet containerId={k.id} containerName={k.name} uris={scanUris} onClose={() => { setScanUris(null); void contents.refetch(); }} />
     </Screen>

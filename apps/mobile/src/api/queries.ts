@@ -2,8 +2,8 @@
  * TanStack Query hooks. Query keys are namespaced so invalidation after mutations is simple.
  */
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { Container, Item } from '@inventory/shared';
-import { endpoints } from './endpoints';
+import type { Container, Item, SearchResponse } from '@inventory/shared';
+import { endpoints, type ContainerContents, type ContainerDetail } from './endpoints';
 import { ApiError } from './client';
 
 export const keys = {
@@ -117,6 +117,34 @@ export function invalidateAfterMove(qc: QueryClient, containerIds: Array<string 
   qc.invalidateQueries({ queryKey: ['search'] });
   qc.invalidateQueries({ queryKey: keys.recentItems });
   invalidateContainers(qc, containerIds);
+}
+
+/**
+ * Take rows out of the lists that showed them straight away, after they were moved or deleted; the
+ * refetch that follows confirms it. `everywhere`: the things no longer exist, so they also leave the
+ * search results and the list of recently added items (a moved thing stays there, in its new place).
+ */
+export function dropFromLists(qc: QueryClient, rows: Array<{ id: string; from: string | null }>, opts: { everywhere?: boolean } = {}) {
+  const gone = new Set(rows.map((x) => x.id));
+  if (!gone.size) return;
+  for (const from of new Set(rows.map((x) => x.from))) {
+    if (!from) continue;
+    qc.setQueryData<ContainerContents>(keys.containerContents(from), (old) => old && { ...old, items: old.items.filter((i) => !gone.has(i.id)), children: old.children.filter((c) => !gone.has(c.id)), total: Math.max(0, old.total - old.items.filter((i) => gone.has(i.id)).length) });
+    qc.setQueryData<ContainerDetail>(keys.container(from), (old) => old && { ...old, summary: { ...old.summary, children: old.summary.children.filter((c) => !gone.has(c.id)) } });
+  }
+  if (!opts.everywhere) return;
+  qc.setQueriesData<SearchResponse>({ queryKey: ['search'] }, (old) => {
+    if (!old?.results) return old;
+    const results = old.results.filter((r) => !gone.has(r.id));
+    return results.length === old.results.length ? old : { ...old, results, total: Math.max(0, old.total - (old.results.length - results.length)) };
+  });
+  qc.setQueryData<{ items: Item[]; total: number }>(keys.recentItems, (old) => old && { ...old, items: old.items.filter((i) => !gone.has(i.id)) });
+}
+
+/** After things were deleted: every list, page and search result that showed them. */
+export function invalidateAfterDelete(qc: QueryClient, containerIds: Array<string | null | undefined>) {
+  invalidateAfterMove(qc, containerIds); // what was inside a deleted container moved up: the same lists changed
+  qc.invalidateQueries({ queryKey: keys.categories }); // item counts beside the categories
 }
 
 /** Optimistic quantity change. */

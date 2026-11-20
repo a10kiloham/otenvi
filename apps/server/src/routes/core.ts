@@ -7,6 +7,8 @@ import { getItemByCode, getItem, hydrateItem, moveItem } from '../services/items
 import { getContainerByCode, getContainer, moveContainer } from '../services/containers.js';
 import { listEvents } from '../services/events.js';
 import { moveMany } from '../services/move.js';
+import { deleteMany } from '../services/deleteMany.js';
+import { deleteOwnerPhotos } from '../services/photos.js';
 import { one, run } from '../db/index.js';
 import { notFound, badRequest } from '../lib/errors.js';
 import { reindexItemsInContainers } from '../services/items.js';
@@ -70,6 +72,16 @@ export const coreRoutes: Plugin = async (app, { ctx }) => {
     const ids = z.array(z.string()).max(1000).optional();
     const b = z.object({ to: z.string().nullable(), items: ids, containers: ids }).parse(req.body ?? {});
     return moveMany(db, b, (cids) => reindexItemsInContainers(db, cids));
+  });
+
+  // several items and/or containers deleted in a single step (the phone's select-and-delete)
+  app.post('/api/delete', async (req) => {
+    const ids = z.array(z.string()).max(1000).optional();
+    const b = z.object({ items: ids, containers: ids }).parse(req.body ?? {});
+    const r = deleteMany(db, b, (cids) => reindexItemsInContainers(db, cids));
+    // files go only once the rows are really gone (a refused request must leave the photos alone)
+    for (const c of r.containers) deleteOwnerPhotos(ctx, 'container', c.id);
+    return r;
   });
 
   app.post('/api/events/:id/undo', async (req) => {

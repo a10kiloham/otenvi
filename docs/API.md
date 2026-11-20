@@ -45,6 +45,14 @@ Types live in `packages/shared/src/types.ts` — **treat that file as the source
 | `GET /api/containers/:id/contents?subtree=1&sort=` | `{container, crumbs, children, items, total}` |
 | `GET /api/containers/:id/summary` | `{children, groups, item_count, subtree_item_count}` — used for container label contents |
 
+## Several things at once
+Both take any mix of item ids and container ids (up to 1000 of each) and do all of it or none of it. They are what the phone's select mode calls.
+
+| Route | Notes |
+|---|---|
+| `POST /api/move` `{to, items?, containers?}` | `to: null` takes things out of every container. Returns `{to, items: [{id, from}], containers: [{id, from}], unchanged, recoded}`; sending each `from` back as `to` undoes it. |
+| `POST /api/delete` `{items?, containers?}` | Each thing is deleted as it would be on its own: an item for good, a container with its contents moved up to the place it was in (nothing inside is deleted unless it was listed too). Returns `{items: [{id, from}], containers: [{id, from}], missing}`; `missing` counts ids that were already gone. There is no undo: each deletion is an `item.deleted` (with a snapshot of the item) or `container.deleted` event. |
+
 ## Taxonomy & fields
 | Route | Notes |
 |---|---|

@@ -19,6 +19,7 @@ import type {
   SettingPublic,
 } from '@inventory/shared';
 import { api, authHeaders, baseUrl } from './client';
+import type { DeleteResult } from '@/lib/delete';
 import type { MoveResult } from '@/lib/move';
 
 export interface Health {
@@ -143,6 +144,8 @@ export const endpoints = {
   deleteItem: (id: string) => api<{ ok: boolean }>(`/api/items/${id}`, { method: 'DELETE' }),
   /** any mix of items and containers into one place (`to: null`: not inside anything), all or nothing */
   moveMany: (body: { to: string | null; items?: string[]; containers?: string[] }) => api<MoveResult>('/api/move', { method: 'POST', body }),
+  /** any mix of items and containers deleted in one step, all or nothing; what is inside a deleted container moves up to where it was */
+  deleteMany: (body: { items?: string[]; containers?: string[] }) => api<DeleteResult>('/api/delete', { method: 'POST', body }),
   moveItem: (id: string, container_id: string | null) => api<Item>(`/api/items/${id}/move`, { method: 'POST', body: { container_id } }),
   quantity: (id: string, body: { delta?: number; set?: number }) => api<Item>(`/api/items/${id}/quantity`, { method: 'POST', body }),
   duplicateItem: (id: string, body: { clear_primary?: boolean; quantity?: number }) => api<Item>(`/api/items/${id}/duplicate`, { method: 'POST', body }),
