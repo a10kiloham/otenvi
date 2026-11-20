@@ -27,6 +27,13 @@ describe('saying what moved', () => {
     expect(movedText(moved({ to: null, items: [{ id: 'i1', from: 'a' }] }), '')).toBe('Moved to no container');
     expect(movedText(moved({ to: null, containers: [{ id: 'a', from: 'shelf' }] }), '')).toBe('Moved to the top level');
   });
+  it('says what a moved container is called now, when its identifier changed with the place', () => {
+    const one = moved({ containers: [{ id: 'a', from: 'stairs' }], recoded: [{ id: 'a', from: 'US-B006', to: 'RL-B004' }, { id: 'tray', from: 'US-T001', to: 'RL-T001' }] });
+    expect(movedText(one, 'Rack Left')).toBe('Moved to Rack Left. It is now RL-B004');
+    const two = moved({ containers: [{ id: 'a', from: 'stairs' }, { id: 'b', from: 'stairs' }], recoded: [{ id: 'a', from: 'US-B006', to: 'RL-B004' }] });
+    expect(movedText(two, 'Rack Left')).toBe('2 containers moved to Rack Left. 1 identifier changed');
+    expect(movedText(moved({ containers: [{ id: 'a', from: 'stairs' }], recoded: [] }), 'Rack Left')).toBe('Moved to Rack Left');
+  });
 });
 
 describe('putting things back', () => {

@@ -3,7 +3,7 @@ import { one, run } from '../db/index.js';
 import { seedTaxonomy } from './categories.js';
 import { createContainer, upsertKind } from './containers.js';
 import { CONTAINER_KIND_SEED, applyLabelsV3Data, seedLabelSizes } from './labelSizes.js';
-import { applyContainerCodesV4 } from './containerCodes.js';
+import { applyContainerCodesFollowPlace, applyContainerCodesV4 } from './containerCodes.js';
 import { seedPrinters } from './printers.js';
 import { reindexItemsInContainers } from './items.js';
 import { applyTaxonomyV2, applyTaxonomyV3 } from './taxonomyV2.js';
@@ -17,6 +17,7 @@ export function seedBase(ctx: Ctx): { categories: number } {
   KINDS.forEach(([name, size, icon], i) => { if (!one(db, 'SELECT id FROM container_kinds WHERE id = ?', name)) upsertKind(db, { id: name, name, default_label_size_id: size, icon, sort_order: i * 10 }); });
   applyLabelsV3Data(db);
   applyContainerCodesV4(db);
+  applyContainerCodesFollowPlace(db);
   // existing data moves to the current category list before any missing defaults are added
   const fromFirstList = applyTaxonomyV2(db);
   applyTaxonomyV3(db, { alreadyCurrent: !!fromFirstList && fromFirstList.moved + fromFirstList.removed > 0 });

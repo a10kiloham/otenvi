@@ -1,4 +1,4 @@
-import { matchVariant, newId } from '@inventory/shared';
+import { codeKindLetter, codeZone, isContainerCode, matchVariant, newId } from '@inventory/shared';
 import type { CategoryVariant, Container, ContainerCrumb, ContainerKind } from '@inventory/shared';
 import { all, one, run } from '../db/index.js';
 import type { DB } from '../db/index.js';
@@ -39,6 +39,44 @@ export function zoneForCode(db: DB, parentId: string | null | undefined, ownZone
     pid = r.parent_id;
   }
   return parentId ? null : (ownZone ?? null);
+}
+
+export interface Recoded { id: string; from: string; to: string }
+
+/**
+ * A container's code says where it is and what it is: the zone of the place it is in, then the letter
+ * of its kind (`US-B001`, a box under the stairs). So the code has to follow the container: after a
+ * move, or when a zone code or a kind is changed, this brings the codes of the container and of
+ * everything inside it back in line.
+ *
+ *  - The old code is never lost: it stays in `short_codes`, so a label already printed still scans and
+ *    typing the old code still finds the container.
+ *  - A code the container has had before in that zone is used again rather than a new number issued,
+ *    so moving a box back (or undoing a move) gives it its old identifier and its old label is right again.
+ *  - The printed label shows the code, so a container whose code changed counts as not printed. What
+ *    was printed is remembered (`extra.label_was`), and comes back with the code it was printed for.
+ */
+export function alignContainerCodes(db: DB, rootId: string): Recoded[] {
+  const out: Recoded[] = [];
+  for (const id of containerSubtreeIds(db, rootId)) {
+    const c = one<{ id: string; parent_id: string | null; kind: string; zone_code: string | null; short_code: string; label_printed_at: string | null; extra: string }>(db, 'SELECT id, parent_id, kind, zone_code, short_code, label_printed_at, extra FROM containers WHERE id = ?', id);
+    if (!c || !isContainerCode(c.short_code)) continue;
+    const zone = zoneForCode(db, c.parent_id, c.zone_code);
+    const prefix = `${codeZone(zone)}-${codeKindLetter(c.kind)}`;
+    const fits = (code: string) => code.startsWith(prefix) && /^\d+$/.test(code.slice(prefix.length));
+    if (fits(c.short_code)) continue;
+    const had = all<{ code: string }>(db, "SELECT code FROM short_codes WHERE kind = 'container' AND target_id = ? ORDER BY issued_at DESC, rowid DESC", id).map((r) => r.code).find(fits);
+    const code = had ?? issueContainerCode(db, id, zone, c.kind);
+    const extra = parseJson<Record<string, any>>(c.extra, {});
+    let printed: string | null = null;
+    if (extra.label_was?.code === code) { printed = extra.label_was.at ?? null; delete extra.label_was; } // back to the code its label was printed for
+    else if (c.label_printed_at) extra.label_was = { code: c.short_code, at: c.label_printed_at };
+    run(db, 'UPDATE containers SET short_code = ?, label_printed_at = ?, extra = ?, updated_at = ? WHERE id = ?', code, printed, j(extra), nowIso(), id);
+    reindexContainerFts(db, id);
+    logEvent(db, 'container.recoded', 'container', id, { from: c.short_code, to: code });
+    out.push({ id, from: c.short_code, to: code });
+  }
+  return out;
 }
 
 export function listContainers(db: DB, opts: { parent_id?: string | null; withCounts?: boolean } = {}): Container[] {
@@ -139,6 +177,9 @@ export function updateContainer(db: DB, id: string, patch: Partial<ContainerInpu
     patch.label_size_id === undefined ? c.label_size_id : patch.label_size_id, patch.zone_code === undefined ? c.zone_code : (patch.zone_code?.toUpperCase() || null), j(patch.tags ?? c.tags), j({ ...c.extra, ...(patch.extra ?? {}) }), nowIso(), id);
   if (patch.name && patch.name.trim() !== c.name) rematerialise(db, id, reindexItems);
   else reindexContainerFts(db, id);
+  // a new zone code changes the prefix of everything coded from it; a new kind changes this container's own letter
+  const now = getContainer(db, id)!;
+  if ((now.zone_code ?? null) !== (c.zone_code ?? null) || now.kind !== c.kind) alignContainerCodes(db, id);
   logEvent(db, 'container.updated', 'container', id, { fields: Object.keys(patch) });
   return getContainer(db, id)!;
 }
@@ -154,6 +195,7 @@ export function moveContainer(db: DB, id: string, newParentId: string | null, re
     run(db, 'UPDATE containers SET parent_id = ?, name = ?, kind = ?, updated_at = ? WHERE id = ?', newParentId, (extraPatch.name?.trim() || c.name) as string, (extraPatch.kind ?? c.kind) as string, nowIso(), id);
     rematerialise(db, id, reindexItems);
     logEvent(db, 'container.moved', 'container', id, { from: c.parent_id, to: newParentId, name: c.name });
+    alignContainerCodes(db, id); // its code starts with the zone of the place it is in now
   });
   tx();
   return getContainer(db, id)!;

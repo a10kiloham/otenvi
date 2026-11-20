@@ -12,6 +12,8 @@ export interface MoveResult {
   items: Array<{ id: string; from: string | null }>;
   containers: Array<{ id: string; from: string | null }>;
   unchanged: number;
+  /** containers whose identifier changed with the move: it starts with the code of the place they are in */
+  recoded?: Array<{ id: string; from: string; to: string }>;
 }
 
 /** "3 items", "1 container", "3 items and 1 container". */
@@ -25,11 +27,18 @@ export function shortCount(items: number, containers: number): string {
   return items && containers ? `${items + containers} things` : countLabel(items, containers);
 }
 
-/** What the toast says once a move has happened. */
+/**
+ * What the toast says once a move has happened. A container's identifier starts with the code of the
+ * place it is in, so it changes with the move: the toast says what it is now (its label needs reprinting).
+ */
 export function movedText(r: MoveResult, destName: string): string {
   const n = r.items.length + r.containers.length;
   const where = destName || (r.items.length ? 'no container' : 'the top level');
-  return n === 1 ? `Moved to ${where}` : `${countLabel(r.items.length, r.containers.length)} moved to ${where}`;
+  const text = n === 1 ? `Moved to ${where}` : `${countLabel(r.items.length, r.containers.length)} moved to ${where}`;
+  const recoded = r.recoded ?? [];
+  if (!recoded.length) return text;
+  const only = n === 1 && r.containers.length === 1 ? recoded.find((x) => x.id === r.containers[0]!.id) : undefined;
+  return only ? `${text}. It is now ${only.to}` : `${text}. ${recoded.length === 1 ? '1 identifier' : `${recoded.length} identifiers`} changed`;
 }
 
 /** The calls that put everything back: one for each place things came from. */

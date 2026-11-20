@@ -141,3 +141,19 @@ without a category, or in "Unsorted", belong to none. The model that writes the 
 given the themes and told to lead with them ("Fasteners: M3 to M6 socket screws, nyloc nuts, washers"), using the theme
 names as given. Without a written text the plain list puts the themes of two or more things ahead of the item names.
 Raising `SUMMARY_VERSION` makes every stored text stale so the sweeper writes it again.
+
+## A container's code follows the place it is in (2026-11-20)
+
+A structured code is `<zone>-<kind letter><NNN>`, the zone being the nearest ancestor's zone code (`US-B001`: a box
+under the stairs). The code used to be given at creation and never again, so a box moved from under the stairs to
+Rack Left stayed `US-`. Now `alignContainerCodes` (`services/containers.ts`) runs after every move, and when a zone code
+or a kind is changed, over the container and everything inside it:
+
+- A container whose prefix no longer fits gets a code with the right one. A code it has had before in that zone is used
+  again (moving back, or Undo, restores the old identifier); otherwise the next free number is issued.
+- The old code stays in `short_codes`: a printed label still scans and `GET /api/resolve/<old code>` still finds it.
+- The label shows the code, so `label_printed_at` is cleared when the code changes (the container shows as not printed
+  and is in the print queue again). What was printed is kept in `extra.label_was` and restored if the code returns to
+  the one the label was printed for; printing a label clears it.
+- Each change is a `container.recoded` event. `POST /api/move` returns them as `recoded: [{ id, from, to }]`.
+- Existing containers were brought in line once at start-up (`0010_container_codes_follow_place`).

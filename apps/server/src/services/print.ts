@@ -150,6 +150,7 @@ export async function printTargets(ctx: Ctx, req: PrintRequest, onProgress?: (p:
           const table = l.target.kind === 'item' ? 'items' : 'containers';
           const realId = one<{ id: string }>(ctx.db, `SELECT id FROM ${table} WHERE id = ? OR short_code = ?`, l.target.id, l.target.id)?.id ?? l.target.id;
           run(ctx.db, `UPDATE ${table} SET label_printed_at = ? WHERE id = ?`, now, realId);
+          if (table === 'containers') run(ctx.db, "UPDATE containers SET extra = json_remove(extra, '$.label_was') WHERE id = ?", realId); // the label for an earlier code is no longer the one on it
           logEvent(ctx.db, 'label.printed', l.target.kind, realId, { printer_id: printer.id, printer: printer.name, size: l.b.labelSize.name, design: l.b.design.id, copies, job_id: ids[i] });
         }
       });
