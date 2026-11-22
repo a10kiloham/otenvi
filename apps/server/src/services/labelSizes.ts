@@ -1,4 +1,4 @@
-import { BUILTIN_LABEL_SIZES, dotsFor, newId } from '@inventory/shared';
+import { BUILTIN_LABEL_SIZES, builtinSortOrder, dotsFor, newId } from '@inventory/shared';
 import type { LabelSize } from '@inventory/shared';
 import { all, one, run } from '../db/index.js';
 import type { DB } from '../db/index.js';
@@ -30,11 +30,13 @@ export function deleteLabelSize(db: DB, id: string): void {
   if (!s) throw notFound('Label size not found');
   run(db, 'DELETE FROM label_sizes WHERE id = ?', s.id);
 }
+/** Adds the built-in sizes a database does not have yet (a size added in a later version appears on the next start). */
 export function seedLabelSizes(db: DB): void {
-  BUILTIN_LABEL_SIZES.forEach((s, i) => {
-    if (getLabelSize(db, s.id)) return;
-    run(db, 'INSERT INTO label_sizes (id, name, width_in, height_in, width_dots, height_dots, variant, is_builtin, sort_order, orientation, hidden) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)', s.id, s.name, s.width_in, s.height_in, dotsFor(s.width_in), dotsFor(s.height_in), s.variant, i * 10, s.orientation ?? 'portrait', s.hidden ? 1 : 0);
-  });
+  for (const s of BUILTIN_LABEL_SIZES) {
+    // by id only: a size the user made with the same name must not hide a built-in
+    if (one(db, 'SELECT id FROM label_sizes WHERE id = ?', s.id)) continue;
+    run(db, 'INSERT INTO label_sizes (id, name, width_in, height_in, width_dots, height_dots, variant, is_builtin, sort_order, orientation, hidden) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)', s.id, s.name, s.width_in, s.height_in, dotsFor(s.width_in), dotsFor(s.height_in), s.variant, builtinSortOrder(s.id), s.orientation ?? 'portrait', s.hidden ? 1 : 0);
+  }
 }
 
 /** Container kinds and their default label size after milestone 3b (building, room, container first). */
@@ -56,7 +58,7 @@ export function applyLabelsV3Data(db: DB): boolean {
   if (one(db, 'SELECT name FROM schema_migrations WHERE name = ?', marker)) return false;
   const tx = db.transaction(() => {
     for (const s of BUILTIN_LABEL_SIZES) run(db, 'UPDATE label_sizes SET hidden = ?, orientation = ? WHERE id = ? AND is_builtin = 1', s.hidden ? 1 : 0, s.orientation ?? 'portrait', s.id);
-    BUILTIN_LABEL_SIZES.forEach((s, i) => run(db, 'UPDATE label_sizes SET sort_order = ? WHERE id = ? AND is_builtin = 1', i * 10, s.id));
+    for (const s of BUILTIN_LABEL_SIZES) run(db, 'UPDATE label_sizes SET sort_order = ? WHERE id = ? AND is_builtin = 1', builtinSortOrder(s.id), s.id);
     CONTAINER_KIND_SEED.forEach(([name, size, icon], i) => {
       const existing = one<{ id: string; icon: string | null }>(db, 'SELECT id, icon FROM container_kinds WHERE id = ? OR name = ?', name, name);
       if (existing) run(db, 'UPDATE container_kinds SET default_label_size_id = ?, sort_order = ? WHERE id = ?', size, i * 10, existing.id);

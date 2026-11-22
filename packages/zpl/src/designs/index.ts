@@ -6,12 +6,13 @@ import { item1x05 } from './item-1x05.js';
 import { containerMini } from './container-mini.js';
 import { container4x2 } from './container-4x2.js';
 import { container3x3 } from './container-3x3.js';
+import { containerQuarter } from './container-quarter.js';
 import { container4x6 } from './container-4x6.js';
 import { container4x6l } from './container-4x6l.js';
 import { shelf4x1 } from './shelf-4x1.js';
 
 export type DesignFn = (fields: LabelFields, size: Size) => Primitive[];
-export type Variant = 'item' | 'container-small' | 'container-large' | 'shelf' | 'compartment' | 'auto';
+export type Variant = 'item' | 'container-small' | 'container-large' | 'container-quarter' | 'shelf' | 'compartment' | 'auto';
 
 export interface Design {
   id: string;
@@ -29,6 +30,7 @@ export const designs: Record<string, Design> = {
   'container-mini': { id: 'container-mini', kind: 'container', label: 'Container mini (bag/reel/envelope)', nominal: { w: 300, h: 300 }, build: containerMini },
   'container-4x2': { id: 'container-4x2', kind: 'container', label: 'Container 4x2', nominal: { w: 1200, h: 600 }, build: container4x2 },
   'container-3x3': { id: 'container-3x3', kind: 'container', label: 'Container 3x3 box', nominal: { w: 900, h: 900 }, build: container3x3 },
+  'container-quarter': { id: 'container-quarter', kind: 'container', label: 'Container quarter of a 3x3', nominal: { w: 900, h: 900 }, build: containerQuarter },
   'container-4x6': { id: 'container-4x6', kind: 'container', label: 'Container 4x6 portrait', nominal: { w: 1200, h: 1800 }, build: container4x6 },
   'container-4x6l': { id: 'container-4x6l', kind: 'container', label: 'Container 4x6 landscape', nominal: { w: 1800, h: 1200 }, build: container4x6l },
   'shelf-4x1': { id: 'shelf-4x1', kind: 'container', label: 'Shelf strip 4x1', nominal: { w: 1200, h: 300 }, build: shelf4x1 },
@@ -51,6 +53,7 @@ export function chooseDesign(size: SizeLike, kind: 'item' | 'container'): Design
     return designs['item-1x1'];
   }
   if (v === 'shelf') return designs['shelf-4x1'];
+  if (v === 'container-quarter') return designs['container-quarter'];
   if (v === 'container-large') return aspect > 1 ? designs['container-4x6l'] : designs['container-4x6'];
   if (v === 'container-small') return aspect >= 1.6 ? designs['container-4x2'] : designs['container-3x3'];
   if (v === 'item' || v === 'compartment' || areaIn <= 2.5) return designs['container-mini'];

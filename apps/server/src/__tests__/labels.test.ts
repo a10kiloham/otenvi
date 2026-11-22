@@ -4,6 +4,7 @@ import { testApp } from './helpers.js';
 import { lintZpl } from '@inventory/zpl';
 import { setSetting } from '../services/settings.js';
 import { parseHostStatus, sendZpl } from '../services/print.js';
+import { seedLabelSizes } from '../services/labelSizes.js';
 
 let t: Awaited<ReturnType<typeof testApp>>;
 /** fake Zebra: records every connection's bytes, answers ~HS, closes when the client ends */
@@ -75,9 +76,9 @@ describe('label fields and rendering', () => {
     expect((await t.api('GET', `/api/labels/container/${S.crate.id}/fields`)).body.fields.header_text).toBe('WORKSHOP');
     setSetting(t.ctx, 'label_show_header', '0');
   });
-  it('offers exactly 4x6, 4x6 landscape and 3x3; hidden built-ins stay in the full list and can be unhidden', async () => {
+  it('offers exactly 4x6, 4x6 landscape, 3x3 and Quarter 3x3; hidden built-ins stay in the full list and can be unhidden', async () => {
     const offered = (await t.api('GET', '/api/label-sizes?offered=1')).body;
-    expect(offered.map((z: any) => z.id)).toEqual(['ls_4x6', 'ls_4x6l', 'ls_3x3']);
+    expect(offered.map((z: any) => z.id)).toEqual(['ls_4x6', 'ls_4x6l', 'ls_3x3', 'ls_3x3q']);
     expect(offered.find((z: any) => z.id === 'ls_4x6l')).toMatchObject({ orientation: 'landscape', width_dots: 1200, height_dots: 1800, hidden: 0 });
     const all = (await t.api('GET', '/api/label-sizes')).body;
     expect(all.find((z: any) => z.id === 'ls_1x1')).toMatchObject({ hidden: 1, orientation: 'portrait' });
@@ -89,7 +90,7 @@ describe('label fields and rendering', () => {
     expect(kinds.slice(0, 3).map((k: any) => k.id)).toEqual(['building', 'room', 'container']);
     const by = Object.fromEntries(kinds.map((k: any) => [k.id, k.default_label_size_id]));
     expect(by).toMatchObject({ building: 'ls_4x6', room: 'ls_4x6', container: 'ls_3x3', box: 'ls_3x3', crate: 'ls_3x3', drawer: 'ls_3x3', shelf: 'ls_4x6', cabinet: 'ls_4x6' });
-    expect((await t.api('GET', '/api/labels/designs')).body.sizes.map((z: any) => z.id)).toEqual(['ls_4x6', 'ls_4x6l', 'ls_3x3']);
+    expect((await t.api('GET', '/api/labels/designs')).body.sizes.map((z: any) => z.id)).toEqual(['ls_4x6', 'ls_4x6l', 'ls_3x3', 'ls_3x3q']);
   });
   it('resolves sizes: explicit → container label_size_id → kind default → 3x3; items use the default setting', async () => {
     expect((await t.api('GET', `/api/labels/container/${S.crate.id}/fields?size=4x6`)).body.design).toBe('container-4x6');
@@ -105,6 +106,36 @@ describe('label fields and rendering', () => {
     expect((await t.api('GET', `/api/labels/item/${S.screw.id}/fields`)).body.design).toBe('item-2x1');
     setSetting(t.ctx, 'default_item_label_size_id', 'ls_1x1');
     expect((await t.api('GET', `/api/labels/item/${S.screw.id}/fields?size=nope`)).status).toBe(400);
+  });
+  it('Quarter 3x3: the 3x3 media with only its top-left quarter printed, between 3x3 and the hidden sizes', async () => {
+    const q = (await t.api('GET', '/api/label-sizes')).body.find((z: any) => z.id === 'ls_3x3q');
+    expect(q).toMatchObject({ name: 'Quarter 3x3', width_dots: 900, height_dots: 900, variant: 'container-quarter', orientation: 'portrait', hidden: 0, is_builtin: 1, sort_order: 25 });
+    const r = await t.api('GET', `/api/labels/container/${S.crate.id}/fields?size=ls_3x3q`);
+    expect(r.body.size.name).toBe('Quarter 3x3');
+    expect(r.body.design).toBe('container-quarter');
+    expect(r.body.problems).toEqual([]);
+    expect((await t.api('GET', `/api/labels/container/${S.crate.id}/fields?size=Quarter 3x3`)).body.design).toBe('container-quarter'); // by name too
+    const zpl = String((await t.api('GET', `/api/labels/container/${S.crate.id}.zpl?size=ls_3x3q`)).body);
+    expect(zpl).toContain('^PW900');
+    expect(zpl).toContain('^LL900');
+    expect(zpl).toContain('C5');
+    expect(lintZpl(zpl, { size: { w: 900, h: 900 } }).errors).toEqual([]);
+    // a container can keep it as its own size
+    await t.api('PATCH', `/api/containers/${S.bag.id}`, { label_size_id: 'ls_3x3q' });
+    expect((await t.api('GET', `/api/labels/container/${S.bag.id}/fields`)).body.design).toBe('container-quarter');
+    await t.api('PATCH', `/api/containers/${S.bag.id}`, { label_size_id: null });
+  });
+  it('a database from before Quarter 3x3 gets the size at the next start, after 3x3, without touching the other rows', async () => {
+    const db = t.ctx.db;
+    db.prepare("DELETE FROM label_sizes WHERE id = 'ls_3x3q'").run();
+    db.prepare("UPDATE label_sizes SET name = 'Square', sort_order = 5 WHERE id = 'ls_3x3'").run(); // an edit the user made
+    seedLabelSizes(db);
+    seedLabelSizes(db); // and nothing more the second time
+    const rows = db.prepare('SELECT id, name, sort_order FROM label_sizes ORDER BY sort_order').all() as Array<{ id: string; name: string; sort_order: number }>;
+    expect(rows.filter((x) => x.id === 'ls_3x3q')).toEqual([{ id: 'ls_3x3q', name: 'Quarter 3x3', sort_order: 25 }]);
+    expect(rows.find((x) => x.id === 'ls_3x3')).toMatchObject({ name: 'Square', sort_order: 5 });
+    db.prepare("UPDATE label_sizes SET name = '3x3', sort_order = 20 WHERE id = 'ls_3x3'").run();
+    expect((await t.api('GET', '/api/label-sizes?offered=1')).body.map((z: any) => z.id)).toEqual(['ls_4x6', 'ls_4x6l', 'ls_3x3', 'ls_3x3q']);
   });
   it('serves lint-clean ZPL and an SVG preview', async () => {
     const z = await t.api('GET', `/api/labels/item/${S.screw.id}.zpl?size=2x1`);
@@ -133,7 +164,7 @@ describe('label fields and rendering', () => {
     const d = await t.api('GET', '/api/labels/designs');
     expect(d.body.designs.map((x: any) => x.id)).toContain('item-2x1');
     expect(d.body.pictograms.some((p: any) => p.name === 'screw-cap')).toBe(true);
-    expect(d.body.sizes.length).toBe(3); // offered sizes only
+    expect(d.body.sizes.length).toBe(4); // offered sizes only
     const g = await t.api('GET', '/api/labels/gallery.svg?pictogram=screw-cap&params=thread%3DM3%2Clength%3D0.01%2Cdrive%3Dhex%20socket&size=300');
     expect(g.status).toBe(200);
     expect(String(g.body)).toContain('<svg');
@@ -252,6 +283,23 @@ describe('printing against a fake printer', () => {
     expect(mm.status).toBe(409);
     expect(mm.body.requested.name).toBe('3x3');
     await t.api('DELETE', `/api/printers/${pr.id}`);
+  });
+  it('Quarter 3x3 prints on the printer loaded with 3x3 (same roll), and is a mismatch on the 4x6 printer', async () => {
+    const small = (await t.api('POST', '/api/printers', { name: 'Small', host: '127.0.0.1', port: fake.port, loaded_label_size_id: 'ls_3x3' })).body;
+    const big = (await t.api('POST', '/api/printers', { name: 'Big', host: '127.0.0.1', port: fake.port, loaded_label_size_id: 'ls_4x6' })).body;
+    await new Promise((res) => setTimeout(res, 50));
+    const r = await t.api('POST', '/api/print', { targets: [{ kind: 'container', id: S.bag.id }], printer_id: small.id, size_id: 'ls_3x3q' });
+    expect(r.status).toBe(200);
+    expect(r.body.media_mismatch).toBe(false);
+    await new Promise((res) => setTimeout(res, 50));
+    const zpl = fake.connections.filter((c) => c.includes('^XA')).pop()!; // the last label sent, not a status question
+    expect(zpl).toContain('^PW900');
+    expect(zpl).toContain('^LL900');
+    const mm = await t.api('POST', '/api/print', { targets: [{ kind: 'container', id: S.bag.id }], printer_id: big.id, size_id: 'ls_3x3q' });
+    expect(mm.status).toBe(409);
+    expect(mm.body.requested.name).toBe('Quarter 3x3');
+    await t.api('DELETE', `/api/printers/${small.id}`);
+    await t.api('DELETE', `/api/printers/${big.id}`);
   });
   it('sends bulk jobs in batches of 50 per connection and streams progress over SSE', async () => {
     const ids: string[] = [];

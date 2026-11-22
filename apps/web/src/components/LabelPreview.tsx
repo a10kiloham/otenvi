@@ -31,7 +31,7 @@ export function LabelPreview({ kind, id, defaultSizeId, version, compact }: Labe
   useEffect(() => { if (defaultSizeId && !sizeId) setSizeId(defaultSizeId); }, [defaultSizeId, sizeId]);
   useEffect(() => { setState('loading'); setZpl(null); }, [kind, id, sizeId, mode, version, refreshed]);
 
-  // offered sizes (containers: 4x6 / 4x6 landscape / 3x3); items get the offered item sizes, else every item size
+  // offered sizes (containers: 4x6 / 4x6 landscape / 3x3 / Quarter 3x3); items get the offered item sizes, else every item size
   const relevantSizes = useMemo(() => {
     const offered = sizes.data ?? [];
     if (kind === 'container') { const extra = defaultSizeId && !offered.some((s) => s.id === defaultSizeId) ? (allSizes.data ?? []).filter((s) => s.id === defaultSizeId) : []; return [...offered, ...extra]; }

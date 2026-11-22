@@ -171,7 +171,7 @@ export const endpoints = {
 
   settings: () => api<SettingsResponse>('/api/settings'),
   printers: () => api<Printer[]>('/api/printers'),
-  /** offered (non-hidden) sizes: 4x6, 4x6 landscape, 3x3 unless changed in the web Settings → Label sizes */
+  /** offered (non-hidden) sizes: 4x6, 4x6 landscape, 3x3, Quarter 3x3 unless changed in the web Settings → Label sizes */
   labelSizes: () => api<LabelSize[]>('/api/label-sizes?offered=1'),
   labelSizesAll: () => api<LabelSize[]>('/api/label-sizes'),
   print: (body: PrintRequest) => api<PrintResponse>('/api/print', { method: 'POST', body }),

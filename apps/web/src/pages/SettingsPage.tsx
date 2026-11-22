@@ -174,11 +174,11 @@ function Sizes() {
     mutationFn: (f: Partial<LabelSize>) => (f.id ? api.updateLabelSize(f.id, f) : api.createLabelSize(f as Partial<LabelSize> & { name: string; width_in: number; height_in: number })),
     onSuccess: () => { toast.ok('Saved'); setEditing(null); invalidate(); }, onError: (e) => toast.error(e, 'Save failed'),
   });
-  const variants: LabelSize['variant'][] = ['container-small', 'container-large', 'item', 'compartment', 'shelf', 'auto'];
+  const variants: LabelSize['variant'][] = ['container-small', 'container-large', 'container-quarter', 'item', 'compartment', 'shelf', 'auto'];
   const toggleHidden = useMutation({ mutationFn: (z: LabelSize) => api.updateLabelSize(z.id, { hidden: z.hidden ? 0 : 1 }), onSuccess: invalidate, onError: (e) => toast.error(e) });
   return (
     <div className="col">
-      <div className="row"><span className="muted small">Labels go on containers: <b>4x6</b>, <b>4x6 landscape</b> (same roll, rotated) and <b>3x3</b> are offered. Hidden sizes stay available for data that uses them; tick <i>offered</i> to show one in pickers. Inches; dots at 300 dpi. Built-in sizes cannot be deleted.</span><span className="spacer" /><button className="primary sm" onClick={() => setEditing({ variant: 'container-small', orientation: 'portrait', hidden: 0 })}>+ Size</button></div>
+      <div className="row"><span className="muted small">Labels go on containers: <b>4x6</b>, <b>4x6 landscape</b> (same roll, rotated), <b>3x3</b> and <b>Quarter 3x3</b> (the 3x3 roll, only the top-left quarter printed, to cut out by hand) are offered. Hidden sizes stay available for data that uses them; tick <i>offered</i> to show one in pickers. Inches; dots at 300 dpi. Built-in sizes cannot be deleted.</span><span className="spacer" /><button className="primary sm" onClick={() => setEditing({ variant: 'container-small', orientation: 'portrait', hidden: 0 })}>+ Size</button></div>
       {q.isLoading && <Spinner />}
       {q.data && (
         <div className="card pad0"><table className="grid">
@@ -398,7 +398,7 @@ function LabelSettings() {
   const itemLabels = useItemLabelsEnabled();
   return (
     <div className="card form-grid">
-      <div className="notice small" style={{ gridColumn: '1 / -1' }}>Labels go on <b>containers</b> (building → room → container → items): a big box number (zone code, else the short code), the name, one or two content lines and a QR code. Sizes offered: 4x6 portrait, 4x6 landscape, 3x3 — manage them under <b>Label sizes</b>.</div>
+      <div className="notice small" style={{ gridColumn: '1 / -1' }}>Labels go on <b>containers</b> (building → room → container → items): a big box number (zone code, else the short code), the name, one or two content lines and a QR code. Sizes offered: 4x6 portrait, 4x6 landscape, 3x3, Quarter 3x3 — manage them under <b>Label sizes</b>.</div>
       <BoolSetting k="label_show_header" label="Header text / initials" hint="print the header text and initials below on container labels (off = cleaner label)" />
       <TextSetting k="label_header_text" label="Header text" placeholder="WORKSHOP" hint="only printed when the switch above is on" />
       <TextSetting k="label_owner_initials" label="Initials" placeholder="RK" hint="only printed when the switch above is on" />

@@ -10,11 +10,12 @@ import { FIXTURES } from '../src/__tests__/fixtures.js';
 
 const out = process.argv[2] ?? path.resolve(import.meta.dirname, '../../../docs/label-samples/containers');
 const fixtures = (process.argv[3] ?? 'hintbox,groupcrate,room,longbox').split(',');
-const sizeNames = (process.argv[4] ?? '4x6,4x6l,3x3').split(',');
+const sizeNames = (process.argv[4] ?? '4x6,4x6l,3x3,quarter').split(',');
 const SIZES: Record<string, { w: number; h: number; variant: string; orientation?: 'portrait' | 'landscape'; in: [number, number] }> = {
   '4x6': { w: 1200, h: 1800, variant: 'container-large', in: [4, 6] },
   '4x6l': { w: 1200, h: 1800, variant: 'container-large', orientation: 'landscape', in: [4, 6] },
   '3x3': { w: 900, h: 900, variant: 'container-small', in: [3, 3] },
+  quarter: { w: 900, h: 900, variant: 'container-quarter', in: [3, 3] },
 };
 fs.mkdirSync(out, { recursive: true });
 for (const sn of sizeNames) {

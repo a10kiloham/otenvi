@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLabel, chooseDesign, designs, lintZpl, renderSvg, validatePrimitives, measureTextPrim, qrModules, type QrPrim, type TextPrim } from '../index.js';
+import { bounds, buildLabel, chooseDesign, designs, lintZpl, renderSvg, validatePrimitives, measureTextPrim, qrModules, type QrPrim, type TextPrim } from '../index.js';
 import { FIXTURES, SIZES } from './fixtures.js';
 
 describe('every design × size × fixture', () => {
@@ -41,7 +41,7 @@ describe('item labels never show location; container labels show parent path and
     for (const size of SIZES.filter((s) => s.variant.startsWith('container') || s.variant === 'shelf')) {
       const b = buildLabel(FIXTURES.crate, size);
       expect(b.zpl).toContain('Shelf 1');
-      if (['container-4x6', 'container-4x6l', 'container-3x3'].includes(b.design.id)) expect(b.zpl).not.toContain('2026-10-16');
+      if (['container-4x6', 'container-4x6l', 'container-3x3', 'container-quarter'].includes(b.design.id)) expect(b.zpl).not.toContain('2026-10-16');
       else expect(b.zpl).toContain('2026-10-16');
     }
   });
@@ -70,6 +70,7 @@ describe('chooseDesign', () => {
     expect(chooseDesign({ w: 300, h: 150, variant: 'compartment' }, 'item').id).toBe('item-1x0.5');
     expect(chooseDesign({ w: 1200, h: 600, variant: 'container-small' }, 'container').id).toBe('container-4x2');
     expect(chooseDesign({ w: 900, h: 900, variant: 'container-small' }, 'container').id).toBe('container-3x3');
+    expect(chooseDesign({ w: 900, h: 900, variant: 'container-quarter' }, 'container').id).toBe('container-quarter');
     expect(chooseDesign({ w: 1200, h: 1800, variant: 'container-large' }, 'container').id).toBe('container-4x6');
     expect(chooseDesign({ w: 1800, h: 1200, variant: 'container-large' }, 'container').id).toBe('container-4x6l');
     expect(chooseDesign({ w: 1200, h: 300, variant: 'shelf' }, 'container').id).toBe('shelf-4x1');
@@ -89,6 +90,69 @@ describe('chooseDesign', () => {
       const f = d.kind === 'item' ? FIXTURES.resistor : FIXTURES.crate;
       const prims = d.build(f, d.nominal);
       expect(validatePrimitives(prims, d.nominal, { measure: measureTextPrim })).toEqual([]);
+    }
+  });
+});
+
+describe('Quarter 3x3: only the top-left quarter of the 3x3 is printed', () => {
+  const Q = { name: 'Quarter 3x3', w: 900, h: 900, variant: 'container-quarter' as const };
+  const texts = (b: ReturnType<typeof buildLabel>) => b.primitives.filter((p): p is TextPrim => p.t === 'text');
+  it('everything but the two cut lines stays 2 mm inside the quarter, on the full 3x3 media', () => {
+    for (const fx of ['hintbox', 'groupcrate', 'room', 'longbox', 'crate', 'shelf', 'bag', 'emptybox', 'nothing']) {
+      const b = buildLabel(FIXTURES[fx], Q);
+      expect(b.design.id).toBe('container-quarter');
+      expect(b.size).toEqual({ w: 900, h: 900 });
+      expect(b.zpl).toContain('^PW900');
+      expect(b.zpl).toContain('^LL900');
+      expect(b.problems, fx).toEqual([]);
+      const guides = b.primitives.filter((p) => p.t === 'line');
+      expect(guides).toEqual([{ t: 'line', x: 450, y: 12, len: 441, th: 3, dir: 'v' }, { t: 'line', x: 12, y: 450, len: 438, th: 3, dir: 'h' }]);
+      for (const p of b.primitives.filter((x) => x.t !== 'line')) {
+        const bb = bounds(p, measureTextPrim);
+        expect(bb.x, `${fx} ${p.t} left`).toBeGreaterThanOrEqual(12);
+        expect(bb.y, `${fx} ${p.t} top`).toBeGreaterThanOrEqual(12);
+        expect(bb.x + bb.w, `${fx} ${p.t} right`).toBeLessThanOrEqual(450 - 24);
+        expect(bb.y + bb.h, `${fx} ${p.t} bottom`).toBeLessThanOrEqual(450 - 24);
+      }
+    }
+  });
+  it('carries the same things as the 3x3: identifier largest, name, contents, one QR a phone reads, code and path', () => {
+    const b = buildLabel(FIXTURES.hintbox, Q);
+    const id = texts(b).find((p) => p.s === 'B12')!;
+    expect(id.rev).toBe(true);
+    expect(id.h).toBe(Math.max(...texts(b).map((p) => p.h)));
+    expect(id.h).toBeGreaterThanOrEqual(80);
+    expect(texts(b).some((p) => p.s === 'SMD passives')).toBe(true);
+    expect(texts(b).some((p) => p.s.startsWith('Resistors & capacitors'))).toBe(true);
+    expect(texts(b).some((p) => p.s === 'C-B12QX')).toBe(true);
+    expect(texts(b).some((p) => p.s.startsWith('Workshop > Shelf 1'))).toBe(true);
+    const qrs = b.primitives.filter((p): p is QrPrim => p.t === 'qr');
+    expect(qrs).toHaveLength(1);
+    expect(qrs[0].mag).toBeGreaterThanOrEqual(5);
+    expect(b.primitives.some((p) => p.t === 'code128')).toBe(false);
+    // a structured code fills the plate; a long list ends in "+N" and never runs into the QR or the code
+    const long = buildLabel({ ...FIXTURES.shelf, zone_code: '', short_code: 'US-B001', qr_url: 'https://otenvi.example.com/q/US-B001' }, Q);
+    expect(texts(long).find((p) => p.s === 'US-B001' && p.rev)!.h).toBeGreaterThanOrEqual(80);
+    const rows = texts(long).filter((p) => p.s.includes('Category group'));
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    expect(rows[rows.length - 1].s).toMatch(/, \+\d+$/);
+    const q = long.primitives.find((p): p is QrPrim => p.t === 'qr')!;
+    const code = texts(long).find((p) => p.s === 'US-B001' && !p.rev)!;
+    for (const row of rows) {
+      if (row.y + row.h > q.y) expect(row.x + measureTextPrim(row), row.s).toBeLessThanOrEqual(q.x);
+      expect(row.y + row.h, row.s).toBeLessThanOrEqual(code.y);
+    }
+  });
+  it('the quarter follows the media: a quarter of any size, never over the middle', () => {
+    for (const size of [{ w: 1200, h: 1200 }, { w: 1200, h: 1800 }, { w: 901, h: 901 }]) {
+      const b = buildLabel(FIXTURES.groupcrate, { ...size, variant: 'container-quarter' });
+      expect(b.problems, JSON.stringify(size)).toEqual([]);
+      const qw = Math.floor(size.w / 2), qh = Math.floor(size.h / 2);
+      for (const p of b.primitives.filter((x) => x.t !== 'line')) {
+        const bb = bounds(p, measureTextPrim);
+        expect(bb.x + bb.w).toBeLessThanOrEqual(qw - 24);
+        expect(bb.y + bb.h).toBeLessThanOrEqual(qh - 24);
+      }
     }
   });
 });

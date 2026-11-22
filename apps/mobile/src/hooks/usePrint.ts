@@ -7,6 +7,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useCallback } from 'react';
+import { rollSizeId } from '@inventory/shared';
 import { ApiError, api, errorMessage } from '@/api/client';
 import { endpoints, imageHeaders, labelPreviewUrl, type MediaMismatch, type PrintResponse } from '@/api/endpoints';
 import { serverSetting, useServerSettings } from '@/api/queries';
@@ -22,13 +23,15 @@ export interface PrintTarget {
 export type PrintOutcome = { ok: true; res: PrintResponse } | { ok: false; mismatch: MediaMismatch } | { ok: false; error: string };
 
 /**
- * Printer for a size: the per-media mapping from Settings (set for every size sharing the roll, so
- * 4x6 landscape follows 4x6) → default printer → undefined (the server then picks by loaded media).
+ * Printer for a size: the per-media mapping from Settings → the mapping of the size whose roll it is
+ * printed on (4x6 landscape follows 4x6, Quarter 3x3 follows 3x3: a mapping chosen before the size
+ * existed does not name it) → default printer → undefined (the server then picks by loaded media).
  */
 export function printerForSize(sizeId: string | null | undefined): string | undefined {
   const s = settingsStore.get();
   if (sizeId && s.printerBySize[sizeId]) return s.printerBySize[sizeId];
-  if (sizeId === 'ls_4x6l' && s.printerBySize.ls_4x6) return s.printerBySize.ls_4x6;
+  const roll = sizeId ? rollSizeId(sizeId) : null;
+  if (roll && s.printerBySize[roll]) return s.printerBySize[roll];
   return s.defaultPrinterId ?? undefined;
 }
 

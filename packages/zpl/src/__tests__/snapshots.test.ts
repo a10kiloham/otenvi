@@ -13,6 +13,8 @@ const CASES: Array<[string, string, { w: number; h: number; variant: string; ori
   ['container-4x6', 'hintbox', { w: 1200, h: 1800, variant: 'container-large' }],
   ['container-4x6l', 'room', { w: 1200, h: 1800, variant: 'container-large', orientation: 'landscape' }],
   ['container-3x3', 'longbox', { w: 900, h: 900, variant: 'container-small' }],
+  ['container-quarter', 'hintbox', { w: 900, h: 900, variant: 'container-quarter' }],
+  ['container-quarter', 'longbox', { w: 900, h: 900, variant: 'container-quarter' }],
   ['shelf-4x1', 'shelf', { w: 1200, h: 300, variant: 'shelf' }],
 ];
 

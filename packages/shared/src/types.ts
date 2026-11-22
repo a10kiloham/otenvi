@@ -108,7 +108,7 @@ export interface LabelSize {
   height_in: number;
   width_dots: number;
   height_dots: number;
-  variant: 'item' | 'container-small' | 'container-large' | 'shelf' | 'compartment' | 'auto';
+  variant: 'item' | 'container-small' | 'container-large' | 'container-quarter' | 'shelf' | 'compartment' | 'auto';
   default_printer_id: string | null;
   is_builtin: number;
   sort_order: number;

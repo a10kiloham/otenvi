@@ -33,5 +33,6 @@ export const SIZES: Array<{ name: string; w: number; h: number; variant: string;
   { name: '1x1', w: 300, h: 300, variant: 'item' }, { name: '2x1', w: 600, h: 300, variant: 'item' }, { name: '1x0.5', w: 300, h: 150, variant: 'compartment' },
   { name: '4x2', w: 1200, h: 600, variant: 'container-small' }, { name: '3x3', w: 900, h: 900, variant: 'container-small' }, { name: '4x6', w: 1200, h: 1800, variant: 'container-large' }, { name: '4x1', w: 1200, h: 300, variant: 'shelf' },
   { name: '4x6 landscape', w: 1200, h: 1800, variant: 'container-large', orientation: 'landscape' },
+  { name: 'Quarter 3x3', w: 900, h: 900, variant: 'container-quarter' },
   { name: '2x2 custom', w: 600, h: 600, variant: 'auto' }, { name: '1.5x0.75 custom', w: 450, h: 225, variant: 'auto' }, { name: '4x3 custom', w: 1200, h: 900, variant: 'auto' },
 ];

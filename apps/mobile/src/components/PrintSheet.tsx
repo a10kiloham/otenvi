@@ -36,12 +36,13 @@ export function PrintSheet({ visible, onClose, target, defaultSizeId, title }: {
   return (
     <BottomSheet visible={visible} onClose={onClose} title={title ?? 'Print label'}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.md }} keyboardShouldPersistTaps="handled">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        {/* wrapped, not a sideways scroller: the last size was off the edge of the screen */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           <Chip small label="Default" selected={sizeId === null} onPress={() => setSizeId(null)} />
           {(sizes.data ?? []).map((s) => (
             <Chip key={s.id} small label={s.name} selected={sizeId === s.id} onPress={() => setSizeId(s.id)} />
           ))}
-        </ScrollView>
+        </View>
         <View style={{ alignItems: 'center' }}>
           <LabelPreview kind={target.kind} id={target.id} sizeId={sizeId} width={Math.min(300, 180 * Math.max(1, aspect))} aspect={aspect} />
         </View>

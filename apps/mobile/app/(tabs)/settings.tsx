@@ -143,7 +143,7 @@ export default function SettingsScreen() {
             </View>
             <View>
               <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Printer per media</Txt>
-              <Txt muted size={12} style={{ marginBottom: 6 }}>Labels go on containers: 4x6 (portrait or landscape, same roll) and 3x3. "auto" lets the server pick the printer whose loaded media matches.</Txt>
+              <Txt muted size={12} style={{ marginBottom: 6 }}>Labels go on containers: 4x6 (portrait or landscape, same roll) and 3x3 (whole, or a quarter cut out by hand). "auto" lets the server pick the printer whose loaded media matches.</Txt>
               {mediaRows.map((sz) => (
                 <Row key={sz.id} style={{ marginBottom: 6 }}>
                   <Txt size={13} style={{ width: 56 }}>{sz.name.replace(/ landscape$/, '')}</Txt>
