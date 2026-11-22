@@ -5,7 +5,9 @@ import { View } from 'react-native';
 import type { Item, SearchResult } from '@inventory/shared';
 import { imageHeaders } from '@/api/endpoints';
 import { thumbUrl } from '@/api/client';
+import { useContainerKinds } from '@/api/queries';
 import { contentsLine, itemLine } from '@/lib/format';
+import { listCode } from '@/lib/list-code';
 import { iconForKind, useTheme } from '@/lib/theme';
 import { Badge, Cell, IconTile } from './ui';
 
@@ -53,8 +55,14 @@ export function ItemRow({ item, onPress, onPressIn, onLongPress, showLocation = 
   );
 }
 
-/** A container in a list: its name and one line with part of its contents. */
-export function ContainerRow({ container, onPress, onLongPress, left, selected }: { container: { name: string; kind: string; contents?: string[] | null; content_hint?: string | null }; onPress: () => void; onLongPress?: () => void; left?: React.ReactNode; selected?: boolean }) {
+/**
+ * A container in a list: the code on its label (in the accent colour) and its name on one line,
+ * "US-B001 - Teal 64L Box", then one line with part of its contents. A place (room, building) has no
+ * label and so no code.
+ */
+export function ContainerRow({ container, onPress, onLongPress, left, selected }: { container: { name: string; kind: string; short_code?: string | null; contents?: string[] | null; content_hint?: string | null }; onPress: () => void; onLongPress?: () => void; left?: React.ReactNode; selected?: boolean }) {
+  const kinds = useContainerKinds();
+  const code = listCode(container, kinds.data);
   // contentsLine reads the name too: a note that only repeats it is not shown
-  return <Cell onPress={onPress} onLongPress={onLongPress} selected={selected} title={container.name} subtitle={contentsLine(container) || undefined} left={left ?? <IconTile name={iconForKind(container.kind) as keyof typeof Ionicons.glyphMap} />} />;
+  return <Cell onPress={onPress} onLongPress={onLongPress} selected={selected} title={container.name} code={code} subtitle={contentsLine(container) || undefined} left={left ?? <IconTile name={iconForKind(container.kind) as keyof typeof Ionicons.glyphMap} />} />;
 }

@@ -10,11 +10,12 @@ import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
 import type { ContainerNode } from '@/api/endpoints';
-import { useContainerTree } from '@/api/queries';
+import { useContainerKinds, useContainerTree } from '@/api/queries';
 import { contentsLine } from '@/components/ItemRow';
 import { SwipeRow, closeSwipeRows, useSwipeScrollLock } from '@/components/SwipeRow';
-import { Button, Empty, IconTile, Input, Loading, Row, Screen, Title, Txt } from '@/components/ui';
+import { Button, CodedName, Empty, IconTile, Input, Loading, Row, Screen, Title, Txt } from '@/components/ui';
 import { useDelete } from '@/hooks/useDelete';
+import { listCode } from '@/lib/list-code';
 import { flattenTree } from '@/lib/tree';
 import { iconForKind, space, useTheme } from '@/lib/theme';
 import { placeStore, setLastViewedContainer, usePlace } from '@/store/place';
@@ -26,6 +27,7 @@ export default function PlacesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tree = useContainerTree();
+  const kinds = useContainerKinds(); // a place (room, building) has no label, so no code in front of its name
   const place = usePlace((s) => s.place);
   const del = useDelete();
   const swipe = useSwipeScrollLock();
@@ -92,7 +94,7 @@ export default function PlacesScreen() {
                 </Pressable>
                 <IconTile name={iconForKind(n.kind) as keyof typeof Ionicons.glyphMap} size={38} />
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <Txt size={16} weight="600" numberOfLines={1}>{n.name}</Txt>
+                  <CodedName code={listCode(n, kinds.data)} name={n.name} />
                   <Txt muted size={13} numberOfLines={1}>{contentsLine(n)}</Txt>
                 </View>
               </Pressable>

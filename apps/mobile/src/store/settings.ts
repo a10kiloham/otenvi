@@ -9,9 +9,16 @@ import * as SecureStore from 'expo-secure-store';
 import { createStore, useStore } from '@/lib/store';
 
 export const DEFAULT_SERVER_URL: string = (Constants.expoConfig?.extra?.defaultServerUrl as string | undefined) ?? 'https://otenvi.example.com';
+/** The same server reached over Tailscale: used by itself whenever the home address does not get through. */
+export const DEFAULT_TAILSCALE_URL: string = (Constants.expoConfig?.extra?.defaultTailscaleUrl as string | undefined) ?? 'https://host.example-tailnet.ts.net:4949';
 
 export interface Settings {
+  /** the home address of the server */
   serverUrl: string;
+  /** its address over Tailscale ('' = none); see `lib/server-address.ts` */
+  tailscaleUrl: string;
+  /** which of the two got the last request through (null: not known yet, the home one is tried first) */
+  addressInUse: string | null;
   apiKey: string;
   /** printer id used when no per-size mapping matches */
   defaultPrinterId: string | null;
@@ -54,6 +61,8 @@ const ASYNC_KEY = 'inventory.settings.v1';
 
 export const settingsStore = createStore<Settings>({
   serverUrl: DEFAULT_SERVER_URL,
+  tailscaleUrl: DEFAULT_TAILSCALE_URL,
+  addressInUse: null,
   apiKey: '',
   defaultPrinterId: null,
   printerBySize: {},
@@ -111,9 +120,10 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
   }
 }
 
-export function normaliseServerUrl(input: string): string {
+/** A typed address made whole; an empty one becomes `whenEmpty` (the home address has a default, the Tailscale one may be left out). */
+export function normaliseServerUrl(input: string, whenEmpty: string = DEFAULT_SERVER_URL): string {
   let u = input.trim();
-  if (!u) return DEFAULT_SERVER_URL;
+  if (!u) return whenEmpty;
   if (!/^https?:\/\//i.test(u)) u = (/^(localhost|\d+\.\d+\.\d+\.\d+)(:\d+)?$/.test(u) ? 'http://' : 'https://') + u;
   return u.replace(/\/+$/, '');
 }

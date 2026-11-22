@@ -16,9 +16,14 @@ export const QUIET_MS = 2 * 60_000;
 let problem: ConnectionProblem | null = null;
 let toldAt = Number.NEGATIVE_INFINITY;
 
+/** `tailscale`: the app also has a Tailscale address for the server, and that did not answer either. */
+export interface ProblemContext { tailscale?: boolean }
+
 /** Why a request did not get through, as shown for the action that failed. */
-export function problemText(p: ConnectionProblem): string {
-  return p === 'signin' ? 'The server asked for a sign-in, which the app cannot do. The phone is probably not on the home network.' : 'Cannot reach the server';
+export function problemText(p: ConnectionProblem, ctx: ProblemContext = {}): string {
+  if (p !== 'signin') return 'Cannot reach the server';
+  if (ctx.tailscale) return 'The phone is away from the home network and Tailscale is not connected. Turn Tailscale on and try again.';
+  return 'The server asked for a sign-in, which the app cannot do. The phone is probably not on the home network.';
 }
 
 /** A 401 or 403 is never the server's own answer (it asks for no sign-in): it comes from the proxy in front of it. */
@@ -30,16 +35,16 @@ export function isSignInRefusal(status: number): boolean {
  * Record how a request ended (`null`: the server answered). Returns what to tell the person, or null.
  * Only a failed read (`announce`) is announced: an action that fails says so itself.
  */
-export function noteRequest(outcome: ConnectionProblem | null, opts: { announce?: boolean; now?: number } = {}): string | null {
+export function noteRequest(outcome: ConnectionProblem | null, opts: { announce?: boolean; now?: number } & ProblemContext = {}): string | null {
   const was = problem;
   problem = outcome;
   if (!outcome || outcome === was || !opts.announce) return null;
   const now = opts.now ?? Date.now();
   if (now - toldAt < QUIET_MS) return null;
   toldAt = now;
-  return outcome === 'signin'
-    ? 'Not connected: the server is asking for a sign-in, so you are seeing what was saved on this phone. It is probably not on the home network.'
-    : 'Not connected: cannot reach the server, so you are seeing what was saved on this phone.';
+  if (outcome !== 'signin') return 'Not connected: cannot reach the server, so you are seeing what was saved on this phone.';
+  if (opts.tailscale) return 'Not connected: the phone is away from the home network and Tailscale is not connected, so you are seeing what was saved on this phone. Turn Tailscale on to connect.';
+  return 'Not connected: the server is asking for a sign-in, so you are seeing what was saved on this phone. It is probably not on the home network.';
 }
 
 /** The current problem, if the last request did not get through. */

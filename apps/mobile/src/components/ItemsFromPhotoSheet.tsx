@@ -2,7 +2,8 @@
  * "Items from photo" for a container: each photo (camera or library, several in a row) goes to the
  * server, which creates one item per distinct thing it sees (best guess or category when unsure) and
  * skips names the container already has. The sheet lists what was created, lets the user remove a
- * wrong one, open an item to fix it, and add another photo.
+ * wrong one, open an item to fix it, and add another photo. The server keeps every photo with the
+ * container (`components/ContentsPhotos.tsx`), so the list can be checked against it later.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -80,6 +81,7 @@ export function ItemsFromPhotoSheet({ containerId, containerName, uris, onClose 
           {pending ? `Reading ${pending} photo${pending === 1 ? '' : 's'} for ${containerName}…` : `${created} item${created === 1 ? '' : 's'} added to ${containerName} from ${photosDone} photo${photosDone === 1 ? '' : 's'}${skipped ? ` · ${skipped} already there` : ''}${cost ? ` · $${cost.toFixed(3)}` : ''}`}
         </Txt>
         {error ? <Txt size={13} color={t.danger}>{error}</Txt> : null}
+        {photosDone && !pending ? <Txt muted size={12}>{photosDone === 1 ? 'The photo is' : 'The photos are'} kept with {containerName}, to check this list against later.</Txt> : null}
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 2, paddingBottom: space.md }}>
           {entries.map((e) => (
             <Row key={e.key} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.border, opacity: e.removed || !e.item ? 0.45 : 1 }}>

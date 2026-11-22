@@ -8,7 +8,7 @@ import { getContainerByCode, getContainer, moveContainer } from '../services/con
 import { listEvents } from '../services/events.js';
 import { moveMany } from '../services/move.js';
 import { deleteMany } from '../services/deleteMany.js';
-import { deleteOwnerPhotos } from '../services/photos.js';
+import { releaseContainerPhotos } from '../services/photos.js';
 import { one, run } from '../db/index.js';
 import { notFound, badRequest } from '../lib/errors.js';
 import { reindexItemsInContainers } from '../services/items.js';
@@ -80,7 +80,7 @@ export const coreRoutes: Plugin = async (app, { ctx }) => {
     const b = z.object({ items: ids, containers: ids }).parse(req.body ?? {});
     const r = deleteMany(db, b, (cids) => reindexItemsInContainers(db, cids));
     // files go only once the rows are really gone (a refused request must leave the photos alone)
-    for (const c of r.containers) deleteOwnerPhotos(ctx, 'container', c.id);
+    for (const c of r.containers) releaseContainerPhotos(ctx, c.id, c.from); // in the order they were deleted
     return r;
   });
 

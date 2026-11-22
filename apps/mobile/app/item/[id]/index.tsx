@@ -8,6 +8,7 @@ import { displayCode } from '@inventory/shared';
 import { absUrl, errorMessage } from '@/api/client';
 import { imageHeaders } from '@/api/endpoints';
 import { useContainerKinds, useItem, useItemLabelsEnabled, useQuantityMutation } from '@/api/queries';
+import { AddedFromPhoto } from '@/components/ContentsPhotos';
 import { ItemPhotos } from '@/components/ItemPhotos';
 import { LabelPreview } from '@/components/LabelPreview';
 import { PrintSheet } from '@/components/PrintSheet';
@@ -102,6 +103,7 @@ export default function ItemScreen() {
         </Section>
 
         <ItemPhotos item={it} />
+        <AddedFromPhoto item={it} />
 
         {Object.keys(it.params).length ? (
           <Section title="Parameters">

@@ -1,6 +1,7 @@
 /**
  * Photos: several per item, one per container; AI helpers that work from them (a name suggestion from
  * all of an item's photos, and creating items from everything visible in a photo of a container).
+ * A photo that items were created from is kept with the container, with the items it produced.
  */
 import fs from 'node:fs';
 import type { DetectedItem, ItemsFromPhotoResponse, NameSuggestion } from '@inventory/shared';
@@ -10,7 +11,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { all } from '../db/index.js';
 import { getContainer } from '../services/containers.js';
 import { createItem, getItem, hydrateItem } from '../services/items.js';
-import { addPhoto, containerPhoto, deletePhoto, getPhotoRow, listPhotos, photoBuffers, photoFile, setMainPhoto } from '../services/photos.js';
+import { addPhoto, containerPhoto, deletePhoto, getPhotoRow, listContentsPhotos, listPhotos, photoBuffers, photoFile, setMainPhoto, setPhotoAdded } from '../services/photos.js';
 import { detectItems, suggestNameFromPhotos } from '../ai/index.js';
 import { contentsSnapshot, generateLabelSummary, storedSummary } from '../services/labelSummary.js';
 
@@ -78,8 +79,12 @@ export const photoRoutes: Plugin = async (app, { ctx }) => {
     return { summary: s, fresh: !!s };
   });
 
+  // The photos this container's items were read from, newest first, each with what it produced.
+  app.get('/api/containers/:id/contents-photos', async (req) => ({ photos: listContentsPhotos(ctx, container(p(req, 'id')).id) }));
+
   // AI: create an item for every distinct thing visible in a photo of the container. Repeat with more
   // photos: names already recorded in the container are passed to the model and never created twice.
+  // The photo is kept with the container (not on a dry run), and each item remembers which photo it came from.
   app.post('/api/containers/:id/items-from-photo', async (req): Promise<ItemsFromPhotoResponse> => {
     const c = container(p(req, 'id'));
     const { buf, fields } = await readImageUpload(req);
@@ -88,6 +93,7 @@ export const photoRoutes: Plugin = async (app, { ctx }) => {
     const existing = all<{ name: string }>(db, "SELECT name FROM items WHERE container_id = ? AND status != 'archived' ORDER BY created_at", c.id).map((r) => r.name);
     const r = await detectItems(ctx, buf, { provider: fields.provider || null, hint: fields.hint || null, containerName: c.name, existing });
     const have = new Set(existing.map((n) => n.trim().toLowerCase()));
+    const photo = dry ? null : await addPhoto(ctx, 'contents', c.id, buf);
     const detected: DetectedItem[] = [];
     let created = 0;
     for (const d of r.candidates) {
@@ -98,11 +104,12 @@ export const photoRoutes: Plugin = async (app, { ctx }) => {
       const it = createItem(db, {
         name: d.name, name_auto: false, category_id: d.category?.id ?? null, params: d.params, manufacturer: d.manufacturer, mpn: d.mpn,
         quantity: d.quantity, container_id: c.id, source: 'photo', notes: d.notes || null,
-        extra: { detected: { confidence: d.confidence, provider: r.provider, model: r.model } },
+        extra: { detected: { confidence: d.confidence, provider: r.provider, model: r.model, ...(photo ? { photo_id: photo.id } : {}) } },
       });
       created++;
       detected.push({ ...base, item: hydrateItem(db, it, { suppliers: false }) });
     }
-    return { detected, created, provider: r.provider, model: r.model, usage: r.usage };
+    if (photo) setPhotoAdded(ctx, photo.id, created);
+    return { detected, created, photo, provider: r.provider, model: r.model, usage: r.usage };
   });
 };

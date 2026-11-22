@@ -14,6 +14,8 @@ export const keys = {
   containerTree: ['containers', 'tree'] as const,
   container: (id: string) => ['container', id] as const,
   containerContents: (id: string) => ['container', id, 'contents'] as const,
+  /** under `container(id)`, so whatever refreshes the container refreshes its photos too */
+  contentsPhotos: (id: string) => ['container', id, 'photos'] as const,
   containerKinds: ['containers', 'kinds'] as const,
   categories: ['categories'] as const,
   categoryForm: (id: string | null) => ['categoryForm', id ?? 'none'] as const,
@@ -51,6 +53,11 @@ export function useContainer(id: string | undefined) {
 
 export function useContainerContents(id: string | undefined) {
   return useQuery({ queryKey: keys.containerContents(id ?? ''), queryFn: () => endpoints.containerContents(id!), enabled: !!id, staleTime: 10_000, retry });
+}
+
+/** The photos the container's items were read from ("Items from photo"), newest first. */
+export function useContentsPhotos(id: string | undefined) {
+  return useQuery({ queryKey: keys.contentsPhotos(id ?? ''), queryFn: () => endpoints.contentsPhotos(id!).then((r) => r.photos), enabled: !!id, staleTime: 10_000, retry });
 }
 
 export function useContainerKinds() {

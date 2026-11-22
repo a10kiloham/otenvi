@@ -39,6 +39,14 @@ describe('noticing that the server cannot be reached', () => {
     expect(problemText('signin')).toContain('home network');
     expect(problemText('network')).toBe('Cannot reach the server');
   });
+
+  it('says to turn Tailscale on when the app has a Tailscale address that did not answer either', () => {
+    expect(problemText('signin', { tailscale: true })).toBe('The phone is away from the home network and Tailscale is not connected. Turn Tailscale on and try again.');
+    expect(problemText('network', { tailscale: true })).toBe('Cannot reach the server');
+    const said = noteRequest('signin', { announce: true, now: 0, tailscale: true });
+    expect(said).toContain('Turn Tailscale on');
+    expect(said).toContain('saved on this phone');
+  });
 });
 
 describe('how long a message stays', () => {

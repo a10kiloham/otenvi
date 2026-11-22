@@ -400,12 +400,20 @@ export interface IdentifyCandidate {
 /** A stored photo of an item (any number) or a container (one). `url` takes `?w=` for a thumbnail. */
 export interface Photo {
   id: string;
-  owner_kind: 'item' | 'container';
+  /** `contents`: a photo the container's items were read from, kept with the container (`owner_id`) */
+  owner_kind: 'item' | 'container' | 'contents';
   owner_id: string;
   url: string;
-  /** items: the photo shown in lists; containers: always true */
+  /** items: the photo shown in lists; containers: always true; contents photos: always false */
   is_main: boolean;
   created_at: string;
+}
+/** A photo that items were added from, with the items it produced (`GET /api/containers/:id/contents-photos`). */
+export interface ContentsPhoto extends Photo {
+  /** what was added from this photo and still exists, wherever it is now */
+  items: Array<{ id: string; name: string; quantity: number; container_id: string | null; container_name: string | null }>;
+  /** how many things were added from it in all, including ones deleted since */
+  added: number;
 }
 export interface AiUsage { input_tokens: number; output_tokens: number; cost_usd: number }
 /** `POST /api/items/:id/suggest-name`: a name proposed from all of the item's stored photos. */
@@ -434,6 +442,8 @@ export interface DetectedItem {
 export interface ItemsFromPhotoResponse {
   detected: DetectedItem[];
   created: number;
+  /** the photo as kept with the container (null on a dry run) */
+  photo?: Photo | null;
   provider: AiProviderId;
   model: string;
   usage: AiUsage;

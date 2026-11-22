@@ -2,6 +2,9 @@
  * One container: what it is, the two things people do here (add an item, and the quick actions under
  * it), then what is inside. Rows show a name and one muted line; swipe a row left to delete it.
  *
+ * Under the items come the photos they were read from ("Items from photo"), kept for checking the
+ * list later.
+ *
  * "Select" (or a long press on a row) puts tick boxes on the rows; the bar at the bottom then moves
  * or deletes everything ticked in one step (deleting asks first). Afterwards this page is still the
  * one in front.
@@ -15,6 +18,7 @@ import { displayCode } from '@inventory/shared';
 import { absUrl, errorMessage } from '@/api/client';
 import { endpoints, imageFormData, imageHeaders, type ContainerNode } from '@/api/endpoints';
 import { invalidateContainers, keys, useContainer, useContainerContents, useContainerKinds, useLabelSizes } from '@/api/queries';
+import { ContentsPhotos } from '@/components/ContentsPhotos';
 import { ContainerRow, ItemRow } from '@/components/ItemRow';
 import { ItemsFromPhotoSheet } from '@/components/ItemsFromPhotoSheet';
 import { SelectBar } from '@/components/SelectBar';
@@ -183,6 +187,9 @@ export default function ContainerScreen() {
             <Card><Txt muted size={14} style={{ textAlign: 'center', paddingVertical: space.sm }}>{kids.length ? 'No loose items here. Everything is in the containers above.' : 'Nothing in here yet.'}</Txt></Card>
           )}
         </Section>
+
+        {/* the photos the list was read from, for checking it later */}
+        <ContentsPhotos containerId={k.id} containerName={k.name} />
 
         {hasLabel ? (
           <Section title="Label">

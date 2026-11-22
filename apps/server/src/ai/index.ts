@@ -157,11 +157,21 @@ function categoryFor(guess: string | null, cats: Category[]): Category | null {
   return cats.find((c) => c.path.toLowerCase() === pathStr) ?? null;
 }
 
-/** A bag with a label is named after the label: "Hue" → "Hue Zip Bag" (the user's naming rule). */
+/** What every labelled zipper bag's name starts with. */
+export const BAG_PREFIX = 'Zipper bag of ';
+
+/**
+ * A zipper bag with a label is a container in its own right, listed as one thing and named after the
+ * label: "Hue" → "Zipper bag of Hue" (the user's naming rule). The label may arrive already dressed up
+ * ("Zipper bag of Hue", "Hue Zip Bag"); only its own words are kept.
+ */
 export function bagName(label: string): string | null {
-  if (/^(?:un-?labell?ed|unknown|unidentified|illegible|unreadable|no label|none|null|n\/a)\b/i.test(label.trim())) return null; // not a label
-  const words = label.replace(/\s+/g, ' ').trim().replace(/[\s,;:.-]*\b(?:zip[- ]?(?:lock|loc)?|grip[- ]?seal|resealable|plastic|poly)?\s*bags?$/i, '').trim();
-  return words ? `${words} Zip Bag`.slice(0, 120) : null;
+  let words = label.replace(/\s+/g, ' ').trim();
+  words = words.replace(/^(?:a\s+)?(?:mesh\s+|clear\s+|plastic\s+)?(?:zip(?:per|ped)?(?:[- ]?(?:lock|loc))?|grip[- ]?seal)[- ]?(?:bag|pouch)\s+(?:of|labell?ed|marked|for|with|:)\s*/i, '').replace(/^['"“‘]+|['"”’]+$/g, '');
+  if (/^(?:un-?labell?ed|unknown|unidentified|illegible|unreadable|no label|none|null|n\/a)\b/i.test(words)) return null; // not a label
+  // "M3 nuts zip-lock bag" → "M3 nuts"; a label that simply ends in "bags" ("Vacuum bags") keeps its words
+  words = words.replace(/[\s,;:.-]*\b(?:(?:mesh|clear)\s+)?(?:zip(?:per|ped)?(?:[- ]?(?:lock|loc))?|grip[- ]?seal|mesh)[- ]?(?:bags?|pouch(?:es)?)$/i, '').trim();
+  return words ? `${BAG_PREFIX}${words}`.slice(0, 120) : null;
 }
 
 /** Clutter the model is told to leave out; dropped here too in case it lists it anyway: empty packaging
@@ -173,9 +183,10 @@ function isClutter(name: string): boolean {
 
 /** The label when the model wrote it into the name instead of `bag_label`: "Mesh zip bag labeled 'POE Splitters'". */
 function labelInName(name: string): string | null {
-  const quoted = /\bbag\b[^'"“‘]*['"“‘]([A-Za-z0-9][^'"”’]{1,60})['"”’]\s*$/i.exec(name);
+  const quoted = /\b(?:bag|pouch)\b[^'"“‘]*['"“‘]([A-Za-z0-9][^'"”’]{1,60})['"”’]\s*$/i.exec(name);
   if (quoted) return quoted[1]!;
-  return /\bzip[- ]?(?:lock |loc )?bag$/i.test(name) ? name : null; // "M3 nuts zip-lock bag"
+  if (/^zip(?:per|ped)?[- ]?(?:bag|pouch) of \S/i.test(name)) return name; // already "Zipper bag of M3 nuts"
+  return /\bzip(?:per)?[- ]?(?:lock |loc )?bag$/i.test(name) ? name : null; // "M3 nuts zip-lock bag", "Hue Zip Bag"
 }
 
 export function normaliseDetected(parsed: any, cats: Category[]): DetectedCandidate[] {

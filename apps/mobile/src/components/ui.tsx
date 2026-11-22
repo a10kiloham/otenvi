@@ -19,6 +19,22 @@ export function Txt({ children, muted, size = 15, weight, style, numberOfLines, 
   );
 }
 
+/**
+ * A container's name as lists show it: the code on its label first, in the accent colour (the colour
+ * of the "Add item" button), then the name: "US-B001 - Teal 64L Box". One line; when it does not fit,
+ * the end of the name is cut. Without a code it is just the name.
+ */
+export function CodedName({ code, name }: { code?: string | null; name: string }) {
+  const t = useTheme();
+  return (
+    <Txt size={16} weight="600" numberOfLines={1}>
+      {code ? <Text style={{ color: t.accent }}>{code}</Text> : null}
+      {code ? ' - ' : null}
+      {name}
+    </Txt>
+  );
+}
+
 export function Title({ children, style, large }: { children: React.ReactNode; style?: StyleProp<TextStyle>; large?: boolean }) {
   return <Txt size={large ? 30 : 22} weight={large ? '800' : '700'} numberOfLines={1} style={style}>{children}</Txt>;
 }
@@ -153,7 +169,7 @@ export function IconTile({ name, size = 40, tone = 'accent' }: { name: keyof typ
  * One list row: a bold one-line title and at most one muted line under it. The text block takes the
  * free width and truncates; whatever sits on the right keeps its own width, so nothing can overlap.
  */
-export function Cell({ title, subtitle, left, right, chevron, onPress, onPressIn, onLongPress, destructive, titleLines = 1, subtitleLines = 1, subtitleKeepsEnd, flat, selected }: { title: string; subtitle?: string | null; left?: React.ReactNode; right?: React.ReactNode; chevron?: boolean; onPress?: () => void; onPressIn?: () => void; onLongPress?: () => void; destructive?: boolean; titleLines?: number; subtitleLines?: number; /** when the muted line is too long, cut its start, not its end (a path: the last part matters most) */ subtitleKeepsEnd?: boolean; /** full-width row on the screen background (not inside a Group) */ flat?: boolean; /** the list is in select mode: a tick box leads the row, ticked or not (leave undefined otherwise) */ selected?: boolean }) {
+export function Cell({ title, code, subtitle, left, right, chevron, onPress, onPressIn, onLongPress, destructive, titleLines = 1, subtitleLines = 1, subtitleKeepsEnd, flat, selected }: { title: string; /** a container's code, shown in the accent colour in front of the title (the title is then one line) */ code?: string | null; subtitle?: string | null; left?: React.ReactNode; right?: React.ReactNode; chevron?: boolean; onPress?: () => void; onPressIn?: () => void; onLongPress?: () => void; destructive?: boolean; titleLines?: number; subtitleLines?: number; /** when the muted line is too long, cut its start, not its end (a path: the last part matters most) */ subtitleKeepsEnd?: boolean; /** full-width row on the screen background (not inside a Group) */ flat?: boolean; /** the list is in select mode: a tick box leads the row, ticked or not (leave undefined otherwise) */ selected?: boolean }) {
   const t = useTheme();
   const selecting = selected !== undefined;
   const showChevron = !selecting && (chevron ?? !!onPress);
@@ -162,7 +178,7 @@ export function Cell({ title, subtitle, left, right, chevron, onPress, onPressIn
       {selecting ? <SelectMark on={!!selected} /> : null}
       {left}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Txt size={16} weight="600" numberOfLines={titleLines} color={destructive ? t.danger : undefined}>{title}</Txt>
+        {code ? <CodedName code={code} name={title} /> : <Txt size={16} weight="600" numberOfLines={titleLines} color={destructive ? t.danger : undefined}>{title}</Txt>}
         {subtitle ? <Txt muted size={13} numberOfLines={subtitleLines} ellipsizeMode={subtitleKeepsEnd && subtitleLines === 1 ? 'head' : undefined}>{subtitle}</Txt> : null}
       </View>
       {right ? <View style={{ flexShrink: 0, maxWidth: '40%', alignItems: 'flex-end' }}>{right}</View> : null}

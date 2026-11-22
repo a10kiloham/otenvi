@@ -10,11 +10,12 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
-import { useContainerTree } from '@/api/queries';
+import { useContainerKinds, useContainerTree } from '@/api/queries';
 import { contentsLine } from '@/components/ItemRow';
-import { Button, IconTile, Input, Loading, Screen, Txt } from '@/components/ui';
+import { Button, CodedName, IconTile, Input, Loading, Screen, Txt } from '@/components/ui';
 import type { ContainerNode } from '@/api/endpoints';
 import { FROM_VARIOUS } from '@/hooks/usePlacePicker';
+import { listCode } from '@/lib/list-code';
 import { pathTo, pickerRows, type PickerRow } from '@/lib/move';
 import { placeFromContainer } from '@/lib/place-ref';
 import { iconForKind, space, useTheme } from '@/lib/theme';
@@ -30,6 +31,7 @@ export default function ContainerPicker() {
   const moving = from !== undefined; // choosing a destination for things that are in `from` now
   const fromId = from && from !== 'none' && from !== FROM_VARIOUS ? from : null;
   const tree = useContainerTree();
+  const kinds = useContainerKinds(); // a place (room, building) has no label, so no code in front of its name
   const place = usePlace((s) => s.place);
   const recents = usePlace((s) => s.recentDestinations) ?? NONE;
   const [filter, setFilter] = useState('');
@@ -76,7 +78,7 @@ export default function ContainerPicker() {
         <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: r.here ? 0.45 : 1 }}>
           <IconTile name={iconForKind(n.kind) as keyof typeof Ionicons.glyphMap} size={38} tone={r.here ? 'muted' : 'accent'} />
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Txt size={16} weight="600" numberOfLines={1}>{n.name}</Txt>
+            <CodedName code={listCode(n, kinds.data)} name={n.name} />
             <Txt muted size={13} numberOfLines={1}>{r.recent && r.trail ? `In ${r.trail}` : contentsLine(n)}</Txt>
           </View>
         </View>

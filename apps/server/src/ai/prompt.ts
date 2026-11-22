@@ -73,8 +73,8 @@ export function classifyUserText(part: Pick<NormalizedPart, 'description' | 'cat
 export const DETECT_SCHEMA = `{
   "items": [
     {
-      "name": "short human name as it would be written on a parts list, e.g. 'Cordless drill', 'Zip ties 200 mm black', 'M4 washers'; a labelled bag is '<its label> Zip Bag'",
-      "bag_label": "only for a bag with a label or writing on it: the label's main words exactly as written, e.g. 'Hue'; otherwise null",
+      "name": "short human name as it would be written on a parts list, e.g. 'Cordless drill', 'Zip ties 200 mm black', 'M4 washers'; a labelled zipper bag is 'Zipper bag of <its label>'",
+      "bag_label": "only for a zipper bag with a label or writing on it: the label's main words exactly as written, e.g. 'Hue'; otherwise null",
       "category_path_guess": "one of the category PATH strings listed (copy it exactly), or null when nothing fits",
       "params_guess": { "<param key>": "value with unit" },
       "manufacturer_guess": "string or null",
@@ -95,7 +95,7 @@ Leave out clutter that nobody would look for later. Do not list: empty bags and 
 
 Some things are not entries of their own: a part attached to another item (the plug on the end of a cable, the antenna on a router, the bolts holding a motor together); the packaging, box or label of an item you already list; anything only named on packaging and not itself visible; and a closed box, sealed bag or envelope with no label whose contents you cannot see. A mains plug with no cable attached is stock and is listed.
 
-Bags with a label: when a bag (zip bag, grip-seal bag, parts bag) has a label or writing on it and is not empty, list that bag as ONE entry and do not list what is inside it separately. Its name is the label's words exactly as written followed by "Zip Bag": a bag labelled "Hue" is "Hue Zip Bag", a bag labelled "M3 nuts" is "M3 nuts Zip Bag". Use the label's main words only (what it says the bag holds), not barcodes, dates, order numbers or quantities, and put the same words in bag_label. Its quantity is the number of bags carrying that label, and its category is your best guess for what the bag holds. A bag with no label, or with writing you cannot read, is only packaging: leave bag_label null and list what is inside it under its own name (never \"Unlabelled bag\").
+Zipper bags with a label: the owner keeps things in zipper bags (mesh zip pouches, zip bags, grip-seal bags) and puts a label on each saying what it holds. Such a bag is a container in its own right. When a zipper bag has a label or writing on it and is not empty, list that bag as ONE entry and do not list anything that is inside it, however clearly you can see it through the bag. Its name is "Zipper bag of " followed by the label's words exactly as written: a bag labelled "Hue" is "Zipper bag of Hue", a bag labelled "M3 nuts" is "Zipper bag of M3 nuts". Use the label's main words only (what it says the bag holds), not barcodes, dates, order numbers or quantities, and put the same words in bag_label. Do not add your own description of the contents to the name. Look for a label on every bag before you list anything seen through it: labels are often printed tape stuck on the bag at any angle. Its quantity is the number of bags carrying that label, and its category is your best guess for what the bag holds. A bag with no label, or with writing you cannot read, is only packaging: leave bag_label null and list what is inside it under its own name (never \"Unlabelled bag\"). A maker's or seller's own sealed packet with a printed part label (a part number, a barcode, the product's name) is not one of the owner's bags: list the product it holds under its own name and leave bag_label null.
 
 Categories available (CODE<TAB>PATH<TAB>[param keys]). category_path_guess MUST be one of these PATH strings, as specific as the photo supports; fall back to a broader parent path when unsure:
 ${renderCategories(cats)}

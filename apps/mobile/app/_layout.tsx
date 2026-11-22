@@ -8,7 +8,10 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { baseUrl, findAddress } from '@/api/client';
 import { ToastHost } from '@/components/ToastHost';
+import { useAppUpdate } from '@/hooks/useAppUpdate';
+import { useForeground } from '@/hooks/useForeground';
 import { palette } from '@/lib/theme';
 import { loadPlace } from '@/store/place';
 import { loadSettings } from '@/store/settings';
@@ -27,6 +30,16 @@ const persister = createAsyncStoragePersister({ storage: AsyncStorage, key: 'inv
 export default function RootLayout() {
   const scheme = useColorScheme();
   const [ready, setReady] = useState(false);
+  // a newer version of the app is fetched when the app comes back to the front, and offered once it is on the phone
+  useAppUpdate();
+  // the network usually changes while the app is in the background: find the address that works from here
+  useForeground(() => {
+    const before = baseUrl();
+    void findAddress().then((url) => {
+      // the page in front was loaded through the other address (or not at all): load it again through this one
+      if (url && url !== before) void queryClient.invalidateQueries({ type: 'active' });
+    });
+  });
   useEffect(() => {
     Promise.all([loadSettings(), loadPlace(AsyncStorage)])
       .catch(() => {})

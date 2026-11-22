@@ -7,6 +7,7 @@ import type {
   FieldRegistryEntry,
   IdentifyResponse,
   Item,
+  ContentsPhoto,
   ItemsFromPhotoResponse,
   LabelSize,
   NameSuggestion,
@@ -188,6 +189,8 @@ export const endpoints = {
   setContainerPhoto: (id: string, form: FormData) => api<{ photo: Photo }>(`/api/containers/${id}/photo`, { method: 'POST', body: form, timeoutMs: 60000 }),
   deleteContainerPhoto: (id: string) => api<{ ok: boolean }>(`/api/containers/${id}/photo`, { method: 'DELETE' }),
   itemsFromPhoto: (id: string, form: FormData) => api<ItemsFromPhotoResponse>(`/api/containers/${id}/items-from-photo`, { method: 'POST', body: form, timeoutMs: 150000 }),
+  /** the photos the container's items were read from, newest first, each with what it produced */
+  contentsPhotos: (id: string) => api<{ photos: ContentsPhoto[] }>(`/api/containers/${id}/contents-photos`),
 };
 
 /** URLs for images that <Image> loads directly (need the key header when configured). */

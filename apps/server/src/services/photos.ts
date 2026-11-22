@@ -3,18 +3,26 @@
  * JPEG). An item's main photo is whichever row's path equals `items.image_path`, so list thumbnails and
  * `/api/items/:id/image` keep working; images stored through the older single-image route are adopted
  * into the table on first listing.
+ *
+ * A third kind, `contents`, is a photo that a container's items were read from ("Items from photo").
+ * Every one is kept with the container (any number), so the list can be checked against the photo
+ * later and corrected by hand. It is stored larger than the others, because it is kept to be read:
+ * the words on a label have to survive zooming in.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import { newId } from '@inventory/shared';
-import type { Photo } from '@inventory/shared';
+import type { ContentsPhoto, Photo } from '@inventory/shared';
 import type { Ctx } from '../context.js';
 import { all, one, run } from '../db/index.js';
 import { nowIso } from '../lib/time.js';
 
-export type PhotoOwner = 'item' | 'container';
-interface Row { id: string; owner_kind: PhotoOwner; owner_id: string; path: string; created_at: string }
+export type PhotoOwner = 'item' | 'container' | 'contents';
+interface Row { id: string; owner_kind: PhotoOwner; owner_id: string; path: string; created_at: string; added?: number }
+
+/** Longest edge kept, in pixels. */
+const MAX_EDGE: Record<PhotoOwner, number> = { item: 1600, container: 1600, contents: 2400 };
 
 const abs = (ctx: Ctx, rel: string) => path.join(ctx.config.dataDir, rel);
 function clearItemThumbs(ctx: Ctx, itemId: string): void {
@@ -33,7 +41,7 @@ function setItemMain(ctx: Ctx, itemId: string, rel: string | null): void {
   clearItemThumbs(ctx, itemId);
 }
 function toPhoto(r: Row, mainPath: string | null): Photo {
-  return { id: r.id, owner_kind: r.owner_kind, owner_id: r.owner_id, url: `/api/photos/${r.id}`, is_main: r.owner_kind === 'container' || r.path === mainPath, created_at: r.created_at };
+  return { id: r.id, owner_kind: r.owner_kind, owner_id: r.owner_id, url: `/api/photos/${r.id}`, is_main: r.owner_kind === 'container' || (r.owner_kind === 'item' && r.path === mainPath), created_at: r.created_at };
 }
 
 export function listPhotos(ctx: Ctx, kind: PhotoOwner, ownerId: string): Photo[] {
@@ -46,12 +54,12 @@ export function listPhotos(ctx: Ctx, kind: PhotoOwner, ownerId: string): Photo[]
   return rows.map((r) => toPhoto(r, main)).sort((a, b) => Number(b.is_main) - Number(a.is_main));
 }
 
-/** Store a photo. Items: appended (first one becomes the main photo). Containers: replaces the existing one. */
+/** Store a photo. Items: appended (first one becomes the main photo). Containers: replaces the existing one. Contents photos: appended. */
 export async function addPhoto(ctx: Ctx, kind: PhotoOwner, ownerId: string, buf: Buffer): Promise<Photo> {
   fs.mkdirSync(abs(ctx, 'photos'), { recursive: true });
   const id = newId();
   const rel = path.join('photos', `${id}.jpg`);
-  await sharp(buf).rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toFile(abs(ctx, rel));
+  await sharp(buf).rotate().resize({ width: MAX_EDGE[kind], height: MAX_EDGE[kind], fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toFile(abs(ctx, rel));
   if (kind === 'container') for (const old of all<Row>(ctx.db, "SELECT * FROM photos WHERE owner_kind = 'container' AND owner_id = ?", ownerId)) removeRow(ctx, old);
   const created_at = nowIso();
   run(ctx.db, 'INSERT INTO photos (id, owner_kind, owner_id, path, created_at) VALUES (?, ?, ?, ?, ?)', id, kind, ownerId, rel, created_at);
@@ -59,7 +67,7 @@ export async function addPhoto(ctx: Ctx, kind: PhotoOwner, ownerId: string, buf:
   if (kind === 'item') {
     main = itemMainPath(ctx, ownerId);
     if (!main || !fs.existsSync(abs(ctx, main))) { setItemMain(ctx, ownerId, rel); main = rel; }
-  } else run(ctx.db, 'UPDATE containers SET updated_at = ? WHERE id = ?', created_at, ownerId);
+  } else if (kind === 'container') run(ctx.db, 'UPDATE containers SET updated_at = ? WHERE id = ?', created_at, ownerId);
   return toPhoto({ id, owner_kind: kind, owner_id: ownerId, path: rel, created_at }, main);
 }
 
@@ -96,6 +104,38 @@ export function setMainPhoto(ctx: Ctx, id: string): boolean {
 
 export function deleteOwnerPhotos(ctx: Ctx, kind: PhotoOwner, ownerId: string): void {
   for (const r of all<Row>(ctx.db, 'SELECT * FROM photos WHERE owner_kind = ? AND owner_id = ?', kind, ownerId)) removeRow(ctx, r);
+}
+
+/* ----- photos the contents were read from ----- */
+
+/** Record how many items were created from a contents photo. */
+export function setPhotoAdded(ctx: Ctx, id: string, added: number): void {
+  run(ctx.db, 'UPDATE photos SET added = ? WHERE id = ?', added, id);
+}
+
+/**
+ * The photos a container's items were read from, newest first, each with the items it produced that
+ * still exist. An item stays listed under its photo after it has been moved somewhere else: the photo
+ * is still the place to check what it is.
+ */
+export function listContentsPhotos(ctx: Ctx, containerId: string): ContentsPhoto[] {
+  const rows = all<Row>(ctx.db, "SELECT * FROM photos WHERE owner_kind = 'contents' AND owner_id = ? ORDER BY created_at DESC, rowid DESC", containerId);
+  return rows.map((r) => {
+    const items = all<ContentsPhoto['items'][number]>(ctx.db,
+      `SELECT i.id, i.name, i.quantity, i.container_id, c.name AS container_name FROM items i LEFT JOIN containers c ON c.id = i.container_id
+       WHERE json_extract(i.extra, '$.detected.photo_id') = ? AND i.status != 'archived' ORDER BY i.created_at, i.rowid`, r.id);
+    return { ...toPhoto(r, null), items, added: Math.max(r.added ?? 0, items.length) };
+  });
+}
+
+/**
+ * A container is being deleted. Its own photo goes with it. The photos its contents were read from go
+ * where the contents go: up to the place the container was in, or away when there is no such place.
+ */
+export function releaseContainerPhotos(ctx: Ctx, containerId: string, parentId: string | null): void {
+  deleteOwnerPhotos(ctx, 'container', containerId);
+  if (parentId && one(ctx.db, 'SELECT id FROM containers WHERE id = ?', parentId)) run(ctx.db, "UPDATE photos SET owner_id = ? WHERE owner_kind = 'contents' AND owner_id = ?", parentId, containerId);
+  else deleteOwnerPhotos(ctx, 'contents', containerId);
 }
 
 export function containerPhoto(ctx: Ctx, containerId: string): Photo | null {

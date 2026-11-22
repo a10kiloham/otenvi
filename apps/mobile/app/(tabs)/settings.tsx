@@ -6,14 +6,15 @@ import * as Updates from 'expo-updates';
 import React, { useState } from 'react';
 import { ScrollView, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { errorMessage } from '@/api/client';
-import { endpoints } from '@/api/endpoints';
+import { baseUrl, errorMessage, probeAddress, type Probe } from '@/api/client';
 import { serverSetting, useItemLabelsEnabled, useLabelSizes, usePrinters, useServerSettings } from '@/api/queries';
 import { Button, Card, Chip, Input, Row, Screen, Section, Title, Txt } from '@/components/ui';
+import { restartIntoUpdate, usePendingUpdate } from '@/hooks/useAppUpdate';
 import { haptic } from '@/lib/haptics';
+import { addressName } from '@/lib/server-address';
 import { space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
-import { DEFAULT_SERVER_URL, normaliseServerUrl, updateSettings, useSettings } from '@/store/settings';
+import { DEFAULT_SERVER_URL, DEFAULT_TAILSCALE_URL, normaliseServerUrl, updateSettings, useSettings } from '@/store/settings';
 import { syncFromServer } from '@/store/sync';
 
 export default function SettingsScreen() {
@@ -22,7 +23,9 @@ export default function SettingsScreen() {
   const qc = useQueryClient();
   const s = useSettings();
   const [url, setUrl] = useState(s.serverUrl);
+  const [tsUrl, setTsUrl] = useState(s.tailscaleUrl);
   const [key, setKey] = useState(s.apiKey);
+  const updateWaiting = usePendingUpdate();
   const [testing, setTesting] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const doSync = async () => {
@@ -40,30 +43,37 @@ export default function SettingsScreen() {
       setSyncing(false);
     }
   };
-  const [health, setHealth] = useState<string | null>(null);
+  const [health, setHealth] = useState<Array<{ ok: boolean; text: string }> | null>(null);
   const printers = usePrinters();
   const sizes = useLabelSizes();
   const server = useServerSettings();
 
+  // Save both addresses, then ask each one whether the server is there and use the first that answers.
   const applyServer = async () => {
     const u = normaliseServerUrl(url);
+    const ts = normaliseServerUrl(tsUrl, '');
     setUrl(u);
-    await updateSettings({ serverUrl: u, apiKey: key.trim() });
+    setTsUrl(ts);
+    await updateSettings({ serverUrl: u, tailscaleUrl: ts === u ? '' : ts, addressInUse: null, apiKey: key.trim() });
     qc.clear();
     setTesting(true);
     setHealth(null);
     try {
-      const h = await endpoints.health();
-      setHealth(`OK · v${h.version} · ${h.counts.items} items, ${h.counts.containers} containers`);
-      haptic.success();
-      qc.invalidateQueries();
-    } catch (e) {
-      setHealth(`Failed: ${errorMessage(e)}`);
-      haptic.error();
+      const said = (name: string, r: Probe, whenSilent: string) => ({
+        ok: r.ok,
+        text: `${name}: ${r.ok ? `OK · v${r.version} · ${r.items} items, ${r.containers} containers` : r.failure === 'signin' ? 'asks for a sign-in (the phone is not on the home network)' : whenSilent}`,
+      });
+      const home = await probeAddress(u);
+      const away = ts && ts !== u ? await probeAddress(ts) : null;
+      const using = home.ok ? u : away?.ok ? ts : null;
+      if (using) await updateSettings({ addressInUse: using });
+      setHealth([said('Home address', home, 'no answer'), ...(away ? [said('Tailscale address', away, 'no answer (is Tailscale switched on?)')] : [])]);
+      if (using) { haptic.success(); qc.invalidateQueries(); } else haptic.error();
     } finally {
       setTesting(false);
     }
   };
+  const inUse = addressName({ home: s.serverUrl, tailscale: s.tailscaleUrl }, s.addressInUse);
 
   const clearCache = async () => {
     qc.clear();
@@ -103,14 +113,19 @@ export default function SettingsScreen() {
 
         <Section title="Server">
           <Card style={{ gap: space.sm }}>
+            <Txt size={13} weight="600" muted>Home address</Txt>
             <Input value={url} onChangeText={setUrl} placeholder={DEFAULT_SERVER_URL} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+            <Txt size={13} weight="600" muted>Tailscale address (for when you are out)</Txt>
+            <Input value={tsUrl} onChangeText={setTsUrl} placeholder="None" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
             <Input value={key} onChangeText={setKey} placeholder="X-Inventory-Key (optional, set by the proxy)" autoCapitalize="none" autoCorrect={false} secureTextEntry />
             <Row>
               <Button title="Save & test" icon="pulse-outline" variant="primary" loading={testing} onPress={applyServer} style={{ flex: 1 }} />
-              <Button title="Use default" onPress={() => setUrl(DEFAULT_SERVER_URL)} />
+              <Button title="Use default" onPress={() => { setUrl(DEFAULT_SERVER_URL); setTsUrl(DEFAULT_TAILSCALE_URL); }} />
             </Row>
-            {health ? <Txt size={13} color={health.startsWith('OK') ? t.success : t.danger}>{health}</Txt> : null}
-            <Txt muted size={12}>LAN example: http://192.168.1.10:4949</Txt>
+            {(health ?? []).map((h) => <Txt key={h.text} size={13} color={h.ok ? t.success : t.danger}>{h.text}</Txt>)}
+            <Txt muted size={12}>
+              {inUse ? `Connected through the ${inUse === 'home' ? 'home' : 'Tailscale'} address. ` : ''}The app uses whichever address answers and changes over by itself. Away from home, switch Tailscale on.
+            </Txt>
           </Card>
         </Section>
 
@@ -205,7 +220,7 @@ export default function SettingsScreen() {
             )}
             <Row>
               <Button title="Sync from server" icon="sync-outline" variant="primary" small loading={syncing} onPress={doSync} style={{ flex: 1 }} />
-              <Button title="Edit keys (web)" icon="open-outline" small onPress={() => Linking.openURL(`${s.serverUrl}/settings/keys`)} style={{ flex: 1 }} />
+              <Button title="Edit keys (web)" icon="open-outline" small onPress={() => Linking.openURL(`${baseUrl()}/settings/keys`)} style={{ flex: 1 }} />
             </Row>
           </Card>
         </Section>
@@ -221,10 +236,14 @@ export default function SettingsScreen() {
               <Txt mono size={12}>{Updates.channel ?? 'development'}</Txt>
             </Row>
             <Row>
-              <Button title="Check for update" icon="cloud-download-outline" small onPress={checkUpdate} style={{ flex: 1 }} />
+              {updateWaiting ? (
+                <Button title="Restart to update" icon="refresh-outline" variant="primary" small onPress={restartIntoUpdate} style={{ flex: 1 }} />
+              ) : (
+                <Button title="Check for update" icon="cloud-download-outline" small onPress={checkUpdate} style={{ flex: 1 }} />
+              )}
               <Button title="Clear cache" icon="trash-outline" small onPress={clearCache} style={{ flex: 1 }} />
             </Row>
-            <Txt muted size={12}>Scanning a label with the iPhone camera opens this app.</Txt>
+            <Txt muted size={12}>{updateWaiting ? 'A newer version has been downloaded and is used after a restart. ' : 'The app looks for a newer version by itself each time it is opened. '}Scanning a label with the iPhone camera opens this app.</Txt>
           </Card>
         </Section>
       </ScrollView>

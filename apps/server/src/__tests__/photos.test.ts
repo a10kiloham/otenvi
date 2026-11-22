@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { testApp } from './helpers.js';
-import { _setProviderImpl } from '../ai/index.js';
+import { _setProviderImpl, bagName } from '../ai/index.js';
 import type { CompletionRequest } from '../ai/providers/types.js';
 import { requestImages } from '../ai/providers/types.js';
 import { deleteSetting, setSetting } from '../services/settings.js';
@@ -134,14 +134,85 @@ describe('container photo and items from a photo', () => {
       { name: 'Unidentified bag of screws' },
     ] }), model: req.model, inputTokens: 1, outputTokens: 1, stopReason: 'end_turn' }; });
     const r = (await t.api('POST', `/api/containers/${box.id}/items-from-photo`, { image_base64: b64 })).body;
-    expect(r.detected.map((d: any) => d.name)).toEqual(['Hue Zip Bag', 'M3 nuts Zip Bag', 'Label printer', 'POE Splitters Zip Bag', "Mesh zip bag (label partially obscured, ends '...cks')", 'GU10 spotlight housing (white, empty fitting)', 'Assorted USB cables', 'Unidentified bag of screws']);
+    expect(r.detected.map((d: any) => d.name)).toEqual(['Zipper bag of Hue', 'Zipper bag of M3 nuts', 'Label printer', 'Zipper bag of POE Splitters', "Mesh zip bag (label partially obscured, ends '...cks')", 'GU10 spotlight housing (white, empty fitting)', 'Assorted USB cables', 'Unidentified bag of screws']);
     expect(r.detected[1].item.quantity).toBe(2);
     // the model is told the same rules
-    expect(seen!.system).toContain('followed by "Zip Bag"');
+    expect(seen!.system).toContain('"Zipper bag of " followed by the label\'s words exactly as written');
+    expect(seen!.system).toContain('do not list anything that is inside it');
     expect(seen!.system).toContain('empty bags');
     expect(seen!.system).toContain('a single cable tie');
     expect(seen!.system).toContain('a few loose wires');
     expect(seen!.system).toContain('A mains plug with no cable attached is stock');
     expect(seen!.system).toContain('the plug on the end of a cable');
+  });
+});
+
+describe('a zipper bag with a label', () => {
+  it('is named after the label, however the label arrives', () => {
+    expect(bagName('Hue')).toBe('Zipper bag of Hue');
+    expect(bagName('Hue Zip Bag')).toBe('Zipper bag of Hue');
+    expect(bagName('Zipper bag of M3 nuts')).toBe('Zipper bag of M3 nuts');
+    expect(bagName('M3 nuts zip-lock bag')).toBe('Zipper bag of M3 nuts');
+    expect(bagName("Mesh zip pouch labelled 'Rivet Gun'")).toBe('Zipper bag of Rivet Gun');
+    // a label that just ends in "bags" keeps its words
+    expect(bagName('Vacuum bags')).toBe('Zipper bag of Vacuum bags');
+    // not labels
+    expect(bagName('Unlabelled')).toBeNull();
+    expect(bagName('Zip bag')).toBeNull();
+  });
+});
+
+describe("the photos a container's items were read from", () => {
+  const says = (items: unknown[]) => _setProviderImpl('anthropic', async (req) => ({ text: JSON.stringify({ items }), model: req.model, inputTokens: 1, outputTokens: 1, stopReason: 'end_turn' }));
+  const kept = async (id: string) => (await t.api('GET', `/api/containers/${id}/contents-photos`)).body.photos;
+
+  it('keeps each photo with the container, with the items it produced', async () => {
+    setSetting(t.ctx, 'anthropic_api_key', 'sk-test');
+    const room = (await t.api('POST', '/api/containers', { name: 'Photo room', kind: 'room' })).body;
+    const box = (await t.api('POST', '/api/containers', { name: 'Photo box', kind: 'box', parent_id: room.id })).body;
+    expect(await kept(box.id)).toEqual([]);
+
+    // a dry run keeps nothing
+    says([{ name: 'Hammer' }, { name: 'Pliers', quantity: 2 }]);
+    expect((await t.api('POST', `/api/containers/${box.id}/items-from-photo`, { image_base64: b64, dry_run: '1' })).body.photo).toBeNull();
+    expect(await kept(box.id)).toEqual([]);
+
+    const first = (await t.api('POST', `/api/containers/${box.id}/items-from-photo`, { image_base64: b64 })).body;
+    expect(first.photo).toMatchObject({ owner_kind: 'contents', owner_id: box.id, is_main: false });
+    expect(first.detected.map((d: any) => d.item.extra.detected.photo_id)).toEqual([first.photo.id, first.photo.id]);
+    expect((await t.app.inject({ method: 'GET', url: `${first.photo.url}?w=64` })).statusCode).toBe(200);
+
+    // the container's own photo is a different thing: neither replaces the other
+    const own = (await t.api('POST', `/api/containers/${box.id}/photo`, { image_base64: await img(90) })).body.photo;
+    says([{ name: 'Hammer' }, { name: 'Spanner' }]);
+    const second = (await t.api('POST', `/api/containers/${box.id}/items-from-photo`, { image_base64: await img(30) })).body;
+    expect((await t.api('GET', `/api/containers/${box.id}/photo`)).body.photo.id).toBe(own.id);
+    let list = await kept(box.id);
+    expect(list.map((x: any) => x.id)).toEqual([second.photo.id, first.photo.id]); // newest first
+    expect(list[1].items.map((i: any) => i.name)).toEqual(['Hammer', 'Pliers']);
+    expect(list[1].added).toBe(2);
+    expect(list[0].items.map((i: any) => i.name)).toEqual(['Spanner']); // the hammer was already there
+    expect(list[0].added).toBe(1);
+
+    // an item deleted since is not listed but still counted; a moved one says where it is now
+    const [hammer, pliers] = first.detected.map((d: any) => d.item);
+    await t.api('DELETE', `/api/items/${hammer.id}`);
+    await t.api('POST', '/api/move', { items: [pliers.id], to: room.id });
+    list = await kept(box.id);
+    expect(list[1].items).toEqual([{ id: pliers.id, name: 'Pliers', quantity: 2, container_id: room.id, container_name: 'Photo room' }]);
+    expect(list[1].added).toBe(2);
+
+    // deleting a photo leaves the items it produced
+    expect((await t.api('DELETE', `/api/photos/${second.photo.id}`)).status).toBe(200);
+    expect((await kept(box.id)).map((x: any) => x.id)).toEqual([first.photo.id]);
+    expect((await t.api('GET', `/api/items/${second.detected[1].item.id}`)).status).toBe(200);
+
+    // when the container is deleted its contents move up, and the photos they were read from go with them
+    await t.api('DELETE', `/api/containers/${box.id}`);
+    expect((await t.app.inject({ method: 'GET', url: own.url })).statusCode).toBe(404);
+    expect((await kept(room.id)).map((x: any) => x.id)).toEqual([first.photo.id]);
+    // with nowhere to go, they are deleted
+    await t.api('POST', '/api/delete', { containers: [room.id] });
+    expect((await t.app.inject({ method: 'GET', url: first.photo.url })).statusCode).toBe(404);
   });
 });

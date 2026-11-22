@@ -96,6 +96,14 @@ Print buttons call `POST /api/print` with `printer_id` chosen from Settings (per
 Print sheet also has **Share PNG / Share ZPL**: the label file is downloaded and handed to the iOS share sheet, where
 *Print* (AirPrint) is available as a fallback when the server cannot reach the Zebra.
 
+## Updates and the two server addresses
+
+- A JS-only change ships with `eas update --channel production --environment production` from `apps/mobile`. The app
+  fetches it when it is started and each time it comes back to the front, then offers "Update ready: Restart"
+  (`src/hooks/useAppUpdate.ts`). Settings → App → Version ends in the first 8 characters of the running update's id.
+- Settings → Server has a home address and a Tailscale address. The app uses whichever answers
+  (`src/lib/server-address.ts`, `src/api/client.ts`); how the Tailscale one is published is in `deploy/README.md`.
+
 ## Troubleshooting
 
 - `expo-doctor` reports duplicate `react`: comes from `apps/web` resolving `react-dom@19.3.1` while Expo needs
