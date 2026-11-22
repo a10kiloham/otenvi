@@ -9,6 +9,7 @@ Expo SDK 58 · expo-router · TypeScript. Package `@inventory/mobile`, bundle id
 apps/mobile/
   app/                 expo-router routes
     (tabs)/            find · scan · add (centre button) · places · settings
+    photos/            the photos kept from "Items from photo": index = gallery (all, by container, or ?container=; Select → delete / read again), [id] = one photo above the list of what was added from it; hooks/usePhotoActions.ts, lib/contents-photo.ts
     (photos)           container page: Items from photo (camera/library, repeatable; ItemsFromPhotoSheet lists what was created, remove/open) and one optional container photo; item page: ItemPhotos (several photos, viewer, make main/delete, AI name suggestion after upload); src/lib/pick-photo.ts
     review.tsx         Review before save (modal): header Save, bottom Save and New… / Save and Finish (back to the container)
     manual.tsx         "Add manually": the typed line is the item name (+ a category tapped in the recently-used row, newest first from the server's last_used); Continue → review, Save and New… (next sequence number pre-filled), Save and Finish (back to the container); container "Add item here" opens it
@@ -125,6 +126,18 @@ Print sheet also has **Share PNG / Share ZPL**: the label file is downloaded and
 - Telling Wi-Fi from a mobile connection needs `expo-network`, which is in `package.json` but only in builds made
   after 2026-11-22. An older build cannot tell and treats every connection as a mobile one. The module is looked
   up by name (`src/lib/network-type.ts`); importing `expo-network` would stop an older build at start-up.
+
+## Photos kept from "Items from photo"
+
+Every photo sent to "Items from photo" is stored on the server with its container before the AI reads it (2400 px on the longest side, in `<data>/photos`), and each item made from it remembers which photo it came from. A photo whose reading failed is kept too.
+
+- **Where they are.** A container with kept photos has a row "Photos of the contents" under its action tiles; it opens the gallery for that container. Settings → "Photos of the contents" opens the gallery of all of them, grouped by container. An item made from a photo has a row "Photo it was added from".
+- **The gallery** (`app/photos/index.tsx`): three photos to a row, under each the day and what came of it ("22 Nov · 12 items", "not read"). "Select" or a long press puts tick marks on the photos; the bar at the bottom then deletes everything ticked or has it read again.
+- **One photo** (`app/photos/[id].tsx`): the photo on top (pinch to zoom), then "Delete photo" and "Read again", then the list of what was added from it. A tap on a row opens the item; back returns to the same photo. The two arrows go to the photo before and after.
+- **Deleting a photo never deletes items.** The question before it says how many items stay.
+- **Read again** asks how. "Add what is missing": everything recorded stays and only things not yet listed are added. "Read afresh" (offered only when the photo still has items in its container): the list is made to match what the AI sees now, so an item from this photo whose name does not come back is deleted; one whose name comes back is left exactly as it is; items added by hand or moved elsewhere are never touched. The server changes nothing until the AI has answered.
+- Reading uses the provider chosen in Settings → AI & camera, costs the same as a new photo, and takes up to a minute per photo. Several ticked photos are read one after the other; "Stop" ends the run after the photo being read.
+- The nightly backup holds the database only. The photo files are in `<data>/photos` and need the data folder itself to be backed up.
 
 ## Troubleshooting
 

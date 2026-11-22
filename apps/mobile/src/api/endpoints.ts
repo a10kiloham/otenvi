@@ -191,6 +191,12 @@ export const endpoints = {
   itemsFromPhoto: (id: string, form: FormData) => api<ItemsFromPhotoResponse>(`/api/containers/${id}/items-from-photo`, { method: 'POST', body: form, timeoutMs: 150000 }),
   /** the photos the container's items were read from, newest first, each with what it produced */
   contentsPhotos: (id: string) => api<{ photos: ContentsPhoto[] }>(`/api/containers/${id}/contents-photos`),
+  /** every photo kept from "Items from photo", newest first */
+  keptPhotos: () => api<{ photos: ContentsPhoto[] }>('/api/contents-photos'),
+  /** the AI reads a kept photo again; `replace`: afresh, so that the list matches what it sees now */
+  readPhotoAgain: (photoId: string, body: { provider?: string | null; replace?: boolean }) => api<ItemsFromPhotoResponse>(`/api/photos/${photoId}/read`, { method: 'POST', body, timeoutMs: 150000 }),
+  /** several kept photos deleted in one step; the items they produced stay */
+  deleteKeptPhotos: (ids: string[]) => api<{ deleted: string[]; missing: number }>('/api/contents-photos/delete', { method: 'POST', body: { ids } }),
 };
 
 /** URLs for images that <Image> loads directly (need the key header when configured). */

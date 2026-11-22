@@ -75,6 +75,9 @@ export default function RootLayout() {
             <Stack.Screen name="container/[id]/index" options={({ route }) => ({ title: 'Container', headerBackVisible: false, animationTypeForReplace: (route.params as { up?: string } | undefined)?.up ? 'pop' : 'push' })} />
             <Stack.Screen name="container/[id]/edit" options={{ title: 'Edit container', presentation: 'modal' }} />
             <Stack.Screen name="container/new" options={{ title: 'New container', presentation: 'modal' }} />
+            {/* the photos kept from "Items from photo": the gallery, and one photo with what was added from it */}
+            <Stack.Screen name="photos/index" options={{ title: 'Photos of the contents', headerBackTitle: 'Back' }} />
+            <Stack.Screen name="photos/[id]" options={{ title: 'Photo', headerBackTitle: 'Back' }} />
             <Stack.Screen name="lookup" options={{ title: 'Lookup', presentation: 'modal' }} />
             <Stack.Screen name="q/[code]" options={{ title: 'Opening…', headerShown: false }} />
           </Stack>

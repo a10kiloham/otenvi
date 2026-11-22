@@ -215,4 +215,148 @@ describe("the photos a container's items were read from", () => {
     await t.api('POST', '/api/delete', { containers: [room.id] });
     expect((await t.app.inject({ method: 'GET', url: first.photo.url })).statusCode).toBe(404);
   });
+
+  it('keeps the photo when the reading fails, so it can be read again', async () => {
+    const box = (await t.api('POST', '/api/containers', { name: 'Unlucky box', kind: 'box' })).body;
+    // no key at all: the photo is stored before anyone asks the model
+    const noKey = await t.api('POST', `/api/containers/${box.id}/items-from-photo`, { image_base64: b64 });
+    expect(noKey.status).toBe(409);
+    let list = await kept(box.id);
+    expect(list).toHaveLength(1);
+    expect(noKey.body.details).toMatchObject({ photo_id: list[0].id });
+    expect(list[0]).toMatchObject({ added: 0, items: [], container_name: 'Unlucky box', last_read: { n: 1 } });
+    expect(list[0].last_read.error).toContain('No API key');
+    expect(list[0].bytes).toBeGreaterThan(100);
+    expect(list[0].container_code).toBe((await t.api('GET', `/api/containers/${box.id}`)).body.short_code);
+
+    // the provider falls over: kept as well
+    setSetting(t.ctx, 'anthropic_api_key', 'sk-test');
+    _setProviderImpl('anthropic', async () => { throw new Error('Anthropic API error 529: overloaded'); });
+    const down = await t.api('POST', `/api/containers/${box.id}/items-from-photo`, { image_base64: await img(120) });
+    expect(down.status).toBe(500);
+    expect(down.body).toMatchObject({ error: 'Anthropic API error 529: overloaded', code: 'read_failed' });
+    list = await kept(box.id);
+    expect(list).toHaveLength(2);
+    expect(down.body.details.photo_id).toBe(list[0].id);
+
+    // reading the first one again now works; nothing is stored a second time
+    says([{ name: 'Torch' }, { name: 'Batteries AA', quantity: 8 }]);
+    const again = await t.api('POST', `/api/photos/${list[1].id}/read`, {});
+    expect(again.status).toBe(200);
+    expect(again.body).toMatchObject({ created: 2, photo: { id: list[1].id } });
+    expect(again.body.detected.map((d: any) => d.item.extra.detected.photo_id)).toEqual([list[1].id, list[1].id]);
+    list = await kept(box.id);
+    expect(list).toHaveLength(2);
+    expect(list[1]).toMatchObject({ added: 2, last_read: { n: 2, found: 2, added: 2, provider: 'anthropic' } });
+    expect(list[1].last_read.error).toBeUndefined();
+    expect(list[1].items.map((i: any) => i.name)).toEqual(['Torch', 'Batteries AA']);
+
+    // a failed second reading changes nothing but the note on the photo
+    _setProviderImpl('anthropic', async () => { throw new Error('timeout'); });
+    expect((await t.api('POST', `/api/photos/${list[1].id}/read`, { replace: true })).status).toBe(500);
+    list = await kept(box.id);
+    expect(list[1].items.map((i: any) => i.name)).toEqual(['Torch', 'Batteries AA']);
+    expect(list[1].last_read).toMatchObject({ n: 3, error: 'timeout' });
+
+    // one reading of a photo at a time; something added by hand while the model was busy is not created twice
+    let answer: (text: string) => void = () => {};
+    _setProviderImpl('anthropic', (req) => new Promise((resolve) => { answer = (text) => resolve({ text, model: req.model, inputTokens: 1, outputTokens: 1, stopReason: 'end_turn' }); }));
+    const slow = t.api('POST', `/api/photos/${list[1].id}/read`, {});
+    await new Promise((r) => setTimeout(r, 30));
+    expect((await t.api('POST', `/api/photos/${list[1].id}/read`, {})).status).toBe(409);
+    await t.api('POST', '/api/items', { name: 'Fuses 5 A', container_id: box.id });
+    answer(JSON.stringify({ items: [{ name: 'Fuses 5 A' }, { name: 'Multimeter' }] }));
+    expect((await slow).body.detected.map((d: any) => [d.name, d.skipped ?? null])).toEqual([['Fuses 5 A', 'already in this container'], ['Multimeter', null]]);
+    says([]);
+    expect((await t.api('POST', `/api/photos/${list[1].id}/read`, {})).status).toBe(200); // free again
+
+    // only a contents photo can be read
+    const own = (await t.api('POST', `/api/containers/${box.id}/photo`, { image_base64: b64 })).body.photo;
+    expect((await t.api('POST', `/api/photos/${own.id}/read`, {})).status).toBe(404);
+    expect((await t.api('POST', '/api/photos/nope/read', {})).status).toBe(404);
+  });
+
+  it('reads a kept photo again: adds what is missing, or reads it afresh', async () => {
+    setSetting(t.ctx, 'anthropic_api_key', 'sk-test');
+    const shelf = (await t.api('POST', '/api/containers', { name: 'Shelf', kind: 'shelf' })).body;
+    const box = (await t.api('POST', '/api/containers', { name: 'Reread box', kind: 'box', parent_id: shelf.id })).body;
+    const byHand = (await t.api('POST', '/api/items', { name: 'Tape measure', container_id: box.id })).body;
+    says([{ name: 'Hamer' }, { name: 'Pliers', quantity: 2 }, { name: 'Glue stick' }, { name: 'Spirit level' }]);
+    const first = (await t.api('POST', `/api/containers/${box.id}/items-from-photo`, { image_base64: b64 })).body;
+    const id = first.photo.id;
+    const [hamer, pliers, glue, level] = first.detected.map((d: any) => d.item);
+    await t.api('PATCH', `/api/items/${pliers.id}`, { quantity: 5 }); // corrected by hand since
+    await t.api('POST', '/api/move', { items: [level.id], to: shelf.id }); // sorted somewhere else since
+    await t.api('DELETE', `/api/items/${glue.id}`);
+
+    // add what is missing: the model is told everything that is recorded, and what was moved away
+    let seen: CompletionRequest | null = null;
+    _setProviderImpl('anthropic', async (req) => { seen = req; return { text: JSON.stringify({ items: [{ name: 'Glue stick' }, { name: 'pliers' }, { name: 'Spirit level' }] }), model: req.model, inputTokens: 1, outputTokens: 1, stopReason: 'end_turn' }; });
+    const more = (await t.api('POST', `/api/photos/${id}/read`, {})).body;
+    for (const n of ['Hamer', 'Pliers', 'Tape measure', 'Spirit level']) expect(seen!.text).toContain(`- ${n}`);
+    expect(more.created).toBe(1);
+    expect(more.removed).toBeUndefined();
+    expect(more.detected.map((d: any) => [d.name, d.skipped ?? null])).toEqual([['Glue stick', null], ['pliers', 'already in this container'], ['Spirit level', 'already added, now in Shelf']]);
+    let ph = (await kept(box.id))[0];
+    expect(ph.items.map((i: any) => i.name)).toEqual(['Hamer', 'Pliers', 'Spirit level', 'Glue stick']);
+    expect(ph.added).toBe(5); // four at first, one of them deleted since, one more now
+    expect(ph.last_read).toMatchObject({ n: 2, found: 3, added: 1 });
+
+    // a dry run of reading afresh changes nothing and says what would go
+    says([{ name: 'Hammer' }, { name: 'Pliers' }]);
+    const dry = (await t.api('POST', `/api/photos/${id}/read`, { replace: true, dry_run: true })).body;
+    expect(dry).toMatchObject({ created: 0, removed: 2 });
+    expect((await kept(box.id))[0].items).toHaveLength(4);
+
+    // read afresh: the model is not told what this photo gave before, only the rest
+    _setProviderImpl('anthropic', async (req) => { seen = req; return { text: JSON.stringify({ items: [{ name: 'Hammer' }, { name: 'Pliers', quantity: 2 }, { name: 'Tape measure' }, { name: 'Spirit level' }] }), model: req.model, inputTokens: 1, outputTokens: 1, stopReason: 'end_turn' }; });
+    const fresh = (await t.api('POST', `/api/photos/${id}/read`, { replace: true })).body;
+    expect(seen!.text).not.toContain('- Hamer');
+    expect(seen!.text).not.toContain('- Pliers');
+    expect(seen!.text).toContain('- Tape measure');
+    expect(seen!.text).toContain('- Spirit level');
+    expect(fresh).toMatchObject({ created: 1, removed: 2 }); // Hammer comes, Hamer and Glue stick go
+    ph = (await kept(box.id))[0];
+    expect(ph.items.map((i: any) => i.name)).toEqual(['Pliers', 'Spirit level', 'Hammer']);
+    expect(ph.added).toBe(3);
+    expect(ph.last_read).toMatchObject({ n: 3, found: 4, added: 1, removed: 2 });
+    // the one whose name came back is the same item as before, with the correction made by hand
+    expect((await t.api('GET', `/api/items/${pliers.id}`)).body.quantity).toBe(5);
+    expect((await t.api('GET', `/api/items/${hamer.id}`)).status).toBe(404);
+    // what was added by hand or moved away is never touched
+    expect((await t.api('GET', `/api/items/${byHand.id}`)).status).toBe(200);
+    expect((await t.api('GET', `/api/items/${level.id}`)).body.container_id).toBe(shelf.id);
+    expect((await t.api('GET', `/api/containers/${box.id}/contents`)).body.items.map((i: any) => i.name).sort()).toEqual(['Hammer', 'Pliers', 'Tape measure']);
+    // an answer with nothing in it takes nothing away
+    _setProviderImpl('anthropic', async (req) => ({ text: 'Sorry, I cannot see the image.', model: req.model, inputTokens: 1, outputTokens: 1, stopReason: 'end_turn' }));
+    expect((await t.api('POST', `/api/photos/${id}/read`, { replace: true })).body).toMatchObject({ created: 0, removed: 0, detected: [] });
+    expect((await kept(box.id))[0].items.map((i: any) => i.name)).toEqual(['Pliers', 'Spirit level', 'Hammer']);
+  });
+
+  it('lists every kept photo, or one container\'s, and deletes several at once', async () => {
+    setSetting(t.ctx, 'anthropic_api_key', 'sk-test');
+    const a = (await t.api('POST', '/api/containers', { name: 'Gallery A', kind: 'box' })).body;
+    const b = (await t.api('POST', '/api/containers', { name: 'Gallery B', kind: 'box' })).body;
+    says([{ name: 'Clamp' }]);
+    const a1 = (await t.api('POST', `/api/containers/${a.id}/items-from-photo`, { image_base64: b64 })).body;
+    says([{ name: 'Chisel' }]);
+    const b1 = (await t.api('POST', `/api/containers/${b.id}/items-from-photo`, { image_base64: b64 })).body;
+    says([{ name: 'Mallet' }]);
+    const a2 = (await t.api('POST', `/api/containers/${a.id}/items-from-photo`, { image_base64: b64 })).body;
+    const mine = new Set([a1.photo.id, b1.photo.id, a2.photo.id]);
+    const all = (await t.api('GET', '/api/contents-photos')).body.photos;
+    expect(all.filter((x: any) => mine.has(x.id)).map((x: any) => [x.id, x.container_name])).toEqual([[a2.photo.id, 'Gallery A'], [b1.photo.id, 'Gallery B'], [a1.photo.id, 'Gallery A']]);
+    expect((await t.api('GET', `/api/contents-photos?container=${a.id}`)).body.photos.map((x: any) => x.id)).toEqual([a2.photo.id, a1.photo.id]);
+    expect((await t.api('GET', '/api/contents-photos?container=nope')).status).toBe(404);
+
+    // the container's own photo is not one of these, and is not deleted through this route
+    const own = (await t.api('POST', `/api/containers/${a.id}/photo`, { image_base64: b64 })).body.photo;
+    const del = (await t.api('POST', '/api/contents-photos/delete', { ids: [a1.photo.id, b1.photo.id, own.id, 'nope'] })).body;
+    expect(del).toEqual({ deleted: [a1.photo.id, b1.photo.id], missing: 2 });
+    expect((await t.app.inject({ method: 'GET', url: own.url })).statusCode).toBe(200);
+    expect((await t.app.inject({ method: 'GET', url: a1.photo.url })).statusCode).toBe(404);
+    expect((await kept(a.id)).map((x: any) => x.id)).toEqual([a2.photo.id]);
+    expect((await t.api('GET', `/api/items/${a1.detected[0].item.id}`)).status).toBe(200); // the items stay
+    expect((await t.api('POST', '/api/contents-photos/delete', { ids: [] })).status).toBe(400);
+  });
 });

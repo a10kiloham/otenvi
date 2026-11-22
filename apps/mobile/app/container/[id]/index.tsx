@@ -2,8 +2,8 @@
  * One container: what it is, the two things people do here (add an item, and the quick actions under
  * it), then what is inside. Rows show a name and one muted line; swipe a row left to delete it.
  *
- * Under the items come the photos they were read from ("Items from photo"), kept for checking the
- * list later.
+ * When photos of the contents are kept ("Items from photo"), a row under the actions opens them:
+ * to check the list against them, delete them or have them read again (`app/photos`).
  *
  * "Select" (or a long press on a row) puts tick boxes on the rows; the bar at the bottom then moves
  * or deletes everything ticked in one step (deleting asks first). Afterwards this page is still the
@@ -18,7 +18,7 @@ import { displayCode } from '@inventory/shared';
 import { absUrl, errorMessage } from '@/api/client';
 import { endpoints, imageFormData, imageHeaders, type ContainerNode } from '@/api/endpoints';
 import { invalidateContainers, keys, useContainer, useContainerContents, useContainerKinds, useLabelSizes } from '@/api/queries';
-import { ContentsPhotos } from '@/components/ContentsPhotos';
+import { ContentsPhotosRow } from '@/components/ContentsPhotos';
 import { ContainerRow, ItemRow } from '@/components/ItemRow';
 import { OfflineNote } from '@/components/OfflineNote';
 import { ItemsFromPhotoSheet } from '@/components/ItemsFromPhotoSheet';
@@ -163,6 +163,8 @@ export default function ContainerScreen() {
           {hasLabel ? <ActionTile icon="print-outline" label="Print label" onPress={() => setPrint(true)} /> : null}
           <ActionTile icon="image-outline" label={k.photo ? 'Change photo' : 'Add photo'} onPress={photoMenu} loading={photoBusy} />
         </Row>
+        {/* the photos the list was read from: kept, so it can be checked against them or read again */}
+        <ContentsPhotosRow containerId={k.id} />
 
         {kids.length ? (
           <Section title={`Containers · ${kids.length}`} right={selectLink(kids.map((ch) => ch.id), tickedKids.length)}>
@@ -192,9 +194,6 @@ export default function ContainerScreen() {
           )}
         </Section>
 
-        {/* the photos the list was read from, for checking it later */}
-        <ContentsPhotos containerId={k.id} containerName={k.name} />
-
         {hasLabel ? (
           <Section title="Label">
             <Card style={{ alignItems: 'center', gap: space.sm }}>
@@ -214,7 +213,7 @@ export default function ContainerScreen() {
       </ScrollView>
       {sel.active ? <SelectBar items={tickedItems.length} containers={tickedKids.length} onCancel={sel.stop} onMove={moveTicked} onDelete={deleteTicked} /> : null}
       <PrintSheet visible={print} onClose={() => setPrint(false)} target={{ kind: 'container', id: k.id }} defaultSizeId={k.label_size_id ?? sizeId} />
-      <ItemsFromPhotoSheet containerId={k.id} containerName={k.name} uris={scanUris} onClose={() => { setScanUris(null); void contents.refetch(); }} />
+      <ItemsFromPhotoSheet containerId={k.id} containerName={k.name} uris={scanUris} onClose={() => { setScanUris(null); void contents.refetch(); }} onSeePhotos={() => { setScanUris(null); void contents.refetch(); router.push({ pathname: '/photos', params: { container: k.id } }); }} />
     </Screen>
   );
 }

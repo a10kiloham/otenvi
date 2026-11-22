@@ -19,6 +19,8 @@ export const keys = {
   containerContents: (id: string) => ['container', id, 'contents'] as const,
   /** under `container(id)`, so whatever refreshes the container refreshes its photos too */
   contentsPhotos: (id: string) => ['container', id, 'photos'] as const,
+  /** every photo kept from "Items from photo" (the gallery) */
+  keptPhotos: ['contents-photos'] as const,
   containerKinds: ['containers', 'kinds'] as const,
   categories: ['categories'] as const,
   categoryForm: (id: string | null) => ['categoryForm', id ?? 'none'] as const,
@@ -91,6 +93,18 @@ export function useContainerContents(id: string | undefined) {
 /** The photos the container's items were read from ("Items from photo"), newest first. */
 export function useContentsPhotos(id: string | undefined) {
   return useQuery({ queryKey: keys.contentsPhotos(id ?? ''), queryFn: () => endpoints.contentsPhotos(id!).then((r) => r.photos), enabled: !!id, staleTime: 10_000, retry });
+}
+
+/** Every photo kept from "Items from photo", newest first (the gallery; a container's page asks for its own). */
+export function useKeptPhotos(enabled = true) {
+  return useQuery({ queryKey: keys.keptPhotos, queryFn: () => endpoints.keptPhotos().then((r) => r.photos), enabled, staleTime: 0, retry });
+}
+
+/** After photos were deleted or read again: the gallery, and every page that shows what the reading changed. */
+export function invalidateKeptPhotos(qc: QueryClient, containerIds: Array<string | null | undefined>, opts: { itemsChanged?: boolean } = {}) {
+  qc.invalidateQueries({ queryKey: keys.keptPhotos });
+  if (opts.itemsChanged) invalidateAfterDelete(qc, containerIds);
+  else for (const c of containerIds) if (c) qc.invalidateQueries({ queryKey: keys.contentsPhotos(c) });
 }
 
 export function useContainerKinds() {

@@ -1,18 +1,20 @@
 /**
  * Photos: several per item, one per container; AI helpers that work from them (a name suggestion from
  * all of an item's photos, and creating items from everything visible in a photo of a container).
- * A photo that items were created from is kept with the container, with the items it produced.
+ * A photo that items were created from is kept with the container, with the items it produced, and
+ * can be read again later.
  */
 import fs from 'node:fs';
-import type { DetectedItem, ItemsFromPhotoResponse, NameSuggestion } from '@inventory/shared';
+import { z } from 'zod';
+import type { ItemsFromPhotoResponse, NameSuggestion } from '@inventory/shared';
 import type { Plugin } from './_util.js';
 import { p, q, readImageUpload } from './_util.js';
-import { badRequest, notFound } from '../lib/errors.js';
-import { all } from '../db/index.js';
+import { HttpError, badRequest, conflict, notFound } from '../lib/errors.js';
 import { getContainer } from '../services/containers.js';
-import { createItem, getItem, hydrateItem } from '../services/items.js';
-import { addPhoto, containerPhoto, deletePhoto, getPhotoRow, listContentsPhotos, listPhotos, photoBuffers, photoFile, setMainPhoto, setPhotoAdded } from '../services/photos.js';
-import { detectItems, suggestNameFromPhotos } from '../ai/index.js';
+import { getItem, hydrateItem } from '../services/items.js';
+import { addPhoto, containerPhoto, deleteContentsPhotos, deletePhoto, getPhotoRow, listContentsPhotos, listPhotos, photoBuffer, photoBuffers, photoFile, setMainPhoto } from '../services/photos.js';
+import { itemsFromPhoto } from '../services/photoRead.js';
+import { suggestNameFromPhotos } from '../ai/index.js';
 import { contentsSnapshot, generateLabelSummary, storedSummary } from '../services/labelSummary.js';
 
 export const photoRoutes: Plugin = async (app, { ctx }) => {
@@ -79,37 +81,48 @@ export const photoRoutes: Plugin = async (app, { ctx }) => {
     return { summary: s, fresh: !!s };
   });
 
-  // The photos this container's items were read from, newest first, each with what it produced.
+  // The photos items were read from, newest first, each with what it produced: every one that is kept,
+  // or one container's (`?container=`; the second route is the same thing under the container).
+  app.get('/api/contents-photos', async (req) => ({ photos: listContentsPhotos(ctx, q(req).container ? container(q(req).container!).id : null) }));
   app.get('/api/containers/:id/contents-photos', async (req) => ({ photos: listContentsPhotos(ctx, container(p(req, 'id')).id) }));
+  // Several of them deleted in one step (ticked in the gallery). The items they produced stay.
+  app.post('/api/contents-photos/delete', async (req) => {
+    const body = z.object({ ids: z.array(z.string()).min(1).max(500) }).parse(req.body ?? {});
+    return deleteContentsPhotos(ctx, body.ids);
+  });
 
   // AI: create an item for every distinct thing visible in a photo of the container. Repeat with more
   // photos: names already recorded in the container are passed to the model and never created twice.
-  // The photo is kept with the container (not on a dry run), and each item remembers which photo it came from.
+  // The photo is kept with the container (not on a dry run) before it is read, so it is there to be
+  // read again when the reading fails; each item remembers which photo it came from.
   app.post('/api/containers/:id/items-from-photo', async (req): Promise<ItemsFromPhotoResponse> => {
     const c = container(p(req, 'id'));
     const { buf, fields } = await readImageUpload(req);
     if (!buf) throw badRequest('no image provided (multipart file or JSON image_base64)');
     const dry = fields.dry_run === '1' || fields.dry_run === 'true' || q(req).dry_run === '1';
-    const existing = all<{ name: string }>(db, "SELECT name FROM items WHERE container_id = ? AND status != 'archived' ORDER BY created_at", c.id).map((r) => r.name);
-    const r = await detectItems(ctx, buf, { provider: fields.provider || null, hint: fields.hint || null, containerName: c.name, existing });
-    const have = new Set(existing.map((n) => n.trim().toLowerCase()));
     const photo = dry ? null : await addPhoto(ctx, 'contents', c.id, buf);
-    const detected: DetectedItem[] = [];
-    let created = 0;
-    for (const d of r.candidates) {
-      const base = { name: d.name, category_path: d.category?.path ?? null, quantity: d.quantity, confidence: d.confidence, notes: d.notes };
-      if (have.has(d.name.trim().toLowerCase())) { detected.push({ ...base, item: null, skipped: 'already in this container' }); continue; }
-      if (dry) { detected.push({ ...base, item: null, skipped: 'dry run' }); continue; }
-      have.add(d.name.trim().toLowerCase());
-      const it = createItem(db, {
-        name: d.name, name_auto: false, category_id: d.category?.id ?? null, params: d.params, manufacturer: d.manufacturer, mpn: d.mpn,
-        quantity: d.quantity, container_id: c.id, source: 'photo', notes: d.notes || null,
-        extra: { detected: { confidence: d.confidence, provider: r.provider, model: r.model, ...(photo ? { photo_id: photo.id } : {}) } },
-      });
-      created++;
-      detected.push({ ...base, item: hydrateItem(db, it, { suppliers: false }) });
+    try {
+      return await itemsFromPhoto(ctx, c, buf, photo, { provider: fields.provider || null, hint: fields.hint || null, dry });
+    } catch (e) {
+      // tell the app that the photo is kept all the same
+      if (photo && e instanceof HttpError) throw new HttpError(e.status, e.message, e.code, { ...(e.details && typeof e.details === 'object' ? e.details : {}), photo_id: photo.id });
+      if (!photo) throw e;
+      req.log.error({ err: e, photo: photo.id }, 'items from photo: the reading failed, the photo is kept');
+      throw new HttpError(500, (e as Error).message || 'The photo could not be read', 'read_failed', { photo_id: photo.id });
     }
-    if (photo) setPhotoAdded(ctx, photo.id, created);
-    return { detected, created, photo, provider: r.provider, model: r.model, usage: r.usage };
+  });
+
+  // AI: read a kept photo again. `replace`: read afresh, so that the list matches what the model sees
+  // now (see services/photoRead.ts); otherwise only things not yet recorded are added.
+  app.post('/api/photos/:id/read', async (req): Promise<ItemsFromPhotoResponse> => {
+    const row = getPhotoRow(ctx, p(req, 'id'));
+    if (!row || row.owner_kind !== 'contents') throw notFound('No photo');
+    const body = z.object({ provider: z.string().nullable().optional(), hint: z.string().nullable().optional(), replace: z.boolean().optional(), dry_run: z.boolean().optional() }).parse(req.body ?? {});
+    const c = getContainer(db, row.owner_id);
+    if (!c) throw conflict('The container this photo was kept with no longer exists');
+    const buf = photoBuffer(ctx, row.id);
+    if (!buf) throw notFound('The photo file is missing');
+    const photo = listContentsPhotos(ctx, c.id).find((x) => x.id === row.id) ?? null;
+    return itemsFromPhoto(ctx, c, buf, photo, { provider: body.provider ?? null, hint: body.hint ?? null, replace: !!body.replace, dry: !!body.dry_run });
   });
 };

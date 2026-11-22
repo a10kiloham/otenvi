@@ -7,19 +7,20 @@
  * A third kind, `contents`, is a photo that a container's items were read from ("Items from photo").
  * Every one is kept with the container (any number), so the list can be checked against the photo
  * later and corrected by hand. It is stored larger than the others, because it is kept to be read:
- * the words on a label have to survive zooming in.
+ * the words on a label have to survive zooming in. It is stored before the AI reads it, so a photo
+ * whose reading failed is kept as well; `services/photoRead.ts` does the reading, any number of times.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import { newId } from '@inventory/shared';
-import type { ContentsPhoto, Photo } from '@inventory/shared';
+import type { ContentsPhoto, Photo, PhotoRead } from '@inventory/shared';
 import type { Ctx } from '../context.js';
 import { all, one, run } from '../db/index.js';
 import { nowIso } from '../lib/time.js';
 
 export type PhotoOwner = 'item' | 'container' | 'contents';
-interface Row { id: string; owner_kind: PhotoOwner; owner_id: string; path: string; created_at: string; added?: number }
+interface Row { id: string; owner_kind: PhotoOwner; owner_id: string; path: string; created_at: string; added?: number; last_read?: string | null }
 
 /** Longest edge kept, in pixels. */
 const MAX_EDGE: Record<PhotoOwner, number> = { item: 1600, container: 1600, contents: 2400 };
@@ -62,7 +63,9 @@ export async function addPhoto(ctx: Ctx, kind: PhotoOwner, ownerId: string, buf:
   await sharp(buf).rotate().resize({ width: MAX_EDGE[kind], height: MAX_EDGE[kind], fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toFile(abs(ctx, rel));
   if (kind === 'container') for (const old of all<Row>(ctx.db, "SELECT * FROM photos WHERE owner_kind = 'container' AND owner_id = ?", ownerId)) removeRow(ctx, old);
   const created_at = nowIso();
-  run(ctx.db, 'INSERT INTO photos (id, owner_kind, owner_id, path, created_at) VALUES (?, ?, ?, ?, ?)', id, kind, ownerId, rel, created_at);
+  // a contents photo is stored first and read afterwards: until a reading is recorded it counts as not read
+  const unread = kind === 'contents' ? JSON.stringify({ n: 0, at: created_at } satisfies PhotoRead) : null;
+  run(ctx.db, 'INSERT INTO photos (id, owner_kind, owner_id, path, created_at, last_read) VALUES (?, ?, ?, ?, ?, ?)', id, kind, ownerId, rel, created_at, unread);
   let main: string | null = null;
   if (kind === 'item') {
     main = itemMainPath(ctx, ownerId);
@@ -113,19 +116,65 @@ export function setPhotoAdded(ctx: Ctx, id: string, added: number): void {
   run(ctx.db, 'UPDATE photos SET added = ? WHERE id = ?', added, id);
 }
 
+function lastRead(r: Row): PhotoRead | null {
+  if (!r.last_read) return null;
+  try { const j = JSON.parse(r.last_read); return j && typeof j === 'object' ? (j as PhotoRead) : null; } catch { return null; }
+}
+
+/** Record what a reading of a contents photo said. A photo kept before readings were recorded counts as read once already. */
+export function notePhotoRead(ctx: Ctx, id: string, read: Omit<PhotoRead, 'n' | 'at'>): PhotoRead | null {
+  const r = getPhotoRow(ctx, id);
+  if (!r) return null;
+  const before = lastRead(r);
+  const note: PhotoRead = { n: (before ? before.n : 1) + 1, at: nowIso(), ...read };
+  run(ctx.db, 'UPDATE photos SET last_read = ? WHERE id = ?', JSON.stringify(note), id);
+  return note;
+}
+
+/** What a contents photo produced that still exists, wherever it is now, oldest first. */
+export function contentsItems(ctx: Ctx, photoId: string): ContentsPhoto['items'] {
+  return all<ContentsPhoto['items'][number]>(ctx.db,
+    `SELECT i.id, i.name, i.quantity, i.container_id, c.name AS container_name FROM items i LEFT JOIN containers c ON c.id = i.container_id
+     WHERE json_extract(i.extra, '$.detected.photo_id') = ? AND i.status != 'archived' ORDER BY i.created_at, i.rowid`, photoId);
+}
+
 /**
- * The photos a container's items were read from, newest first, each with the items it produced that
- * still exist. An item stays listed under its photo after it has been moved somewhere else: the photo
- * is still the place to check what it is.
+ * The photos items were read from, newest first, each with the items it produced that still exist:
+ * one container's, or (no container) every one that is kept. An item stays listed under its photo
+ * after it has been moved somewhere else: the photo is still the place to check what it is.
  */
-export function listContentsPhotos(ctx: Ctx, containerId: string): ContentsPhoto[] {
-  const rows = all<Row>(ctx.db, "SELECT * FROM photos WHERE owner_kind = 'contents' AND owner_id = ? ORDER BY created_at DESC, rowid DESC", containerId);
+export function listContentsPhotos(ctx: Ctx, containerId?: string | null): ContentsPhoto[] {
+  const rows = all<Row & { container_name: string | null; container_code: string | null; container_kind: string | null }>(ctx.db,
+    `SELECT p.*, c.name AS container_name, c.short_code AS container_code, c.kind AS container_kind FROM photos p LEFT JOIN containers c ON c.id = p.owner_id
+     WHERE p.owner_kind = 'contents' ${containerId ? 'AND p.owner_id = ?' : ''} ORDER BY p.created_at DESC, p.rowid DESC`, ...(containerId ? [containerId] : []));
   return rows.map((r) => {
-    const items = all<ContentsPhoto['items'][number]>(ctx.db,
-      `SELECT i.id, i.name, i.quantity, i.container_id, c.name AS container_name FROM items i LEFT JOIN containers c ON c.id = i.container_id
-       WHERE json_extract(i.extra, '$.detected.photo_id') = ? AND i.status != 'archived' ORDER BY i.created_at, i.rowid`, r.id);
-    return { ...toPhoto(r, null), items, added: Math.max(r.added ?? 0, items.length) };
+    const items = contentsItems(ctx, r.id);
+    let bytes = 0;
+    try { bytes = fs.statSync(abs(ctx, r.path)).size; } catch { /* the file is gone: the row is still listed, so it can be deleted */ }
+    return { ...toPhoto(r, null), items, added: Math.max(r.added ?? 0, items.length), container_name: r.container_name ?? null, container_code: r.container_code ?? null, container_kind: r.container_kind ?? null, bytes, last_read: lastRead(r) };
   });
+}
+
+/** Delete several contents photos in one step; the items they produced stay. Ids that are not contents photos are left alone. */
+export function deleteContentsPhotos(ctx: Ctx, ids: string[]): { deleted: string[]; missing: number } {
+  const res = { deleted: [] as string[], missing: 0 };
+  const tx = ctx.db.transaction(() => {
+    for (const id of new Set(ids)) {
+      const r = getPhotoRow(ctx, id);
+      if (!r || r.owner_kind !== 'contents') { res.missing++; continue; }
+      removeRow(ctx, r);
+      res.deleted.push(id);
+    }
+  });
+  tx();
+  return res;
+}
+
+/** The stored file of a photo, to read it again. */
+export function photoBuffer(ctx: Ctx, id: string): Buffer | null {
+  const r = getPhotoRow(ctx, id);
+  if (!r) return null;
+  try { return fs.readFileSync(abs(ctx, r.path)); } catch { return null; }
 }
 
 /**

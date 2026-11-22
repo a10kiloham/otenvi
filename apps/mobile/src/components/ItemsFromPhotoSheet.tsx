@@ -3,7 +3,8 @@
  * server, which creates one item per distinct thing it sees (best guess or category when unsure) and
  * skips names the container already has. The sheet lists what was created, lets the user remove a
  * wrong one, open an item to fix it, and add another photo. The server keeps every photo with the
- * container (`components/ContentsPhotos.tsx`), so the list can be checked against it later.
+ * container before it reads it, so the list can be checked against it later, and a photo whose
+ * reading failed is not lost: it can be read again from the photos (`app/photos`).
  */
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -11,11 +12,11 @@ import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import type { DetectedItem } from '@inventory/shared';
-import { errorMessage } from '@/api/client';
+import { ApiError, errorMessage } from '@/api/client';
 import { endpoints, imageFormData } from '@/api/endpoints';
-import { invalidateContainers, invalidateItem } from '@/api/queries';
+import { invalidateContainers, invalidateItem, keys } from '@/api/queries';
 import { BottomSheet } from '@/components/BottomSheet';
-import { Button, IconButton, Row, Txt } from '@/components/ui';
+import { Button, IconButton, LinkButton, Row, Txt } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { choosePhotos } from '@/lib/pick-photo';
 import { space, useTheme } from '@/lib/theme';
@@ -24,7 +25,16 @@ import { useSettings } from '@/store/settings';
 
 interface Entry extends DetectedItem { key: string; removed?: boolean }
 
-export function ItemsFromPhotoSheet({ containerId, containerName, uris, onClose }: { containerId: string; containerName: string; uris: string[] | null; onClose: () => void }) {
+/** What the sheet says about the photos once they have been sent: they are kept, read or not. */
+function keptText(read: number, unread: number, containerName: string): string {
+  const n = read + unread;
+  const kept = `${n === 1 ? 'The photo is' : 'The photos are'} kept with ${containerName}`;
+  if (!unread) return `${kept}, to check this list against later.`;
+  if (!read) return `${kept}. ${n === 1 ? 'It was' : 'They were'} not read: open ${n === 1 ? 'it' : 'them'} to read ${n === 1 ? 'it' : 'them'} again.`;
+  return `${kept}. ${unread === 1 ? 'One was' : `${unread} were`} not read: open ${unread === 1 ? 'it' : 'them'} to read ${unread === 1 ? 'it' : 'them'} again.`;
+}
+
+export function ItemsFromPhotoSheet({ containerId, containerName, uris, onClose, onSeePhotos }: { containerId: string; containerName: string; uris: string[] | null; onClose: () => void; /** close the sheet and open the photos kept with this container */ onSeePhotos?: () => void }) {
   const t = useTheme();
   const qc = useQueryClient();
   const router = useRouter();
@@ -34,6 +44,7 @@ export function ItemsFromPhotoSheet({ containerId, containerName, uris, onClose 
   const [photosDone, setPhotosDone] = useState(0);
   const [cost, setCost] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [keptUnread, setKeptUnread] = useState(0); // photos the server kept although it could not read them
   const started = useRef<string[] | null>(null);
 
   const run = useCallback(async (list: string[]) => {
@@ -51,14 +62,23 @@ export function ItemsFromPhotoSheet({ containerId, containerName, uris, onClose 
         if (!r.detected.length) toast('Nothing recognisable in that photo', { kind: 'info' });
         invalidateContainers(qc, [containerId]);
         void qc.invalidateQueries({ queryKey: ['search'] });
-      } catch (e) { setError(errorMessage(e)); }
+        void qc.invalidateQueries({ queryKey: keys.keptPhotos });
+      } catch (e) {
+        setError(errorMessage(e));
+        // the photo is stored before it is read: when the reading failed, the server says it is kept
+        if (e instanceof ApiError && e.body?.details?.photo_id) {
+          setKeptUnread((n) => n + 1);
+          invalidateContainers(qc, [containerId]);
+          void qc.invalidateQueries({ queryKey: keys.keptPhotos });
+        }
+      }
       setPending((n) => Math.max(0, n - 1));
     }
   }, [containerId, provider, qc]);
 
   // a new batch of picked photos opens the sheet; closing resets it
   useEffect(() => {
-    if (uris && uris !== started.current) { started.current = uris; setEntries([]); setPhotosDone(0); setCost(0); void run(uris); }
+    if (uris && uris !== started.current) { started.current = uris; setEntries([]); setPhotosDone(0); setCost(0); setKeptUnread(0); void run(uris); }
     if (!uris) started.current = null;
   }, [uris, run]);
 
@@ -81,7 +101,12 @@ export function ItemsFromPhotoSheet({ containerId, containerName, uris, onClose 
           {pending ? `Reading ${pending} photo${pending === 1 ? '' : 's'} for ${containerName}…` : `${created} item${created === 1 ? '' : 's'} added to ${containerName} from ${photosDone} photo${photosDone === 1 ? '' : 's'}${skipped ? ` · ${skipped} already there` : ''}${cost ? ` · $${cost.toFixed(3)}` : ''}`}
         </Txt>
         {error ? <Txt size={13} color={t.danger}>{error}</Txt> : null}
-        {photosDone && !pending ? <Txt muted size={12}>{photosDone === 1 ? 'The photo is' : 'The photos are'} kept with {containerName}, to check this list against later.</Txt> : null}
+        {(photosDone || keptUnread) && !pending ? (
+          <Row gap={space.md} style={{ justifyContent: 'space-between' }}>
+            <Txt muted size={12} style={{ flex: 1 }}>{keptText(photosDone, keptUnread, containerName)}</Txt>
+            {onSeePhotos ? <LinkButton title="See photos" onPress={onSeePhotos} /> : null}
+          </Row>
+        ) : null}
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 2, paddingBottom: space.md }}>
           {entries.map((e) => (
             <Row key={e.key} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.border, opacity: e.removed || !e.item ? 0.45 : 1 }}>

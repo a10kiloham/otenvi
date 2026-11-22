@@ -2,15 +2,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
+import { useRouter } from 'expo-router';
 import * as Updates from 'expo-updates';
 import React, { useState } from 'react';
 import { ScrollView, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { baseUrl, errorMessage, probeAddress, type Probe } from '@/api/client';
-import { serverSetting, useItemLabelsEnabled, useLabelSizes, usePrinters, useServerSettings } from '@/api/queries';
+import { serverSetting, useItemLabelsEnabled, useKeptPhotos, useLabelSizes, usePrinters, useServerSettings } from '@/api/queries';
 import { OfflineCard } from '@/components/OfflineCard';
-import { Button, Card, Chip, Input, Row, Screen, Section, Title, Txt } from '@/components/ui';
+import { Button, Card, Cell, Chip, Group, IconTile, Input, Row, Screen, Section, Title, Txt } from '@/components/ui';
 import { restartIntoUpdate, usePendingUpdate } from '@/hooks/useAppUpdate';
+import { keptText } from '@/lib/contents-photo';
 import { haptic } from '@/lib/haptics';
 import { addressName } from '@/lib/server-address';
 import { space, useTheme } from '@/lib/theme';
@@ -24,6 +26,8 @@ export default function SettingsScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
+  const router = useRouter();
+  const keptPhotos = useKeptPhotos();
   const s = useSettings();
   const [url, setUrl] = useState(s.serverUrl);
   const [tsUrl, setTsUrl] = useState(s.tailscaleUrl);
@@ -210,6 +214,11 @@ export default function SettingsScreen() {
             </Row>
           </Card>
         </Section>
+
+        {/* every photo kept from "Items from photo", for looking through and clearing out */}
+        <Group style={{ marginTop: space.sm }}>
+          <Cell title="Photos of the contents" subtitle={keptPhotos.data?.length ? keptText(keptPhotos.data) : 'Kept from "Items from photo"'} left={<IconTile name="images-outline" tone="muted" />} onPress={() => router.push('/photos')} />
+        </Group>
 
         <Section title="API keys (server)">
           <Card style={{ gap: space.sm }}>
