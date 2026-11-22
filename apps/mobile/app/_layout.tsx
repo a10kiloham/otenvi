@@ -8,12 +8,12 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { baseUrl, findAddress } from '@/api/client';
 import { ToastHost } from '@/components/ToastHost';
 import { useAppUpdate } from '@/hooks/useAppUpdate';
-import { useForeground } from '@/hooks/useForeground';
 import { palette } from '@/lib/theme';
+import { loadOfflineCopy, refreshOfflineCopy } from '@/store/offline';
 import { loadPlace } from '@/store/place';
+import { startReconnect } from '@/store/reconnect';
 import { loadSettings } from '@/store/settings';
 import { syncFromServer } from '@/store/sync';
 
@@ -32,22 +32,20 @@ export default function RootLayout() {
   const [ready, setReady] = useState(false);
   // a newer version of the app is fetched when the app comes back to the front, and offered once it is on the phone
   useAppUpdate();
-  // the network usually changes while the app is in the background: find the address that works from here
-  useForeground(() => {
-    const before = baseUrl();
-    void findAddress().then((url) => {
-      // the page in front was loaded through the other address (or not at all): load it again through this one
-      if (url && url !== before) void queryClient.invalidateQueries({ type: 'active' });
-    });
-  });
+  // not connected: the app answers from its own copy, and looks for the server again at intervals and
+  // each time it comes back to the front (the network usually changes while it is in the background)
+  useEffect(() => startReconnect(queryClient), []);
   useEffect(() => {
-    Promise.all([loadSettings(), loadPlace(AsyncStorage)])
+    // the copy of the catalogue is read after the settings: it belongs to the server they name
+    Promise.all([loadSettings().then(loadOfflineCopy), loadPlace(AsyncStorage)])
       .catch(() => {})
       .finally(() => {
         setReady(true);
         SplashScreen.hideAsync().catch(() => {});
         // background refresh of server-side key status / defaults; failures are silent (offline, wrong URL)
         syncFromServer().catch(() => {});
+        // and of the phone's own copy of the catalogue, for when the server cannot be reached
+        void refreshOfflineCopy();
       });
   }, []);
   if (!ready) return null;

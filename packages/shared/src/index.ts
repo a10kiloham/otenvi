@@ -9,3 +9,4 @@ export * from './barcode.js';
 export * from './classify.js';
 export * from './label-sizes.js';
 export * from './sequence.js';
+export * from './offline.js';

@@ -6,7 +6,7 @@
  * the one that last worked; when that does not get through it is sent to the other, and whichever
  * answers is used from then on.
  */
-import { isSignInRefusal, noteRequest, problemText, type ConnectionProblem } from '@/lib/connection';
+import { isServerDown, isSignInRefusal, noteRequest, problemText, type ConnectionProblem } from '@/lib/connection';
 import { addressOrder, allAddresses, mayResend, worstFailure, type Addresses } from '@/lib/server-address';
 import { toast } from '@/lib/toast';
 import { settingsStore, updateSettings } from '@/store/settings';
@@ -28,6 +28,20 @@ function hasTailscale(): boolean {
 function connection(outcome: ConnectionProblem | null, method: string | undefined) {
   const say = noteRequest(outcome, { announce: !method || method.toUpperCase() === 'GET', tailscale: hasTailscale() });
   if (say) toast(say, { kind: 'error' });
+}
+
+const isWrite = (method: string | undefined) => !!method && !['GET', 'HEAD'].includes(method.toUpperCase());
+const writeListeners = new Set<(path: string) => void>();
+
+/** Be told after each change the app made on the server (the phone's own copy of the catalogue is then out of date). */
+export function onServerWrite(fn: (path: string) => void): () => void {
+  writeListeners.add(fn);
+  return () => { writeListeners.delete(fn); };
+}
+
+/** Whether an error means the request got no answer from the server (not: the server said no). */
+export function isUnreachable(e: unknown): boolean {
+  return e instanceof ApiError && (e.code === 'network' || e.code === 'signin' || e.code === 'timeout');
 }
 
 export class ApiError extends Error {
@@ -105,11 +119,11 @@ async function attempt<T>(base: string, path: string, opts: RequestOptions): Pro
     if (e?.name === 'AbortError') {
       // cancelled by the page (a newer search): not a failure. No answer in time: the address did not get through.
       if (signal?.aborted) return { ok: false, error: new ApiError(0, 'aborted', 'Request cancelled'), failure: null };
-      return { ok: false, error: new ApiError(0, 'aborted', 'The server took too long to answer'), failure: 'network' };
+      return { ok: false, error: new ApiError(0, 'timeout', 'The server took too long to answer'), failure: 'network' };
     }
     // only a real transport failure is "cannot reach the server"; anything else (a body that could not be built) keeps its own message
     const m = String(e?.message ?? 'Network error');
-    const network = /network|internet|connect|offline|timed out|host|ssl|tls/i.test(m);
+    const network = /network|internet|connect|offline|timed out|host|ssl|tls|failed to fetch|load failed/i.test(m); // the last two: a browser's words for it
     return { ok: false, error: new ApiError(0, network ? 'network' : 'request', m), failure: network ? 'network' : null };
   }
   clearTimeout(timer);
@@ -124,6 +138,8 @@ async function attempt<T>(base: string, path: string, opts: RequestOptions): Pro
   }
   // the server asks for no sign-in itself: a 401/403 without its own error text is the proxy in front of it refusing the app
   if (!res.ok && isSignInRefusal(res.status) && !json?.error) return { ok: false, error: new ApiError(res.status, 'signin', problemText('signin')), failure: 'signin' };
+  // likewise a 502 or 503 without the server's own error text: the proxy answering for a server that is not running (a restart)
+  if (!res.ok && isServerDown(res.status) && !json?.error) return { ok: false, error: new ApiError(res.status, 'network', problemText('network')), failure: 'network' };
   if (!res.ok) {
     const code = json?.code ?? (res.status === 404 ? 'not_found' : `http_${res.status}`);
     const msg = json?.error ?? json?.message ?? `${res.status} ${res.statusText}`;
@@ -143,6 +159,7 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
       if (!r.ok && r.error.code === 'aborted') throw r.error;
       // the server answered, if only with an error of its own: this address works
       if (r.ok || r.error.status > 0) { switchTo(order[i]!); connection(null, opts.method); }
+      if (r.ok && isWrite(opts.method)) for (const l of [...writeListeners]) l(path);
       if (r.ok) return r.value;
       throw r.error;
     }
@@ -157,7 +174,7 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
     throw new ApiError(401, 'signin', problemText('signin', { tailscale: hasTailscale() }));
   }
   // an answer that only took too long is said as that, and is not "not connected"
-  if (first?.code !== 'aborted') connection('network', opts.method);
+  if (first?.code !== 'timeout') connection('network', opts.method);
   throw first ?? new ApiError(0, 'network', 'Network error');
 }
 
@@ -171,25 +188,42 @@ export async function probeAddress(url: string, timeoutMs = 5000): Promise<Probe
   return { ok: false, failure: !r.ok && r.failure ? r.failure : 'network' };
 }
 
-let finding: Promise<string | null> | null = null;
+let finding: Promise<{ url: string | null; failure: ConnectionProblem | null }> | null = null;
 
 /**
- * Find the address that works from where the phone is now, and use it. The home address is asked
- * first, so the app goes back to it when the phone is home again. Called when the app comes to the
- * front (the network usually changes while it is in the background) and after a save that did not get through.
+ * Ask every address whether the server is there, the home one first (so the app goes back to it when
+ * the phone is home again), and use the first that answers. An answer means the app is connected.
+ * No answer is only reported (`failure`): the caller decides whether that makes the app "not connected".
  */
-export function findAddress(): Promise<string | null> {
+export function lookForServer(): Promise<{ url: string | null; failure: ConnectionProblem | null }> {
   finding ??= (async () => {
     try {
+      const failures: ConnectionProblem[] = [];
       for (const url of allAddresses(addresses())) {
-        if ((await probeAddress(url)).ok) { switchTo(url); return url; }
+        const r = await probeAddress(url);
+        if (r.ok) { switchTo(url); connection(null, 'GET'); return { url, failure: null }; }
+        failures.push(r.failure);
       }
-      return null;
+      return { url: null, failure: failures.length ? worstFailure(failures) : 'network' };
     } finally {
       finding = null;
     }
   })();
   return finding;
+}
+
+/**
+ * Find the address that works from where the phone is now, and use it. Called after a save that did
+ * not get through; `store/reconnect.ts` does the same at intervals while the app is not connected
+ * and each time it comes back to the front.
+ */
+export function findAddress(): Promise<string | null> {
+  return lookForServer().then((r) => r.url);
+}
+
+/** The server did not answer a check: the app is not connected, and says so if it has not yet. */
+export function markUnreachable(failure: ConnectionProblem): void {
+  connection(failure, 'GET');
 }
 
 export function isNotFound(e: unknown): boolean {

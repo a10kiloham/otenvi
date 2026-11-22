@@ -11,6 +11,7 @@ import { useContainerKinds, useItem, useItemLabelsEnabled, useQuantityMutation }
 import { AddedFromPhoto } from '@/components/ContentsPhotos';
 import { ItemPhotos } from '@/components/ItemPhotos';
 import { LabelPreview } from '@/components/LabelPreview';
+import { OfflineNote } from '@/components/OfflineNote';
 import { PrintSheet } from '@/components/PrintSheet';
 import { UpHeader } from '@/components/UpHeader';
 import { WhereIsIt } from '@/components/WhereIsIt';
@@ -55,6 +56,7 @@ export default function ItemScreen() {
     <Screen padded={false}>
       <UpHeader title="Item" up={box && box.id === it.container_id ? upTo(box, kinds.data) : UP_BACK} right={() => <IconButton name="create-outline" onPress={edit} />} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: 48 }}>
+        <OfflineNote style={{ marginBottom: space.md }} />
         <Row align="flex-start" gap={space.md}>
           {img ? (
             <View style={{ width: 96, height: 96, borderRadius: radius.lg, backgroundColor: t.elevated, overflow: 'hidden' }}>

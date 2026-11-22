@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { QUIET_MS, connectionProblem, isSignInRefusal, noteRequest, problemText, resetConnection } from '../lib/connection';
+import { QUIET_MS, connectionProblem, isServerDown, isSignInRefusal, noteRequest, onConnectionChange, problemText, resetConnection } from '../lib/connection';
 import { toastDuration } from '../lib/toast';
 
 beforeEach(resetConnection);
@@ -58,5 +58,28 @@ describe('how long a message stays', () => {
     expect(long).toBeGreaterThan(5000);
     expect(long).toBeLessThanOrEqual(9000);
     expect(toastDuration('x'.repeat(500), 'error', false)).toBe(9000);
+  });
+
+  it('tells whoever listens when the server is lost, why, and when it is back', () => {
+    const heard: Array<string | null> = [];
+    const stop = onConnectionChange((p) => heard.push(p));
+    noteRequest(null); // was connected, still is: nothing to tell
+    noteRequest('network');
+    noteRequest('network'); // every request of a page fails the same way: told once
+    noteRequest('signin'); // signal is back, but the phone is away from home
+    noteRequest(null);
+    noteRequest(null);
+    expect(heard).toEqual(['network', 'signin', null]);
+    stop();
+    noteRequest('network');
+    expect(heard).toHaveLength(3);
+  });
+
+  it('takes the proxy answering for a server that is not running as no answer', () => {
+    expect(isServerDown(502)).toBe(true);
+    expect(isServerDown(503)).toBe(true);
+    expect(isServerDown(504)).toBe(false); // the server may be at work on it: a long request, not a lost one
+    expect(isServerDown(500)).toBe(false);
+    expect(isServerDown(404)).toBe(false);
   });
 });

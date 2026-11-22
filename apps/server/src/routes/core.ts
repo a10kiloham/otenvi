@@ -14,6 +14,8 @@ import { notFound, badRequest } from '../lib/errors.js';
 import { reindexItemsInContainers } from '../services/items.js';
 import { parseJson } from '../lib/json.js';
 import { nowIso } from '../lib/time.js';
+import { gzipSync } from 'node:zlib';
+import { offlineSnapshot } from '../services/offline.js';
 
 export const coreRoutes: Plugin = async (app, { ctx }) => {
   const { db } = ctx;
@@ -27,6 +29,17 @@ export const coreRoutes: Plugin = async (app, { ctx }) => {
     const qs = q(req);
     const res = search(db, qs.q ?? '', { category: qs.category || undefined, container: qs.container || undefined, limit: qs.limit ? parseInt(qs.limit, 10) : undefined, status: qs.status || undefined });
     return res;
+  });
+
+  // the whole catalogue for the phone to keep (`?have=<rev>`: only said to be unchanged when it is)
+  app.get('/api/offline', async (req, reply) => {
+    const snap = offlineSnapshot(db);
+    if (q(req).have === snap.rev) return { v: snap.v, rev: snap.rev, at: snap.at, unchanged: true };
+    const body = JSON.stringify(snap);
+    reply.type('application/json; charset=utf-8');
+    // it is fetched again after every change, also over a mobile connection: send it small
+    if (!/\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) return reply.send(body);
+    return reply.header('content-encoding', 'gzip').header('vary', 'Accept-Encoding').send(gzipSync(body));
   });
 
   app.get('/api/parse', async (req) => {

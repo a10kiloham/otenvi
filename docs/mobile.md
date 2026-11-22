@@ -104,6 +104,28 @@ Print sheet also has **Share PNG / Share ZPL**: the label file is downloaded and
 - Settings → Server has a home address and a Tailscale address. The app uses whichever answers
   (`src/lib/server-address.ts`, `src/api/client.ts`); how the Tailscale one is published is in `deploy/README.md`.
 
+## Not connected: the phone's own copy
+
+- The phone keeps a copy of the whole catalogue (`GET /api/offline`, `src/store/offline.ts`): every item and
+  container, so Find, Places, a container's page, an item's page and a scanned label work when the server cannot
+  be reached. The copy is fetched at start, each time the app comes to the front, two seconds after the app
+  changed something, and every ten minutes while it is open; the server only sends it again when something
+  changed. It is stored on the phone (AsyncStorage `inventory.offline.copy.v1`) and read back at start.
+- The answers come from `packages/shared/src/offline.ts`, in the shape of the server's, and search there follows
+  the server's search step by step (`apps/server/src/__tests__/offline.test.ts` compares the two). Not in the
+  copy: suppliers, a category's fields, photos and label previews. Those show as last loaded, or not at all.
+- The app is "not connected" from the first request that gets no answer (a transport failure, the proxy's 401, or
+  the proxy's 502/503 while the server restarts). From then on the reads above are answered from the copy at once,
+  and `src/store/reconnect.ts` asks for the server again after 5, 10, 20, 40, 80, 160 s and then every 5 minutes
+  (`src/lib/reconnect.ts`). Not on Wi-Fi, the checks stop about five minutes after the connection was lost. They
+  start over when the app comes back to the front, when the phone changes network and on "Try again" (the line
+  under the search box, pulling a list down, Settings → Offline). Once the server answers, everything is loaded
+  from it again and the app says "Connected again".
+- Changes are not kept for later: a save, move, delete or print while not connected fails and says so.
+- Telling Wi-Fi from a mobile connection needs `expo-network`, which is in `package.json` but only in builds made
+  after 2026-11-22. An older build cannot tell and treats every connection as a mobile one. The module is looked
+  up by name (`src/lib/network-type.ts`); importing `expo-network` would stop an older build at start-up.
+
 ## Troubleshooting
 
 - `expo-doctor` reports duplicate `react`: comes from `apps/web` resolving `react-dom@19.3.1` while Expo needs

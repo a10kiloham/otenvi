@@ -8,12 +8,15 @@ import { ScrollView, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { baseUrl, errorMessage, probeAddress, type Probe } from '@/api/client';
 import { serverSetting, useItemLabelsEnabled, useLabelSizes, usePrinters, useServerSettings } from '@/api/queries';
+import { OfflineCard } from '@/components/OfflineCard';
 import { Button, Card, Chip, Input, Row, Screen, Section, Title, Txt } from '@/components/ui';
 import { restartIntoUpdate, usePendingUpdate } from '@/hooks/useAppUpdate';
 import { haptic } from '@/lib/haptics';
 import { addressName } from '@/lib/server-address';
 import { space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
+import { clearOfflineCopy, refreshOfflineCopy } from '@/store/offline';
+import { checkNow, useReconnect } from '@/store/reconnect';
 import { DEFAULT_SERVER_URL, DEFAULT_TAILSCALE_URL, normaliseServerUrl, updateSettings, useSettings } from '@/store/settings';
 import { syncFromServer } from '@/store/sync';
 
@@ -54,8 +57,10 @@ export default function SettingsScreen() {
     const ts = normaliseServerUrl(tsUrl, '');
     setUrl(u);
     setTsUrl(ts);
+    const otherServer = u !== s.serverUrl;
     await updateSettings({ serverUrl: u, tailscaleUrl: ts === u ? '' : ts, addressInUse: null, apiKey: key.trim() });
     qc.clear();
+    if (otherServer) await clearOfflineCopy(); // the saved copy is of the server the address named before
     setTesting(true);
     setHealth(null);
     try {
@@ -68,12 +73,14 @@ export default function SettingsScreen() {
       const using = home.ok ? u : away?.ok ? ts : null;
       if (using) await updateSettings({ addressInUse: using });
       setHealth([said('Home address', home, 'no answer'), ...(away ? [said('Tailscale address', away, 'no answer (is Tailscale switched on?)')] : [])]);
-      if (using) { haptic.success(); qc.invalidateQueries(); } else haptic.error();
+      // the app may have been not connected until now: let it find out, then fetch the copy of the catalogue
+      if (using) { haptic.success(); qc.invalidateQueries(); void checkNow().then(() => refreshOfflineCopy()); } else haptic.error();
     } finally {
       setTesting(false);
     }
   };
   const inUse = addressName({ home: s.serverUrl, tailscale: s.tailscaleUrl }, s.addressInUse);
+  const offline = useReconnect((x) => x.offline);
 
   const clearCache = async () => {
     qc.clear();
@@ -124,9 +131,13 @@ export default function SettingsScreen() {
             </Row>
             {(health ?? []).map((h) => <Txt key={h.text} size={13} color={h.ok ? t.success : t.danger}>{h.text}</Txt>)}
             <Txt muted size={12}>
-              {inUse ? `Connected through the ${inUse === 'home' ? 'home' : 'Tailscale'} address. ` : ''}The app uses whichever address answers and changes over by itself. Away from home, switch Tailscale on.
+              {inUse && !offline ? `Connected through the ${inUse === 'home' ? 'home' : 'Tailscale'} address. ` : ''}The app uses whichever address answers and changes over by itself. Away from home, switch Tailscale on.
             </Txt>
           </Card>
+        </Section>
+
+        <Section title="Offline">
+          <OfflineCard />
         </Section>
 
         <Section title="Printing">

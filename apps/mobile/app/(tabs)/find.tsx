@@ -5,6 +5,9 @@
  * "Select" (or a long press on a row) puts tick boxes on the rows; the bar at the bottom then moves
  * or deletes everything ticked in one step (deleting asks first). Afterwards this list is still the
  * one in front: moved rows show where they went, deleted rows are gone.
+ *
+ * Not connected, the search runs over the phone's own copy of the catalogue (`store/offline.ts`): the
+ * same words find the same things, and a line under the box says how old the copy is.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -14,9 +17,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
 import type { SearchResult } from '@inventory/shared';
 import { ApiError, errorMessage } from '@/api/client';
-import { endpoints } from '@/api/endpoints';
-import { keys, useRecentItems } from '@/api/queries';
+import { keys, read, useRecentItems } from '@/api/queries';
 import { ItemRow, type RowItem } from '@/components/ItemRow';
+import { OfflineNote } from '@/components/OfflineNote';
 import { SelectBar } from '@/components/SelectBar';
 import { SwipeRow, closeSwipeRows, useSwipeScrollLock } from '@/components/SwipeRow';
 import { Chip, Empty, IconButton, Input, LinkButton, Loading, Row, Screen, Title, Txt } from '@/components/ui';
@@ -49,7 +52,7 @@ export default function FindScreen() {
     queryKey: keys.search(query),
     queryFn: ({ signal }) => {
       abortRef.current?.abort();
-      return endpoints.search(query, { limit: 60, signal });
+      return read.search(query, { limit: 60, signal });
     },
     enabled: query.length > 0,
     placeholderData: (prev) => prev,
@@ -100,7 +103,7 @@ export default function FindScreen() {
         selected={sel.active ? sel.has(item.id) : undefined}
         onPress={() => (sel.active ? sel.toggle(item.id) : router.push({ pathname: '/item/[id]', params: { id: item.id } }))}
         onLongPress={() => startSelecting(item.id)}
-        onPressIn={sel.active ? undefined : () => qc.prefetchQuery({ queryKey: keys.item(item.id), queryFn: () => endpoints.item(item.id) })}
+        onPressIn={sel.active ? undefined : () => qc.prefetchQuery({ queryKey: keys.item(item.id), queryFn: () => read.item(qc, item.id) })}
       />
     </SwipeRow>
   );
@@ -122,6 +125,7 @@ export default function FindScreen() {
           />
           <IconButton name="scan-outline" onPress={() => router.push('/scan')} />
         </Row>
+        <OfflineNote />
         {facets.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
             {facet ? <Chip small selected label={`${facet.value} ✕`} onPress={() => setFacet(null)} /> : null}

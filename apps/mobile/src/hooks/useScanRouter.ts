@@ -6,7 +6,8 @@ import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { isShortCode, normaliseShortCode, parseBarcode, type ParsedBarcode } from '@inventory/shared';
 import { errorMessage, isNotFound } from '@/api/client';
-import { endpoints, type Resolved } from '@/api/endpoints';
+import type { Resolved } from '@/api/endpoints';
+import { read } from '@/api/queries';
 import { haptic } from '@/lib/haptics';
 import { toast } from '@/lib/toast';
 
@@ -24,7 +25,7 @@ export async function classifyScan(data: string): Promise<ScanOutcome> {
   else if (parsed.kind === 'text' && isShortCode(normaliseShortCode(parsed.raw))) code = normaliseShortCode(parsed.raw);
   if (code) {
     try {
-      const r = await endpoints.resolve(code);
+      const r = await read.resolve(code);
       return { kind: r.kind, resolved: r };
     } catch (e) {
       if (!isNotFound(e)) throw e;

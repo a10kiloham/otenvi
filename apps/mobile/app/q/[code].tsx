@@ -7,7 +7,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { normaliseShortCode } from '@inventory/shared';
 import { errorMessage } from '@/api/client';
-import { endpoints } from '@/api/endpoints';
+import { read } from '@/api/queries';
 import { Button, Empty, Loading, Screen } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { placeFromResolved } from '@/lib/place-ref';
@@ -21,7 +21,7 @@ export default function QRoute() {
   useEffect(() => {
     if (!code) return;
     let cancelled = false;
-    endpoints
+    read
       .resolve(normaliseShortCode(code))
       .then(async (r) => {
         if (cancelled) return;

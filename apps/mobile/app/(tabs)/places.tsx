@@ -12,6 +12,7 @@ import { FlashList } from '@shopify/flash-list';
 import type { ContainerNode } from '@/api/endpoints';
 import { useContainerKinds, useContainerTree } from '@/api/queries';
 import { contentsLine } from '@/components/ItemRow';
+import { OfflineNote } from '@/components/OfflineNote';
 import { SwipeRow, closeSwipeRows, useSwipeScrollLock } from '@/components/SwipeRow';
 import { Button, CodedName, Empty, IconTile, Input, Loading, Row, Screen, Title, Txt } from '@/components/ui';
 import { useDelete } from '@/hooks/useDelete';
@@ -19,6 +20,7 @@ import { listCode } from '@/lib/list-code';
 import { flattenTree } from '@/lib/tree';
 import { iconForKind, space, useTheme } from '@/lib/theme';
 import { placeStore, setLastViewedContainer, usePlace } from '@/store/place';
+import { checkNow, isOffline } from '@/store/reconnect';
 
 let resumed = false; // once per app launch
 
@@ -57,7 +59,8 @@ export default function PlacesScreen() {
     });
   const refresh = async () => {
     setRefreshing(true);
-    try { await tree.refetch(); } finally { setRefreshing(false); }
+    // pulling down while not connected asks the server again first
+    try { if (isOffline()) await checkNow(); await tree.refetch(); } finally { setRefreshing(false); }
   };
 
   return (
@@ -68,6 +71,7 @@ export default function PlacesScreen() {
           <Button title="New" icon="add" small variant="primary" onPress={() => router.push('/container/new')} />
         </Row>
         <Input value={filter} onChangeText={setFilter} placeholder="Search places" autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" />
+        <OfflineNote />
       </View>
       {tree.isLoading && !tree.data ? <Loading /> : null}
       <FlashList

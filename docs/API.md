@@ -9,6 +9,7 @@ Types live in `packages/shared/src/types.ts` — **treat that file as the source
 | `GET /api/health` | `{ok, version, time, publicUrl, counts}` |
 | `GET /api/stats` | dashboard counters |
 | `GET /api/search?q=&category=&container=&limit=&status=` | `SearchResponse` (results, containers, facets, parsed) |
+| `GET /api/offline?have=<rev>` | the whole catalogue in one piece, for the phone to keep (`OfflineSnapshot` in `packages/shared/src/offline.ts`): every item with the text and parameter values search uses, every container with its contents line, the categories' words, the kinds, old container codes. `rev` changes whenever anything in it does; with `have` equal to it the answer is only `{v, rev, at, unchanged: true}`. Sent gzip-compressed to a client that accepts it (about 90 KB for 690 items) |
 | `GET /api/parse?q=` | `ParsedQuery` (used by "Add manually"); numeric params are SI (lengths in metres) — convert to mm for `params` |
 | `GET /api/resolve/:code` (accepts `I-7KD3M`, `7KD3M`, `US-B001`, `us b001`; old container codes resolve as aliases) | `{kind:'item'|'container', id, short_code, name}` |
 | `GET /api/by-code/:code` | `{kind, item}` or `{kind, container}` fully hydrated |

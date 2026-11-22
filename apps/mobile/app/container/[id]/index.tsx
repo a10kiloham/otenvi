@@ -20,6 +20,7 @@ import { endpoints, imageFormData, imageHeaders, type ContainerNode } from '@/ap
 import { invalidateContainers, keys, useContainer, useContainerContents, useContainerKinds, useLabelSizes } from '@/api/queries';
 import { ContentsPhotos } from '@/components/ContentsPhotos';
 import { ContainerRow, ItemRow } from '@/components/ItemRow';
+import { OfflineNote } from '@/components/OfflineNote';
 import { ItemsFromPhotoSheet } from '@/components/ItemsFromPhotoSheet';
 import { SelectBar } from '@/components/SelectBar';
 import { LabelPreview } from '@/components/LabelPreview';
@@ -38,6 +39,7 @@ import { toast } from '@/lib/toast';
 import { findInTree, kindLabel, upTo } from '@/lib/up';
 import { emptyDraft, setDraft } from '@/store/draft';
 import { setLastViewedContainer, setPlace } from '@/store/place';
+import { checkNow, isOffline } from '@/store/reconnect';
 
 export default function ContainerScreen() {
   const t = useTheme();
@@ -126,13 +128,15 @@ export default function ContainerScreen() {
   const doDelete = () => del.deleteContainer(k, { hasContents: kids.length > 0 || itemCount > 0, parentName: parent?.name, after: () => router.back() });
   const refresh = async () => {
     setRefreshing(true);
-    try { await Promise.all([c.refetch(), contents.refetch()]); } finally { setRefreshing(false); }
+    // pulling down while not connected asks the server again first
+    try { if (isOffline()) await checkNow(); await Promise.all([c.refetch(), contents.refetch()]); } finally { setRefreshing(false); }
   };
 
   return (
     <Screen padded={false}>
       <UpHeader title={kindName} up={upTo(parent, kinds.data)} right={() => <IconButton name="create-outline" onPress={edit} />} />
       <ScrollView scrollEnabled={swipe.scrollEnabled} onScrollBeginDrag={closeSwipeRows} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={t.muted} />} contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: 48 }}>
+        <OfflineNote style={{ marginBottom: space.md }} />
         {k.photo ? (
           <Pressable onPress={photoMenu} style={{ borderRadius: radius.lg, overflow: 'hidden', backgroundColor: t.elevated, marginBottom: space.lg }}>
             <Image source={{ uri: absUrl(`${k.photo.url}?w=960`) ?? undefined, headers: imageHeaders() }} style={{ width: '100%', height: 190 }} contentFit="cover" cachePolicy="memory-disk" />
