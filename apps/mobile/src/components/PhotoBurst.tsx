@@ -12,10 +12,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorMessage } from '@/api/client';
 import { Button, IconButton, Row, Txt } from '@/components/ui';
 import type { ItemsFromPhoto } from '@/hooks/useItemsFromPhoto';
+import { closeUpLens, type Lens } from '@/lib/close-up-lens';
 import { burstLine } from '@/lib/photo-burst';
 import { haptic } from '@/lib/haptics';
 import { space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
+
+/** What the phone said its back cameras are; kept so the camera opens on the right one the next time. */
+let knownLenses: Lens[] | undefined;
 
 export function PhotoBurst({ visible, containerName, reading, onDone }: { visible: boolean; containerName: string; reading: ItemsFromPhoto; onDone: () => void }) {
   const t = useTheme();
@@ -24,6 +28,8 @@ export function PhotoBurst({ visible, containerName, reading, onDone }: { visibl
   const cam = useRef<CameraView>(null);
   const shooting = useRef(false);
   const [torch, setTorch] = useState(false);
+  const [lenses, setLenses] = useState(knownLenses);
+  const closeUp = closeUpLens(lenses);
 
   const shoot = async () => {
     if (shooting.current) return;
@@ -53,7 +59,20 @@ export function PhotoBurst({ visible, containerName, reading, onDone }: { visibl
     }
     return (
       <View style={{ flex: 1, backgroundColor: '#000' }}>
-        <CameraView ref={cam} style={StyleSheet.absoluteFill} facing="back" active={visible} enableTorch={torch} />
+        <CameraView
+          ref={cam}
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          active={visible}
+          enableTorch={torch}
+          selectedLens={closeUp.selectedLens}
+          zoom={closeUp.zoom}
+          onAvailableLensesChanged={(e) => {
+            if (!e.lenses?.length) return;
+            knownLenses = e.lenses;
+            setLenses((was) => (was?.map((l) => l.deviceType).join() === e.lenses.map((l) => l.deviceType).join() ? was : e.lenses));
+          }}
+        />
         <View style={{ position: 'absolute', top: insets.top + 8, left: 0, right: 0, paddingHorizontal: space.lg }}>
           <Row style={{ justifyContent: 'space-between' }}>
             <View style={{ flexShrink: 1, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 14, paddingVertical: 8, paddingHorizontal: 14 }}>
