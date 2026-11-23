@@ -11,7 +11,8 @@
     "test": "vitest run",
     "doctor": "expo-doctor",
     "export:ios": "expo export --platform ios --output-dir dist",
-    "eas-build-pre-install": "node scripts/eas-pre-install.cjs"
+    "eas-build-pre-install": "node scripts/eas-pre-install.cjs",
+    "eas-build-post-install": "node scripts/eas-post-install.cjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
@@ -55,5 +56,14 @@
     "eas-cli": "^25.0.0",
     "typescript": "~6.0.3",
     "vitest": "^3.2.4"
+  },
+  "expo": {
+    "autolinking": {
+      "ios": {
+        "buildFromSource": [
+          "expo-camera"
+        ]
+      }
+    }
   }
 }

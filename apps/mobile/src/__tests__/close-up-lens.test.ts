@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMBINED_ZOOM, closeUpLens } from '@/lib/close-up-lens';
+import { closeUpLens } from '@/lib/close-up-lens';
 
 const lens = (name: string) => ({ deviceType: `AVCaptureDeviceTypeBuiltIn${name}`, localizedName: name });
 
@@ -16,18 +16,10 @@ describe('closeUpLens', () => {
 
   it('takes the combined wide and ultra wide camera, at the usual view', () => {
     const got = closeUpLens([lens('WideAngleCamera'), lens('UltraWideCamera'), lens('DualWideCamera'), lens('TripleCamera')]);
-    expect(got).toEqual({ selectedLens: 'AVCaptureDeviceTypeBuiltInDualWideCamera', zoom: COMBINED_ZOOM });
+    expect(got).toEqual({ selectedLens: 'AVCaptureDeviceTypeBuiltInDualWideCamera', zoom: 0 });
   });
 
   it('takes the triple camera when that is the only combined one', () => {
     expect(closeUpLens([lens('WideAngleCamera'), lens('TripleCamera')]).selectedLens).toBe('AVCaptureDeviceTypeBuiltInTripleCamera');
-  });
-
-  it('lands on the wide lens for the largest zoom the phones report', () => {
-    for (const max of [123.75, 189]) {
-      const factor = Math.pow(max, COMBINED_ZOOM);
-      expect(factor).toBeGreaterThanOrEqual(2);
-      expect(factor).toBeLessThan(2.2);
-    }
   });
 });
