@@ -1,6 +1,8 @@
 /**
- * The gallery of the photos kept from "Items from photo": every one of them, by container, or the
- * ones of a single container (`?container=`, opened from that container's page).
+ * The gallery of the photos kept with containers: every one of them, by container, or the ones of a
+ * single container (`?container=`, opened from that container's page), which is that container's
+ * history in photos. They are the photos used for "Items from photo", photos added here only to be
+ * kept ("Add photo", for one container), and the container's own photo.
  *
  * A tap opens a photo with the list of what was added from it. "Select" (or a long press) puts tick
  * marks on the photos; the bar at the bottom then deletes everything ticked, or has the AI read it
@@ -13,7 +15,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View, useWind
 import type { ContentsPhoto } from '@inventory/shared';
 import { errorMessage, thumbUrl } from '@/api/client';
 import { imageHeaders } from '@/api/endpoints';
-import { useContainerKinds, useKeptPhotos } from '@/api/queries';
+import { useContainer, useContainerKinds, useKeptPhotos } from '@/api/queries';
 import { OfflineNote } from '@/components/OfflineNote';
 import { BottomBar, Button, Cell, Empty, Group, LinkButton, Loading, Row, Screen, SelectMark, Txt } from '@/components/ui';
 import { usePhotoActions } from '@/hooks/usePhotoActions';
@@ -21,6 +23,7 @@ import { useSelection } from '@/hooks/useSelection';
 import { byContainer, keptText, photoTileLine, photoWhen } from '@/lib/contents-photo';
 import { haptic } from '@/lib/haptics';
 import { listCode } from '@/lib/list-code';
+import { choosePhotos } from '@/lib/pick-photo';
 import { radius, space, useTheme } from '@/lib/theme';
 import { checkNow, isOffline } from '@/store/reconnect';
 
@@ -37,6 +40,9 @@ export default function PhotosScreen() {
   const sel = useSelection();
   const act = usePhotoActions();
   const [refreshing, setRefreshing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const box = useContainer(container || undefined);
+  const boxName = box.data?.name ?? 'this container';
   // items may have been renamed, moved or deleted while another page was in front
   const refetch = kept.refetch;
   useFocusEffect(useCallback(() => { void refetch(); }, [refetch]));
@@ -56,6 +62,10 @@ export default function PhotosScreen() {
     setRefreshing(true);
     try { if (isOffline()) await checkNow(); await kept.refetch(); } finally { setRefreshing(false); }
   };
+  // a photo only to keep: of the container, of what is in it, of anything worth looking at later. It is not read.
+  const add = () =>
+    choosePhotos(`Add a photo of ${boxName} to keep`, (uris) => { setAdding(true); void act.keep(container!, uris).finally(() => setAdding(false)); }, { multiple: true });
+  const addButton = container && !sel.active ? <Button title="Add photo" icon="camera-outline" loading={adding} disabled={adding} onPress={add} /> : null;
   const all = ticked.length === list.length;
   const headerRight = () =>
     !list.length ? null : !sel.active ? <LinkButton title="Select" onPress={() => sel.start()} hitSlop={14} /> : <LinkButton title={all ? 'Deselect all' : 'Select all'} onPress={() => sel.setAll(list.map((p) => p.id), !all)} hitSlop={14} />;
@@ -89,10 +99,18 @@ export default function PhotosScreen() {
 
   const body = () => {
     if (!kept.data) return kept.isLoading ? <Loading /> : <Empty icon="alert-circle-outline" title="The photos could not be loaded" hint={kept.error ? errorMessage(kept.error) : undefined} />;
-    if (!list.length) return <Empty icon="images-outline" title="No photos kept" hint={'A photo used for "Items from photo" on a container is kept and shown here.'} />;
+    if (!list.length) {
+      return (
+        <>
+          <Empty icon="images-outline" title="No photos kept" hint={container ? `Photos used for "Items from photo" on ${boxName} are kept here, and so is any photo you add.` : 'Photos used for "Items from photo" are kept here, and any photo added to a container to keep.'} />
+          {addButton}
+        </>
+      );
+    }
     return (
       <>
-        <Txt muted size={13} style={{ paddingHorizontal: 4 }}>{keptText(list)}. Kept from "Items from photo"; deleting a photo leaves its items.</Txt>
+        {addButton ? <View style={{ marginBottom: space.md }}>{addButton}</View> : null}
+        <Txt muted size={13} style={{ paddingHorizontal: 4 }}>{keptText(list)}, newest first. Deleting a photo leaves its items.</Txt>
         {container ? (
           <View style={{ marginTop: space.md }}>{grid(list)}</View>
         ) : (
@@ -117,7 +135,7 @@ export default function PhotosScreen() {
   const n = ticked.length;
   return (
     <Screen padded={false}>
-      <Stack.Screen options={{ title: 'Photos of the contents', headerRight }} />
+      <Stack.Screen options={{ title: container && box.data ? `Photos of ${box.data.name}` : 'Photos', headerRight }} />
       <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={t.muted} />} contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: 48 }}>
         <OfflineNote style={{ marginBottom: space.md }} />
         {body()}
@@ -132,7 +150,7 @@ export default function PhotosScreen() {
           </Row>
           <Row gap={space.sm}>
             <Button title="Delete" icon="trash-outline" variant="destructive" disabled={!n || !!act.reading} onPress={() => act.remove(ticked, sel.stop)} style={{ flex: 1 }} />
-            <Button title="Read again" icon="refresh" variant="primary" disabled={!n} loading={!!act.reading} onPress={() => act.readAgain(ticked, sel.stop)} style={{ flex: 1 }} />
+            <Button title="Read with AI" icon="refresh" variant="primary" disabled={!n} loading={!!act.reading} onPress={() => act.readAgain(ticked, sel.stop)} style={{ flex: 1 }} />
           </Row>
         </BottomBar>
       ) : null}

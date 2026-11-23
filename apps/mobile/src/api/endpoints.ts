@@ -187,11 +187,13 @@ export const endpoints = {
   deletePhoto: (photoId: string) => api<{ ok: boolean }>(`/api/photos/${photoId}`, { method: 'DELETE' }),
   suggestName: (id: string, provider?: string | null) => api<NameSuggestion>(`/api/items/${id}/suggest-name`, { method: 'POST', body: provider ? { provider } : {}, timeoutMs: 90000 }),
   setContainerPhoto: (id: string, form: FormData) => api<{ photo: Photo }>(`/api/containers/${id}/photo`, { method: 'POST', body: form, timeoutMs: 60000 }),
-  deleteContainerPhoto: (id: string) => api<{ ok: boolean }>(`/api/containers/${id}/photo`, { method: 'DELETE' }),
+  deleteContainerPhoto: (id: string) => api<{ ok: boolean; kept?: boolean }>(`/api/containers/${id}/photo`, { method: 'DELETE' }),
   itemsFromPhoto: (id: string, form: FormData) => api<ItemsFromPhotoResponse>(`/api/containers/${id}/items-from-photo`, { method: 'POST', body: form, timeoutMs: 150000 }),
   /** the photos the container's items were read from, newest first, each with what it produced */
   contentsPhotos: (id: string) => api<{ photos: ContentsPhoto[] }>(`/api/containers/${id}/contents-photos`),
-  /** every photo kept from "Items from photo", newest first */
+  /** a photo of the container added only to be kept: stored with it, not read */
+  keepContainerPhoto: (id: string, form: FormData) => api<{ photo: ContentsPhoto }>(`/api/containers/${id}/contents-photos`, { method: 'POST', body: form, timeoutMs: 60000 }),
+  /** every photo kept with a container, newest first */
   keptPhotos: () => api<{ photos: ContentsPhoto[] }>('/api/contents-photos'),
   /** the AI reads a kept photo again; `replace`: afresh, so that the list matches what it sees now */
   readPhotoAgain: (photoId: string, body: { provider?: string | null; replace?: boolean }) => api<ItemsFromPhotoResponse>(`/api/photos/${photoId}/read`, { method: 'POST', body, timeoutMs: 150000 }),

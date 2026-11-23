@@ -215,9 +215,9 @@ export default function SettingsScreen() {
           </Card>
         </Section>
 
-        {/* every photo kept from "Items from photo", for looking through and clearing out */}
+        {/* every photo kept with a container, for looking through and clearing out */}
         <Group style={{ marginTop: space.sm }}>
-          <Cell title="Photos of the contents" subtitle={keptPhotos.data?.length ? keptText(keptPhotos.data) : 'Kept from "Items from photo"'} left={<IconTile name="images-outline" tone="muted" />} onPress={() => router.push('/photos')} />
+          <Cell title="Photos of containers" subtitle={keptPhotos.data?.length ? keptText(keptPhotos.data) : 'Every photo kept with a container'} left={<IconTile name="images-outline" tone="muted" />} onPress={() => router.push('/photos')} />
         </Group>
 
         <Section title="API keys (server)">

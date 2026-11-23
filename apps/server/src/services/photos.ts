@@ -9,6 +9,10 @@
  * later and corrected by hand. It is stored larger than the others, because it is kept to be read:
  * the words on a label have to survive zooming in. It is stored before the AI reads it, so a photo
  * whose reading failed is kept as well; `services/photoRead.ts` does the reading, any number of times.
+ *
+ * Together with the container's own photo these are the container's photos, its history: a photo can
+ * also be added only to be kept (no reading), and a container's own photo that is replaced or taken
+ * off the top of its page stays among them. Only deleting a photo in the gallery removes it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -56,15 +60,15 @@ export function listPhotos(ctx: Ctx, kind: PhotoOwner, ownerId: string): Photo[]
 }
 
 /** Store a photo. Items: appended (first one becomes the main photo). Containers: replaces the existing one. Contents photos: appended. */
-export async function addPhoto(ctx: Ctx, kind: PhotoOwner, ownerId: string, buf: Buffer): Promise<Photo> {
+export async function addPhoto(ctx: Ctx, kind: PhotoOwner, ownerId: string, buf: Buffer, opts: { /** a contents photo added only to be kept: no reading follows */ keptOnly?: boolean } = {}): Promise<Photo> {
   fs.mkdirSync(abs(ctx, 'photos'), { recursive: true });
   const id = newId();
   const rel = path.join('photos', `${id}.jpg`);
   await sharp(buf).rotate().resize({ width: MAX_EDGE[kind], height: MAX_EDGE[kind], fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toFile(abs(ctx, rel));
-  if (kind === 'container') for (const old of all<Row>(ctx.db, "SELECT * FROM photos WHERE owner_kind = 'container' AND owner_id = ?", ownerId)) removeRow(ctx, old);
+  if (kind === 'container') retireContainerPhoto(ctx, ownerId); // the one it replaces stays among the container's photos
   const created_at = nowIso();
   // a contents photo is stored first and read afterwards: until a reading is recorded it counts as not read
-  const unread = kind === 'contents' ? JSON.stringify({ n: 0, at: created_at } satisfies PhotoRead) : null;
+  const unread = kind === 'contents' ? JSON.stringify({ n: 0, at: created_at, ...(opts.keptOnly ? { kept_only: true } : {}) } satisfies PhotoRead) : null;
   run(ctx.db, 'INSERT INTO photos (id, owner_kind, owner_id, path, created_at, last_read) VALUES (?, ?, ?, ?, ?, ?)', id, kind, ownerId, rel, created_at, unread);
   let main: string | null = null;
   if (kind === 'item') {
@@ -72,6 +76,17 @@ export async function addPhoto(ctx: Ctx, kind: PhotoOwner, ownerId: string, buf:
     if (!main || !fs.existsSync(abs(ctx, main))) { setItemMain(ctx, ownerId, rel); main = rel; }
   } else if (kind === 'container') run(ctx.db, 'UPDATE containers SET updated_at = ? WHERE id = ?', created_at, ownerId);
   return toPhoto({ id, owner_kind: kind, owner_id: ownerId, path: rel, created_at }, main);
+}
+
+/**
+ * The container's own photo stops being that (it is replaced, or taken off the top of the page) and
+ * stays with the container as one of its kept photos. Returns whether there was one.
+ */
+export function retireContainerPhoto(ctx: Ctx, containerId: string): boolean {
+  const rows = all<Row>(ctx.db, "SELECT * FROM photos WHERE owner_kind = 'container' AND owner_id = ?", containerId);
+  for (const r of rows) run(ctx.db, "UPDATE photos SET owner_kind = 'contents', last_read = ? WHERE id = ?", r.last_read ?? JSON.stringify({ n: 0, at: r.created_at, kept_only: true } satisfies PhotoRead), r.id);
+  if (rows.length) run(ctx.db, 'UPDATE containers SET updated_at = ? WHERE id = ?', nowIso(), containerId);
+  return rows.length > 0;
 }
 
 function removeRow(ctx: Ctx, r: Row): void {
@@ -117,7 +132,8 @@ export function setPhotoAdded(ctx: Ctx, id: string, added: number): void {
 }
 
 function lastRead(r: Row): PhotoRead | null {
-  if (!r.last_read) return null;
+  // a container's own photo was never read, unless a reading is recorded on it
+  if (!r.last_read) return r.owner_kind === 'container' ? { n: 0, at: r.created_at, kept_only: true } : null;
   try { const j = JSON.parse(r.last_read); return j && typeof j === 'object' ? (j as PhotoRead) : null; } catch { return null; }
 }
 
@@ -139,14 +155,15 @@ export function contentsItems(ctx: Ctx, photoId: string): ContentsPhoto['items']
 }
 
 /**
- * The photos items were read from, newest first, each with the items it produced that still exist:
- * one container's, or (no container) every one that is kept. An item stays listed under its photo
+ * The photos kept with containers, newest first, each with the items it produced that still exist:
+ * one container's, or (no container) every one that is kept. That is every photo used for "Items
+ * from photo", every photo added only to be kept, and the container's own photo (`is_main`). An item stays listed under its photo
  * after it has been moved somewhere else: the photo is still the place to check what it is.
  */
 export function listContentsPhotos(ctx: Ctx, containerId?: string | null): ContentsPhoto[] {
   const rows = all<Row & { container_name: string | null; container_code: string | null; container_kind: string | null }>(ctx.db,
     `SELECT p.*, c.name AS container_name, c.short_code AS container_code, c.kind AS container_kind FROM photos p LEFT JOIN containers c ON c.id = p.owner_id
-     WHERE p.owner_kind = 'contents' ${containerId ? 'AND p.owner_id = ?' : ''} ORDER BY p.created_at DESC, p.rowid DESC`, ...(containerId ? [containerId] : []));
+     WHERE p.owner_kind IN ('contents', 'container') ${containerId ? 'AND p.owner_id = ?' : ''} ORDER BY p.created_at DESC, p.rowid DESC`, ...(containerId ? [containerId] : []));
   return rows.map((r) => {
     const items = contentsItems(ctx, r.id);
     let bytes = 0;
@@ -155,14 +172,15 @@ export function listContentsPhotos(ctx: Ctx, containerId?: string | null): Conte
   });
 }
 
-/** Delete several contents photos in one step; the items they produced stay. Ids that are not contents photos are left alone. */
+/** Delete several of the containers' photos in one step; the items they produced stay. Ids of other photos (an item's) are left alone. */
 export function deleteContentsPhotos(ctx: Ctx, ids: string[]): { deleted: string[]; missing: number } {
   const res = { deleted: [] as string[], missing: 0 };
   const tx = ctx.db.transaction(() => {
     for (const id of new Set(ids)) {
       const r = getPhotoRow(ctx, id);
-      if (!r || r.owner_kind !== 'contents') { res.missing++; continue; }
+      if (!r || r.owner_kind === 'item') { res.missing++; continue; }
       removeRow(ctx, r);
+      if (r.owner_kind === 'container') run(ctx.db, 'UPDATE containers SET updated_at = ? WHERE id = ?', nowIso(), r.owner_id);
       res.deleted.push(id);
     }
   });

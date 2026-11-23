@@ -70,16 +70,35 @@ describe('item photos', () => {
 });
 
 describe('container photo and items from a photo', () => {
-  it('keeps one photo per container at any level', async () => {
+  it('shows one photo per container at any level, and keeps the earlier ones as its history', async () => {
     const room = (await t.api('POST', '/api/containers', { name: 'Photo room', kind: 'room' })).body;
     expect((await t.api('GET', `/api/containers/${room.id}`)).body.photo).toBeNull();
+    expect((await t.api('GET', `/api/containers/${room.id}/contents-photos`)).body.photos).toEqual([]);
     const a = (await t.api('POST', `/api/containers/${room.id}/photo`, { image_base64: b64 })).body.photo;
     const b = (await t.api('POST', `/api/containers/${room.id}/photo`, { image_base64: await img(5) })).body.photo;
     expect(b.id).not.toBe(a.id);
     expect((await t.api('GET', `/api/containers/${room.id}`)).body.photo.id).toBe(b.id);
-    expect((await t.app.inject({ method: 'GET', url: a.url })).statusCode).toBe(404); // replaced
-    await t.api('DELETE', `/api/containers/${room.id}/photo`);
+    expect((await t.app.inject({ method: 'GET', url: a.url })).statusCode).toBe(200); // replaced on the page, still kept
+    // a photo added only to be kept: stored, not read, no AI asked
+    const k = await t.api('POST', `/api/containers/${room.id}/contents-photos`, { image_base64: await img(6) });
+    expect(k.status).toBe(201);
+    expect(k.body.photo).toMatchObject({ owner_id: room.id, items: [], added: 0, container_name: 'Photo room', last_read: { n: 0, kept_only: true } });
+    let list = (await t.api('GET', `/api/containers/${room.id}/contents-photos`)).body.photos;
+    expect(list.map((x: any) => x.id).sort()).toEqual([a.id, b.id, k.body.photo.id].sort());
+    expect(list.filter((x: any) => x.is_main).map((x: any) => x.id)).toEqual([b.id]);
+    for (const x of list) expect(x.last_read).toMatchObject({ n: 0, kept_only: true });
+    // taken off the page: no longer the container's own photo, still one of its photos
+    expect((await t.api('DELETE', `/api/containers/${room.id}/photo`)).body).toMatchObject({ ok: true, kept: true });
     expect((await t.api('GET', `/api/containers/${room.id}/photo`)).body.photo).toBeNull();
+    list = (await t.api('GET', `/api/containers/${room.id}/contents-photos`)).body.photos;
+    expect(list).toHaveLength(3);
+    expect(list.some((x: any) => x.is_main)).toBe(false);
+    // only deleting in the gallery removes one; the container's own photo can be deleted there too
+    const c = (await t.api('POST', `/api/containers/${room.id}/photo`, { image_base64: await img(7) })).body.photo;
+    expect((await t.api('POST', '/api/contents-photos/delete', { ids: [a.id, c.id] })).body).toMatchObject({ deleted: [a.id, c.id], missing: 0 });
+    expect((await t.app.inject({ method: 'GET', url: a.url })).statusCode).toBe(404);
+    expect((await t.api('GET', `/api/containers/${room.id}`)).body.photo).toBeNull();
+    expect((await t.api('GET', `/api/containers/${room.id}/contents-photos`)).body.photos).toHaveLength(2);
   });
 
   it('creates an item per detected thing, best guesses included, and never twice across photos', async () => {
@@ -182,13 +201,15 @@ describe("the photos a container's items were read from", () => {
     expect(first.detected.map((d: any) => d.item.extra.detected.photo_id)).toEqual([first.photo.id, first.photo.id]);
     expect((await t.app.inject({ method: 'GET', url: `${first.photo.url}?w=64` })).statusCode).toBe(200);
 
-    // the container's own photo is a different thing: neither replaces the other
+    // the container's own photo is not replaced by them; it is listed with them, in between here
     const own = (await t.api('POST', `/api/containers/${box.id}/photo`, { image_base64: await img(90) })).body.photo;
     says([{ name: 'Hammer' }, { name: 'Spanner' }]);
     const second = (await t.api('POST', `/api/containers/${box.id}/items-from-photo`, { image_base64: await img(30) })).body;
     expect((await t.api('GET', `/api/containers/${box.id}/photo`)).body.photo.id).toBe(own.id);
     let list = await kept(box.id);
-    expect(list.map((x: any) => x.id)).toEqual([second.photo.id, first.photo.id]); // newest first
+    expect(list.map((x: any) => x.id)).toEqual([second.photo.id, own.id, first.photo.id]); // newest first
+    expect(list.map((x: any) => x.is_main)).toEqual([false, true, false]);
+    list = list.filter((x: any) => !x.is_main);
     expect(list[1].items.map((i: any) => i.name)).toEqual(['Hammer', 'Pliers']);
     expect(list[1].added).toBe(2);
     expect(list[0].items.map((i: any) => i.name)).toEqual(['Spanner']); // the hammer was already there
@@ -198,13 +219,13 @@ describe("the photos a container's items were read from", () => {
     const [hammer, pliers] = first.detected.map((d: any) => d.item);
     await t.api('DELETE', `/api/items/${hammer.id}`);
     await t.api('POST', '/api/move', { items: [pliers.id], to: room.id });
-    list = await kept(box.id);
+    list = (await kept(box.id)).filter((x: any) => !x.is_main);
     expect(list[1].items).toEqual([{ id: pliers.id, name: 'Pliers', quantity: 2, container_id: room.id, container_name: 'Photo room' }]);
     expect(list[1].added).toBe(2);
 
     // deleting a photo leaves the items it produced
     expect((await t.api('DELETE', `/api/photos/${second.photo.id}`)).status).toBe(200);
-    expect((await kept(box.id)).map((x: any) => x.id)).toEqual([first.photo.id]);
+    expect((await kept(box.id)).map((x: any) => x.id)).toEqual([own.id, first.photo.id]);
     expect((await t.api('GET', `/api/items/${second.detected[1].item.id}`)).status).toBe(200);
 
     // when the container is deleted its contents move up, and the photos they were read from go with them
@@ -270,9 +291,14 @@ describe("the photos a container's items were read from", () => {
     says([]);
     expect((await t.api('POST', `/api/photos/${list[1].id}/read`, {})).status).toBe(200); // free again
 
-    // only a contents photo can be read
+    // the container's own photo can be read as well (its first reading); an item's photo cannot
     const own = (await t.api('POST', `/api/containers/${box.id}/photo`, { image_base64: b64 })).body.photo;
-    expect((await t.api('POST', `/api/photos/${own.id}/read`, {})).status).toBe(404);
+    says([{ name: 'Tape measure' }]);
+    expect((await t.api('POST', `/api/photos/${own.id}/read`, {})).body).toMatchObject({ created: 1 });
+    expect((await kept(box.id)).find((x: any) => x.id === own.id)).toMatchObject({ is_main: true, last_read: { n: 1, added: 1 }, items: [{ name: 'Tape measure' }] });
+    const thing = (await t.api('POST', '/api/items', { name: 'Photographed thing' })).body;
+    const itemPhoto = (await t.api('POST', `/api/items/${thing.id}/photos`, { image_base64: b64 })).body[0];
+    expect((await t.api('POST', `/api/photos/${itemPhoto.id}/read`, {})).status).toBe(404);
     expect((await t.api('POST', '/api/photos/nope/read', {})).status).toBe(404);
   });
 
@@ -349,8 +375,9 @@ describe("the photos a container's items were read from", () => {
     expect((await t.api('GET', `/api/contents-photos?container=${a.id}`)).body.photos.map((x: any) => x.id)).toEqual([a2.photo.id, a1.photo.id]);
     expect((await t.api('GET', '/api/contents-photos?container=nope')).status).toBe(404);
 
-    // the container's own photo is not one of these, and is not deleted through this route
-    const own = (await t.api('POST', `/api/containers/${a.id}/photo`, { image_base64: b64 })).body.photo;
+    // an item's photo is not one of these, and is not deleted through this route
+    const thing = (await t.api('POST', '/api/items', { name: 'Thing with a photo' })).body;
+    const own = (await t.api('POST', `/api/items/${thing.id}/photos`, { image_base64: b64 })).body[0];
     const del = (await t.api('POST', '/api/contents-photos/delete', { ids: [a1.photo.id, b1.photo.id, own.id, 'nope'] })).body;
     expect(del).toEqual({ deleted: [a1.photo.id, b1.photo.id], missing: 2 });
     expect((await t.app.inject({ method: 'GET', url: own.url })).statusCode).toBe(200);

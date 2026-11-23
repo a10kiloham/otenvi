@@ -1,9 +1,10 @@
 /**
- * The photos a container's items were read from ("Items from photo"), kept so the list can be checked
- * against them later, corrected by hand, or read again.
+ * The photos kept with a container: the ones its items were read from ("Items from photo"), the ones
+ * added only to be kept, and its own photo. They are its history in photos, to look at later, to
+ * check the list against, or to have read (again).
  *
- * `ContentsPhotosRow` is the row on a container's page that opens them (`app/photos`): the gallery,
- * and from there one photo with the list of what was added from it.
+ * `ContentsPhotosRow` is the row on every container's page that opens them (`app/photos`): the
+ * gallery, where a photo can be added, and from there one photo with the list of what was added from it.
  *
  * `AddedFromPhoto` is the other way round, on an item's page: the photo that item was added from.
  *
@@ -18,7 +19,9 @@ import { absUrl, thumbUrl } from '@/api/client';
 import { imageHeaders } from '@/api/endpoints';
 import { useContentsPhotos } from '@/api/queries';
 import { Cell, Group } from '@/components/ui';
-import { sourcePhotoId } from '@/lib/contents-photo';
+import { Ionicons } from '@expo/vector-icons';
+import { View } from 'react-native';
+import { photosRowLine, sourcePhotoId } from '@/lib/contents-photo';
 import { space, useTheme } from '@/lib/theme';
 
 /** One photo that can be pinched to zoom: reading a label is what it is kept for, so it is not scaled down first. */
@@ -45,19 +48,18 @@ function Thumb({ url }: { url: string }) {
   return <Image source={{ uri: thumbUrl(url, 160) ?? undefined, headers: imageHeaders() }} style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: t.elevated }} contentFit="cover" cachePolicy="memory-disk" />;
 }
 
-/** On a container's page, when photos of its contents are kept: one row that opens them. Nothing otherwise. */
+/** On every container's page: one row that opens the photos kept with it (also when there are none yet: that is where one is added). */
 export function ContentsPhotosRow({ containerId }: { containerId: string }) {
+  const t = useTheme();
   const router = useRouter();
   const photos = useContentsPhotos(containerId);
   const list = photos.data ?? [];
-  if (!list.length) return null;
-  const n = list.length;
   return (
     <Group style={{ marginTop: space.sm }}>
       <Cell
-        title="Photos of the contents"
-        subtitle={`${n} photo${n === 1 ? '' : 's'} kept from "Items from photo"`}
-        left={<Thumb url={list[0]!.url} />}
+        title="Photos"
+        subtitle={photos.data ? photosRowLine(list) : photos.isLoading ? 'Loading…' : 'Shown when connected to the server'}
+        left={list.length ? <Thumb url={list[0]!.url} /> : <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: t.elevated, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="images-outline" size={20} color={t.muted} /></View>}
         onPress={() => router.push({ pathname: '/photos', params: { container: containerId } })}
       />
     </Group>

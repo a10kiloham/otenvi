@@ -1,5 +1,6 @@
 /**
- * The photos a container's items were read from (pure helpers).
+ * The photos kept with a container (pure helpers): the ones its items were read from, the ones added
+ * only to be kept, and the container's own photo. Together they are the container's history in photos.
  *
  * "Items from photo" turns a photo of an open box into a list of items. The photo is kept with the
  * container, so the list can be checked against it later and corrected by hand: a name the model got
@@ -42,7 +43,7 @@ export function photoGoneText(photo: Pick<ContentsPhoto, 'items' | 'added'>): st
 
 /* ----- the gallery: every kept photo, to look at, delete or have read again ----- */
 
-type Kept = Pick<ContentsPhoto, 'id' | 'owner_id' | 'items' | 'added' | 'created_at'> & Partial<Pick<ContentsPhoto, 'last_read' | 'bytes' | 'container_name' | 'container_code' | 'container_kind'>>;
+type Kept = Pick<ContentsPhoto, 'id' | 'owner_id' | 'items' | 'added' | 'created_at'> & Partial<Pick<ContentsPhoto, 'last_read' | 'bytes' | 'container_name' | 'container_code' | 'container_kind' | 'is_main'>>;
 
 /** The day a photo was taken, as "16 Nov" (with the year when it is not this one). */
 export function photoDay(iso: string, now = new Date()): string {
@@ -51,7 +52,12 @@ export function photoDay(iso: string, now = new Date()): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`}`;
 }
 
-/** Whether the AI has not read the photo yet: the reading never finished, or failed and nothing ever came of it. */
+/** Whether the photo was added only to be kept (or is the container's own photo) and the AI was never asked to read it. */
+export function photoKeptOnly(photo: Pick<Kept, 'last_read' | 'added' | 'items'>): boolean {
+  return !!photo.last_read?.kept_only && photo.last_read.n === 0 && !photo.added && !photo.items.length;
+}
+
+/** Whether the AI has not read the photo yet: it was never asked to, the reading never finished, or it failed and nothing ever came of it. */
 export function photoUnread(photo: Pick<Kept, 'last_read' | 'added' | 'items'>): boolean {
   const r = photo.last_read;
   if (!r || photo.added > 0 || photo.items.length > 0) return false;
@@ -61,8 +67,23 @@ export function photoUnread(photo: Pick<Kept, 'last_read' | 'added' | 'items'>):
 /** The muted line under a photo in the gallery: the day, and what came of it. */
 export function photoTileLine(photo: Kept, now = new Date()): string {
   const n = photo.items.length;
-  const what = photoUnread(photo) ? 'not read' : n ? `${n} item${n === 1 ? '' : 's'}` : 'no items';
+  // the container's own photo says so, unless items were read from it
+  const what = photo.is_main && !n ? 'main photo' : photoUnread(photo) ? 'not read' : n ? `${n} item${n === 1 ? '' : 's'}` : 'no items';
   return [photoDay(photo.created_at, now), what].filter(Boolean).join(' · ');
+}
+
+/** The muted line of the "Photos" row on a container's page: how many are kept and when the newest was taken (the list arrives newest first). */
+export function photosRowLine(photos: Array<Pick<Kept, 'created_at'>>, now = new Date()): string {
+  const n = photos.length;
+  if (!n) return 'None yet. Photos taken of it are kept here';
+  return `${n} photo${n === 1 ? '' : 's'} · ${n === 1 ? 'taken' : 'latest'} ${photoDay(photos[0]!.created_at, now)}`;
+}
+
+/** What the message says after photos were added only to be kept. */
+export function photosKeptText(kept: number, failed: number): { text: string; bad: boolean } {
+  if (!kept) return { text: failed === 1 ? 'The photo could not be saved' : 'The photos could not be saved', bad: true };
+  const text = kept === 1 ? 'Photo kept' : `${kept} photos kept`;
+  return { text: failed ? `${text} · ${failed} could not be saved` : text, bad: false };
 }
 
 /** A file size as "860 KB" or "2.3 MB". */
@@ -97,6 +118,7 @@ export function byContainer<T extends Kept>(photos: T[]): PhotoGroup<T>[] {
 export function lastReadText(photo: Pick<Kept, 'last_read' | 'added' | 'items'>): string | null {
   const r = photo.last_read;
   if (!r) return null;
+  if (r.n === 0 && r.kept_only) return photo.added || photo.items.length ? null : 'Kept to look at. The AI has not read it; "Read with AI" adds what is in it as items.';
   if (r.n === 0) return 'Not read yet: the reading did not finish. Read it again to add what is in it.';
   if (r.error) return `${r.n > 1 ? 'The last reading' : 'The reading'} failed: ${r.error.length > 140 ? `${r.error.slice(0, 139)}…` : r.error}`;
   if (r.n < 2) return null;
@@ -122,9 +144,12 @@ export interface ReadAgainQuestion {
  * What is asked before photos are read again. Reading afresh can delete items, so it is only offered
  * when there are items it could delete, and the question says which.
  */
-export function readAgainQuestion(photos: Array<Pick<Kept, 'owner_id' | 'items'>>): ReadAgainQuestion {
+export function readAgainQuestion(photos: Array<Pick<Kept, 'owner_id' | 'items'> & Partial<Pick<Kept, 'last_read' | 'added'>>>): ReadAgainQuestion {
   const n = photos.length;
   const here = photos.reduce((a, p) => a + itemsStillHere(p), 0);
+  // photos the AI was never asked to read are not read "again"
+  const first = n > 0 && photos.every((p) => photoKeptOnly({ last_read: p.last_read, added: p.added ?? 0, items: p.items }));
+  if (first) return { title: n === 1 ? 'Have the AI read this photo?' : `Have the AI read ${n} photos?`, message: `Everything it finds in ${n === 1 ? 'it' : 'them'} that is not listed yet is added as an item. This can take a minute${n === 1 ? '' : ' each'}.`, add: 'Read with AI', afresh: null };
   const title = n === 1 ? 'Read this photo again?' : `Read ${n} photos again?`;
   const from = n === 1 ? 'this photo' : 'these photos';
   if (!here) return { title, message: `Anything the AI finds in ${n === 1 ? 'it' : 'them'} that is not listed yet is added.`, add: 'Read again', afresh: null };

@@ -1,6 +1,7 @@
 /**
- * What can be done with the photos kept from "Items from photo", one or several ticked in the
- * gallery: delete them, or have the AI read them again. Both ask first.
+ * What can be done with the photos kept with containers, one or several ticked in the gallery:
+ * delete them, or have the AI read them (again). Both ask first. Also: adding photos to a container
+ * only to keep them.
  *
  * Reading again is one request per photo, one after the other (each can take a minute); `reading`
  * says how far it is, and `stopReading` ends it after the photo being read. There is one such run
@@ -12,9 +13,9 @@ import { useCallback } from 'react';
 import { Alert, type AlertButton } from 'react-native';
 import type { ContentsPhoto } from '@inventory/shared';
 import { errorMessage } from '@/api/client';
-import { endpoints } from '@/api/endpoints';
-import { invalidateKeptPhotos, keys } from '@/api/queries';
-import { deletePhotosQuestion, readAgainQuestion, readAgainText, type ReadAgainResult } from '@/lib/contents-photo';
+import { endpoints, imageFormData } from '@/api/endpoints';
+import { invalidateContainers, invalidateKeptPhotos, keys } from '@/api/queries';
+import { deletePhotosQuestion, photosKeptText, readAgainQuestion, readAgainText, type ReadAgainResult } from '@/lib/contents-photo';
 import { haptic } from '@/lib/haptics';
 import { createStore, useStore } from '@/lib/store';
 import { toast } from '@/lib/toast';
@@ -99,6 +100,8 @@ export function usePhotoActions() {
                 haptic.success();
                 qc.setQueryData<ContentsPhoto[]>(keys.keptPhotos, (old) => old?.filter((p) => !r.deleted.includes(p.id)));
                 invalidateKeptPhotos(qc, photos.map((p) => p.owner_id));
+                // a container's own photo was among them: its page no longer shows it
+                if (photos.some((p) => p.is_main)) invalidateContainers(qc, photos.filter((p) => p.is_main).map((p) => p.owner_id));
                 toast(r.deleted.length === 1 ? 'Photo deleted' : `${r.deleted.length} photos deleted`);
                 onDeleted?.();
               })
@@ -109,8 +112,26 @@ export function usePhotoActions() {
     [qc],
   );
 
+  /** Add photos to a container only to keep them (no reading): one upload each, then say how it went. */
+  const keep = useCallback(
+    async (containerId: string, uris: string[]) => {
+      let kept = 0;
+      let failed = 0;
+      let why: string | null = null;
+      for (const uri of uris) {
+        try { await endpoints.keepContainerPhoto(containerId, imageFormData(uri)); kept++; }
+        catch (e) { failed++; why = errorMessage(e); }
+      }
+      if (kept) invalidateKeptPhotos(qc, [containerId]);
+      const said = photosKeptText(kept, failed);
+      if (said.bad) toast(why ?? said.text, { kind: 'error' });
+      else { haptic.success(); toast(said.text, { kind: 'success' }); }
+    },
+    [qc],
+  );
+
   const stopReading = useCallback(() => { stop.current = true; }, []);
-  return { reading, readAgain, remove, stopReading };
+  return { reading, readAgain, remove, keep, stopReading };
 }
 
 export type PhotoActions = ReturnType<typeof usePhotoActions>;

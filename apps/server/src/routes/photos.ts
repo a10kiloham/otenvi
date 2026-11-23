@@ -12,7 +12,7 @@ import { p, q, readImageUpload } from './_util.js';
 import { HttpError, badRequest, conflict, notFound } from '../lib/errors.js';
 import { getContainer } from '../services/containers.js';
 import { getItem, hydrateItem } from '../services/items.js';
-import { addPhoto, containerPhoto, deleteContentsPhotos, deletePhoto, getPhotoRow, listContentsPhotos, listPhotos, photoBuffer, photoBuffers, photoFile, setMainPhoto } from '../services/photos.js';
+import { addPhoto, containerPhoto, deleteContentsPhotos, deletePhoto, getPhotoRow, listContentsPhotos, listPhotos, photoBuffer, photoBuffers, photoFile, retireContainerPhoto, setMainPhoto } from '../services/photos.js';
 import { itemsFromPhoto } from '../services/photoRead.js';
 import { suggestNameFromPhotos } from '../ai/index.js';
 import { contentsSnapshot, generateLabelSummary, storedSummary } from '../services/labelSummary.js';
@@ -57,7 +57,8 @@ export const photoRoutes: Plugin = async (app, { ctx }) => {
     return { ...r, suggested_name: same ? null : r.suggested_name, reason: same ? `The photos support the current name. ${r.reason}`.trim() : r.reason, current_name: it.name, photos_used: images.length };
   });
 
-  /* ----- containers (building / room / box, every level): one optional photo ----- */
+  /* ----- containers (building / room / box, every level): one optional photo of its own, shown on its page.
+     A new one replaces it there; the earlier one stays among the container's kept photos, and so does one taken off the page. ----- */
   app.get('/api/containers/:id/photo', async (req) => ({ photo: containerPhoto(ctx, container(p(req, 'id')).id) }));
   app.post('/api/containers/:id/photo', async (req, reply) => {
     const c = container(p(req, 'id'));
@@ -66,7 +67,7 @@ export const photoRoutes: Plugin = async (app, { ctx }) => {
     reply.status(201);
     return { photo: await addPhoto(ctx, 'container', c.id, buf) };
   });
-  app.delete('/api/containers/:id/photo', async (req) => { const ph = containerPhoto(ctx, container(p(req, 'id')).id); if (ph) deletePhoto(ctx, ph.id); return { ok: true }; });
+  app.delete('/api/containers/:id/photo', async (req) => ({ ok: true, kept: retireContainerPhoto(ctx, container(p(req, 'id')).id) }));
 
   // The AI-written contents text for the container's label (both lengths) and whether it matches the current contents.
   app.get('/api/containers/:id/label-summary', async (req) => {
@@ -85,6 +86,15 @@ export const photoRoutes: Plugin = async (app, { ctx }) => {
   // or one container's (`?container=`; the second route is the same thing under the container).
   app.get('/api/contents-photos', async (req) => ({ photos: listContentsPhotos(ctx, q(req).container ? container(q(req).container!).id : null) }));
   app.get('/api/containers/:id/contents-photos', async (req) => ({ photos: listContentsPhotos(ctx, container(p(req, 'id')).id) }));
+  // A photo of the container added only to be kept: stored with it, not read. It can be read later like any other.
+  app.post('/api/containers/:id/contents-photos', async (req, reply) => {
+    const c = container(p(req, 'id'));
+    const { buf } = await readImageUpload(req);
+    if (!buf) throw badRequest('no image provided (multipart file or JSON image_base64)');
+    const photo = await addPhoto(ctx, 'contents', c.id, buf, { keptOnly: true });
+    reply.status(201);
+    return { photo: listContentsPhotos(ctx, c.id).find((x) => x.id === photo.id) ?? photo };
+  });
   // Several of them deleted in one step (ticked in the gallery). The items they produced stay.
   app.post('/api/contents-photos/delete', async (req) => {
     const body = z.object({ ids: z.array(z.string()).min(1).max(500) }).parse(req.body ?? {});
@@ -116,7 +126,7 @@ export const photoRoutes: Plugin = async (app, { ctx }) => {
   // now (see services/photoRead.ts); otherwise only things not yet recorded are added.
   app.post('/api/photos/:id/read', async (req): Promise<ItemsFromPhotoResponse> => {
     const row = getPhotoRow(ctx, p(req, 'id'));
-    if (!row || row.owner_kind !== 'contents') throw notFound('No photo');
+    if (!row || row.owner_kind === 'item') throw notFound('No photo');
     const body = z.object({ provider: z.string().nullable().optional(), hint: z.string().nullable().optional(), replace: z.boolean().optional(), dry_run: z.boolean().optional() }).parse(req.body ?? {});
     const c = getContainer(db, row.owner_id);
     if (!c) throw conflict('The container this photo was kept with no longer exists');

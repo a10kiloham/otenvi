@@ -422,8 +422,13 @@ export interface PhotoRead {
   removed?: number;
   /** why the reading failed; the photo is kept all the same and can be read again */
   error?: string | null;
+  /** with `n: 0`: the photo was added to be kept, and no reading was asked for */
+  kept_only?: boolean;
 }
-/** A photo that items were added from, with the items it produced (`GET /api/contents-photos`). */
+/**
+ * A photo kept with a container, with the items that were added from it (`GET /api/contents-photos`):
+ * one used for "Items from photo", one added only to be kept, or the container's main photo (`is_main`).
+ */
 export interface ContentsPhoto extends Photo {
   /** what was added from this photo and still exists, wherever it is now */
   items: Array<{ id: string; name: string; quantity: number; container_id: string | null; container_name: string | null }>;

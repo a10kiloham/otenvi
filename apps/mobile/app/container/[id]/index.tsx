@@ -2,8 +2,9 @@
  * One container: what it is, the two things people do here (add an item, and the quick actions under
  * it), then what is inside. Rows show a name and one muted line; swipe a row left to delete it.
  *
- * When photos of the contents are kept ("Items from photo"), a row under the actions opens them:
- * to check the list against them, delete them or have them read again (`app/photos`).
+ * A row "Photos" under the actions opens the photos kept with the container (`app/photos`): the ones
+ * used for "Items from photo", ones added there only to be kept, and every photo that was ever its
+ * own (a new one replaces it at the top of this page, the earlier one stays among them).
  *
  * "Select" (or a long press on a row) puts tick boxes on the rows; the bar at the bottom then moves
  * or deletes everything ticked in one step (deleting asks first). Afterwards this page is still the
@@ -98,7 +99,8 @@ export default function ContainerScreen() {
   };
   const photoMenu = () =>
     choosePhotos(k.photo ? `Photo of ${k.name}` : `Add a photo of ${k.name}`, (uris) => void setPhoto(uris), {
-      extra: k.photo ? [{ text: 'Remove photo', destructive: true, onPress: () => { void endpoints.deleteContainerPhoto(k.id).then(() => { invalidateContainers(qc, [k.id]); toast('Photo removed'); }).catch((e) => toast(errorMessage(e), { kind: 'error' })); } }] : [],
+      // off the top of this page only: it stays among the container's photos, where it can be deleted
+      extra: k.photo ? [{ text: 'Remove from the top', onPress: () => { void endpoints.deleteContainerPhoto(k.id).then(() => { invalidateContainers(qc, [k.id]); toast('No longer at the top. It is still under Photos.'); }).catch((e) => toast(errorMessage(e), { kind: 'error' })); } }] : [],
     });
   const itemsFromPhoto = () => choosePhotos(`Photograph what is in ${k.name}`, (uris) => setScanUris(uris), { multiple: true });
   // moving this container itself: its page closes afterwards, back to the place it was in
@@ -163,7 +165,7 @@ export default function ContainerScreen() {
           {hasLabel ? <ActionTile icon="print-outline" label="Print label" onPress={() => setPrint(true)} /> : null}
           <ActionTile icon="image-outline" label={k.photo ? 'Change photo' : 'Add photo'} onPress={photoMenu} loading={photoBusy} />
         </Row>
-        {/* the photos the list was read from: kept, so it can be checked against them or read again */}
+        {/* every photo kept with this container: its history, and where one is added */}
         <ContentsPhotosRow containerId={k.id} />
 
         {kids.length ? (

@@ -127,11 +127,14 @@ Print sheet also has **Share PNG / Share ZPL**: the label file is downloaded and
   after 2026-11-22. An older build cannot tell and treats every connection as a mobile one. The module is looked
   up by name (`src/lib/network-type.ts`); importing `expo-network` would stop an older build at start-up.
 
-## Photos kept from "Items from photo"
+## Photos kept with a container
+
+Every container's page has a row "Photos" under its action tiles, also when there are none yet. It opens the container's photos, newest first: every photo used for "Items from photo", every photo added there with "Add photo" only to be kept (not read by the AI, no cost), and the container's own photo (the one at the top of its page, marked "main photo"). A new main photo replaces the earlier one at the top only; the earlier one stays among the photos. "Remove from the top" does the same. A photo is deleted only in the gallery or on its own page. A photo that was only kept can be read later ("Read with AI").
+
 
 Every photo sent to "Items from photo" is stored on the server with its container before the AI reads it (2400 px on the longest side, in `<data>/photos`), and each item made from it remembers which photo it came from. A photo whose reading failed is kept too.
 
-- **Where they are.** A container with kept photos has a row "Photos of the contents" under its action tiles; it opens the gallery for that container. Settings → "Photos of the contents" opens the gallery of all of them, grouped by container. An item made from a photo has a row "Photo it was added from".
+- **Where they are.** The row "Photos" on a container's page opens the gallery for that container. Settings → "Photos of containers" opens the gallery of all of them, grouped by container. An item made from a photo has a row "Photo it was added from".
 - **The gallery** (`app/photos/index.tsx`): three photos to a row, under each the day and what came of it ("22 Nov · 12 items", "not read"). "Select" or a long press puts tick marks on the photos; the bar at the bottom then deletes everything ticked or has it read again.
 - **One photo** (`app/photos/[id].tsx`): the photo on top (pinch to zoom), then "Delete photo" and "Read again", then the list of what was added from it. A tap on a row opens the item; back returns to the same photo. The two arrows go to the photo before and after.
 - **Deleting a photo never deletes items.** The question before it says how many items stay.

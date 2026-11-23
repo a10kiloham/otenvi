@@ -1,5 +1,6 @@
 /**
- * One photo kept from "Items from photo": the photo (pinch to zoom, to read a label) above the list
+ * One photo kept with a container (used for "Items from photo", added only to be kept, or the
+ * container's own): the photo (pinch to zoom, to read a label) above the list
  * of what was added from it. A tap on a row opens that item to correct it; coming back lands here
  * again, on the same photo.
  *
@@ -17,7 +18,7 @@ import { ZoomPhoto } from '@/components/ContentsPhotos';
 import { OfflineNote } from '@/components/OfflineNote';
 import { Button, Cell, Empty, Group, IconButton, Loading, Row, Screen, Section, Txt } from '@/components/ui';
 import { usePhotoActions } from '@/hooks/usePhotoActions';
-import { lastReadText, photoGoneText, photoItemLine, photoListTitle, photoUnread, photoWhen } from '@/lib/contents-photo';
+import { lastReadText, photoGoneText, photoItemLine, photoKeptOnly, photoListTitle, photoUnread, photoWhen } from '@/lib/contents-photo';
 import { space, useTheme } from '@/lib/theme';
 
 export default function PhotoScreen() {
@@ -48,6 +49,7 @@ export default function PhotoScreen() {
   const reading = act.reading?.id === photo.id;
   const gone = photoUnread(photo) ? null : photoGoneText(photo);
   const read = lastReadText(photo);
+  const keptOnly = photoKeptOnly(photo);
   // stay in the photos while there are any: the next older one, else the next newer one, else back to where this was opened from
   const remove = () =>
     act.remove([photo], () => {
@@ -65,7 +67,7 @@ export default function PhotoScreen() {
         <Row gap={space.sm}>
           <View style={{ flex: 1, minWidth: 0, gap: 2, paddingHorizontal: 4 }}>
             <Txt weight="700" size={17} numberOfLines={2}>{photo.container_name ? `Photo of ${photo.container_name}` : 'Photo'}</Txt>
-            <Txt muted size={13} numberOfLines={1}>{[list.length > 1 ? `${at + 1} of ${list.length}` : null, photoWhen(photo.created_at)].filter(Boolean).join(' · ')}</Txt>
+            <Txt muted size={13} numberOfLines={1}>{[list.length > 1 ? `${at + 1} of ${list.length}` : null, photoWhen(photo.created_at), photo.is_main ? 'main photo' : null].filter(Boolean).join(' · ')}</Txt>
           </View>
           {/* the one before and the one after, in the order of the gallery (newest first) */}
           {list.length > 1 ? (
@@ -78,7 +80,7 @@ export default function PhotoScreen() {
 
         <Row gap={space.sm} style={{ marginTop: space.md }}>
           <Button title="Delete photo" icon="trash-outline" variant="destructive" disabled={!!act.reading} onPress={remove} style={{ flex: 1 }} />
-          <Button title={reading ? 'Reading…' : 'Read again'} icon="refresh" loading={reading} disabled={!!act.reading} onPress={() => act.readAgain([photo])} style={{ flex: 1 }} />
+          <Button title={reading ? 'Reading…' : keptOnly ? 'Read with AI' : 'Read again'} icon="refresh" loading={reading} disabled={!!act.reading} onPress={() => act.readAgain([photo])} style={{ flex: 1 }} />
         </Row>
         {reading ? <Txt muted size={12} style={{ marginTop: 6, paddingHorizontal: 4 }}>The AI is reading the photo. This can take up to a minute.</Txt> : read ? <Txt muted size={12} style={{ marginTop: 6, paddingHorizontal: 4 }}>{read}</Txt> : null}
 
@@ -91,7 +93,7 @@ export default function PhotoScreen() {
             </Group>
           ) : null}
           {gone ? <Txt muted size={13} style={{ marginTop: photo.items.length ? space.sm : 0, paddingHorizontal: 4 }}>{gone}</Txt> : null}
-          {!photo.items.length && !gone ? <Txt muted size={13} style={{ paddingHorizontal: 4 }}>Nothing yet. Read the photo again to add what is in it.</Txt> : null}
+          {!photo.items.length && !gone ? <Txt muted size={13} style={{ paddingHorizontal: 4 }}>{keptOnly ? 'Nothing: this photo is kept to look at.' : 'Nothing yet. Read the photo again to add what is in it.'}</Txt> : null}
         </Section>
         <Txt muted size={12} style={{ marginTop: space.lg, paddingHorizontal: 4 }}>Pinch the photo to zoom in. Tap an item to correct it; deleting the photo leaves the items.</Txt>
       </ScrollView>

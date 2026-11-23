@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byContainer, bytesText, deletePhotosQuestion, itemsStillHere, keptText, lastReadText, photoDay, photoGoneText, photoItemLine, photoListTitle, photoTileLine, photoUnread, photoWhen, readAgainQuestion, readAgainText, sourcePhotoId } from '../lib/contents-photo';
+import { byContainer, bytesText, deletePhotosQuestion, itemsStillHere, keptText, lastReadText, photoDay, photoGoneText, photoKeptOnly, photosKeptText, photosRowLine, photoItemLine, photoListTitle, photoTileLine, photoUnread, photoWhen, readAgainQuestion, readAgainText, sourcePhotoId } from '../lib/contents-photo';
 
 const thing = (over: Partial<{ quantity: number; container_id: string | null; container_name: string | null }> = {}) => ({ id: 'i1', name: 'Hammer', quantity: 1, container_id: 'box', container_name: 'Box', ...over });
 
@@ -110,5 +110,35 @@ describe('the gallery of kept photos', () => {
     expect(deletePhotosQuestion([photo({ items: [thing()] })]).message).toBe('The item added from it stays in the list.');
     expect(deletePhotosQuestion([photo({ items: [] })])).toEqual({ title: 'Delete this photo?', message: undefined });
     expect(deletePhotosQuestion([photo(), photo({ items: [thing()] })])).toEqual({ title: 'Delete 2 photos?', message: 'The 3 items added from them stay in the list.' });
+  });
+});
+
+describe('photos kept without a reading, and the row on a container', () => {
+  const base = { id: 'p', owner_id: 'c', items: [], added: 0, created_at: '2026-11-22T10:00:00Z' };
+  const now = new Date('2026-11-23T10:00:00Z');
+  it('tells a photo that was only kept from one whose reading did not finish', () => {
+    const kept = { ...base, last_read: { n: 0, at: base.created_at, kept_only: true } };
+    const unfinished = { ...base, last_read: { n: 0, at: base.created_at } };
+    expect(photoKeptOnly(kept)).toBe(true);
+    expect(photoKeptOnly(unfinished)).toBe(false);
+    expect(photoUnread(kept)).toBe(true);
+    expect(lastReadText(kept)).toContain('Kept to look at');
+    expect(lastReadText(unfinished)).toContain('did not finish');
+    expect(photoTileLine(kept, now)).toBe('22 Nov · not read');
+    expect(photoTileLine({ ...kept, is_main: true }, now)).toBe('22 Nov · main photo');
+    expect(photoTileLine({ ...base, is_main: true, items: [{ id: 'i', name: 'x', quantity: 1, container_id: 'c', container_name: 'C' }], added: 1, last_read: { n: 1, at: base.created_at } }, now)).toBe('22 Nov · 1 item');
+  });
+  it('asks for a first reading in other words than for reading again', () => {
+    const kept = { ...base, last_read: { n: 0, at: base.created_at, kept_only: true } };
+    expect(readAgainQuestion([kept])).toMatchObject({ title: 'Have the AI read this photo?', add: 'Read with AI', afresh: null });
+    expect(readAgainQuestion([kept, { ...base, last_read: null }]).title).toBe('Read 2 photos again?');
+  });
+  it('says how many photos a container has, and what happened to the ones just added', () => {
+    expect(photosRowLine([], now)).toBe('None yet. Photos taken of it are kept here');
+    expect(photosRowLine([base], now)).toBe('1 photo · taken 22 Nov');
+    expect(photosRowLine([base, { created_at: '2026-11-15T10:00:00Z' }], now)).toBe('2 photos · latest 22 Nov');
+    expect(photosKeptText(1, 0)).toEqual({ text: 'Photo kept', bad: false });
+    expect(photosKeptText(2, 1)).toEqual({ text: '2 photos kept · 1 could not be saved', bad: false });
+    expect(photosKeptText(0, 2)).toEqual({ text: 'The photos could not be saved', bad: true });
   });
 });
