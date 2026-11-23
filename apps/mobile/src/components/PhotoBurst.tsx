@@ -24,7 +24,6 @@ export function PhotoBurst({ visible, containerName, reading, onDone }: { visibl
   const cam = useRef<CameraView>(null);
   const shooting = useRef(false);
   const [torch, setTorch] = useState(false);
-  const [ready, setReady] = useState(false);
 
   const shoot = async () => {
     if (shooting.current) return;
@@ -54,7 +53,7 @@ export function PhotoBurst({ visible, containerName, reading, onDone }: { visibl
     }
     return (
       <View style={{ flex: 1, backgroundColor: '#000' }}>
-        <CameraView ref={cam} style={StyleSheet.absoluteFill} facing="back" active={visible} enableTorch={torch} onCameraReady={() => setReady(true)} />
+        <CameraView ref={cam} style={StyleSheet.absoluteFill} facing="back" active={visible} enableTorch={torch} />
         <View style={{ position: 'absolute', top: insets.top + 8, left: 0, right: 0, paddingHorizontal: space.lg }}>
           <Row style={{ justifyContent: 'space-between' }}>
             <View style={{ flexShrink: 1, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 14, paddingVertical: 8, paddingHorizontal: 14 }}>
@@ -68,7 +67,7 @@ export function PhotoBurst({ visible, containerName, reading, onDone }: { visibl
           <Txt size={14} color="#fff" style={{ textAlign: 'center' }} numberOfLines={2}>{burstLine({ sent: reading.sent, pending: reading.pending, created: reading.created, unread: reading.keptUnread })}</Txt>
           <Row style={{ justifyContent: 'space-between' }}>
             <View style={{ width: 96 }} />
-            <Pressable onPress={() => void shoot()} disabled={!ready} accessibilityRole="button" accessibilityLabel="Take a photo" style={({ pressed }) => ({ width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', opacity: !ready ? 0.4 : pressed ? 0.6 : 1 })}>
+            <Pressable onPress={() => void shoot()} accessibilityRole="button" accessibilityLabel="Take a photo" style={({ pressed }) => ({ width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
               <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
                 <Ionicons name="camera" size={26} color="#000" />
               </View>
@@ -81,7 +80,7 @@ export function PhotoBurst({ visible, containerName, reading, onDone }: { visibl
   };
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onDone} onShow={() => setReady(false)}>
+    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onDone}>
       {visible ? body() : null}
     </Modal>
   );
