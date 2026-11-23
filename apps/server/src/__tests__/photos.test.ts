@@ -359,6 +359,35 @@ describe("the photos a container's items were read from", () => {
     expect((await kept(box.id))[0].items.map((i: any) => i.name)).toEqual(['Pliers', 'Spirit level', 'Hammer']);
   });
 
+  it('reads several photos of one container at the same moment without creating a thing twice', async () => {
+    setSetting(t.ctx, 'anthropic_api_key', 'sk-test');
+    const box = (await t.api('POST', '/api/containers', { name: 'Big box', kind: 'box' })).body;
+    // every reading is held until all four have started, so none was told what the others found
+    let started = 0;
+    let go!: () => void;
+    const all4 = new Promise<void>((r) => { go = r; });
+    const answers = [
+      [{ name: 'Shelly Dimmer Gen4' }, { name: 'Wago 221 connectors', quantity: 20 }],
+      [{ name: 'Shelly dimmer Gen 4' }, { name: 'Cable ties 1.5 mm' }],
+      [{ name: 'WAGO 221 Connectors' }, { name: 'Cable ties 15 mm' }],
+      [{ name: 'Fuse holder' }],
+    ];
+    _setProviderImpl('anthropic', async (req) => {
+      const mine = answers[started++]!;
+      if (started === 4) go();
+      await all4;
+      return { text: JSON.stringify({ items: mine }), model: req.model, inputTokens: 1, outputTokens: 1, stopReason: 'end_turn' };
+    });
+    const res = await Promise.all([1, 2, 3, 4].map(async (n) => (await t.api('POST', `/api/containers/${box.id}/items-from-photo`, { image_base64: await img(100 + n) })).body));
+    expect(res.reduce((a, r) => a + r.created, 0)).toBe(5);
+    const names = (await t.api('GET', `/api/containers/${box.id}/contents`)).body.items.map((i: any) => i.name).sort();
+    expect(names).toEqual(['Cable ties 1.5 mm', 'Cable ties 15 mm', 'Fuse holder', 'Shelly Dimmer Gen4', 'Wago 221 connectors']);
+    const list = await kept(box.id);
+    expect(list).toHaveLength(4); // every photo is kept
+    expect(list.reduce((a: number, p: any) => a + p.items.length, 0)).toBe(5);
+    expect(res.flatMap((r) => r.detected).filter((d: any) => d.skipped === 'already in this container')).toHaveLength(2);
+  });
+
   it('lists every kept photo, or one container\'s, and deletes several at once', async () => {
     setSetting(t.ctx, 'anthropic_api_key', 'sk-test');
     const a = (await t.api('POST', '/api/containers', { name: 'Gallery A', kind: 'box' })).body;

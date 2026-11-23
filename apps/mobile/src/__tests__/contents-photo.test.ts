@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byContainer, bytesText, deletePhotosQuestion, itemsStillHere, keptText, lastReadText, photoDay, photoGoneText, photoKeptOnly, photosKeptText, photosRowLine, photoItemLine, photoListTitle, photoTileLine, photoUnread, photoWhen, readAgainQuestion, readAgainText, sourcePhotoId } from '../lib/contents-photo';
+import { byContainer, bytesText, deletePhotosQuestion, itemsStillHere, keptText, lastReadText, photoDay, photoGoneText, photoKeptOnly, photosKeptText, photoItemLine, photoListTitle, photoTileLine, photoUnread, photoWhen, readAgainQuestion, readAgainText, sourcePhotoId } from '../lib/contents-photo';
 
 const thing = (over: Partial<{ quantity: number; container_id: string | null; container_name: string | null }> = {}) => ({ id: 'i1', name: 'Hammer', quantity: 1, container_id: 'box', container_name: 'Box', ...over });
 
@@ -133,10 +133,7 @@ describe('photos kept without a reading, and the row on a container', () => {
     expect(readAgainQuestion([kept])).toMatchObject({ title: 'Have the AI read this photo?', add: 'Read with AI', afresh: null });
     expect(readAgainQuestion([kept, { ...base, last_read: null }]).title).toBe('Read 2 photos again?');
   });
-  it('says how many photos a container has, and what happened to the ones just added', () => {
-    expect(photosRowLine([], now)).toBe('None yet. Photos taken of it are kept here');
-    expect(photosRowLine([base], now)).toBe('1 photo · taken 22 Nov');
-    expect(photosRowLine([base, { created_at: '2026-11-15T10:00:00Z' }], now)).toBe('2 photos · latest 22 Nov');
+  it('says what happened to the photos just added', () => {
     expect(photosKeptText(1, 0)).toEqual({ text: 'Photo kept', bad: false });
     expect(photosKeptText(2, 1)).toEqual({ text: '2 photos kept · 1 could not be saved', bad: false });
     expect(photosKeptText(0, 2)).toEqual({ text: 'The photos could not be saved', bad: true });

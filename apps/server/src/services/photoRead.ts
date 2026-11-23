@@ -14,8 +14,9 @@
  *
  * Nothing is deleted or created until the model has answered, so a failed reading changes nothing
  * (it is recorded on the photo, which stays). What is already there is looked up again once the
- * model has answered, a minute later: something added in the meantime is not created twice. One
- * photo is read by one request at a time.
+ * model has answered, a minute later: something added in the meantime is not created twice. That
+ * is also what keeps several photos of one container, read at the same moment (the app sends up to
+ * four side by side), from creating the same thing twice. One photo is read by one request at a time.
  */
 import type { Container, DetectedItem, ItemsFromPhotoResponse, Photo } from '@inventory/shared';
 import type { Ctx } from '../context.js';
@@ -34,7 +35,14 @@ export interface PhotoReadOptions {
   replace?: boolean;
 }
 
-const key = (name: string) => name.trim().toLowerCase();
+/**
+ * What makes two names the same thing: letters and digits only, whatever the case, spacing or
+ * punctuation ("Shelly Dimmer Gen4" and "Shelly dimmer Gen 4"). A separator between two digits
+ * counts, so "1.5 mm" is not "15 mm". Photos read at the same moment are not told what the others
+ * found, so the same thing can come back spelled slightly differently.
+ */
+export const nameKey = (name: string) => name.toLowerCase().replace(/(\d)[^\p{L}\p{N}]+(?=\d)/gu, '$1·').replace(/[^\p{L}\p{N}·]+/gu, '');
+const key = nameKey;
 
 /** Photos a request is reading right now. */
 const beingRead = new Set<string>();

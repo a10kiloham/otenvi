@@ -72,13 +72,6 @@ export function photoTileLine(photo: Kept, now = new Date()): string {
   return [photoDay(photo.created_at, now), what].filter(Boolean).join(' · ');
 }
 
-/** The muted line of the "Photos" row on a container's page: how many are kept and when the newest was taken (the list arrives newest first). */
-export function photosRowLine(photos: Array<Pick<Kept, 'created_at'>>, now = new Date()): string {
-  const n = photos.length;
-  if (!n) return 'None yet. Photos taken of it are kept here';
-  return `${n} photo${n === 1 ? '' : 's'} · ${n === 1 ? 'taken' : 'latest'} ${photoDay(photos[0]!.created_at, now)}`;
-}
-
 /** What the message says after photos were added only to be kept. */
 export function photosKeptText(kept: number, failed: number): { text: string; bad: boolean } {
   if (!kept) return { text: failed === 1 ? 'The photo could not be saved' : 'The photos could not be saved', bad: true };

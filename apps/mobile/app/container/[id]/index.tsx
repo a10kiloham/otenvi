@@ -14,15 +14,17 @@ import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { displayCode } from '@inventory/shared';
 import { absUrl, errorMessage } from '@/api/client';
 import { endpoints, imageFormData, imageHeaders, type ContainerNode } from '@/api/endpoints';
 import { invalidateContainers, keys, useContainer, useContainerContents, useContainerKinds, useLabelSizes } from '@/api/queries';
-import { ContentsPhotosRow } from '@/components/ContentsPhotos';
+import { ContainerPhotos } from '@/components/ContentsPhotos';
 import { ContainerRow, ItemRow } from '@/components/ItemRow';
 import { OfflineNote } from '@/components/OfflineNote';
 import { ItemsFromPhotoSheet } from '@/components/ItemsFromPhotoSheet';
+import { PhotoBurst } from '@/components/PhotoBurst';
+import { useItemsFromPhoto } from '@/hooks/useItemsFromPhoto';
 import { SelectBar } from '@/components/SelectBar';
 import { LabelPreview } from '@/components/LabelPreview';
 import { PrintSheet } from '@/components/PrintSheet';
@@ -33,7 +35,7 @@ import { useDelete } from '@/hooks/useDelete';
 import { useMove } from '@/hooks/useMove';
 import { useSelection } from '@/hooks/useSelection';
 import { haptic } from '@/lib/haptics';
-import { choosePhotos } from '@/lib/pick-photo';
+import { choosePhotos, photosFrom } from '@/lib/pick-photo';
 import { placeFromContainer } from '@/lib/place-ref';
 import { radius, space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
@@ -56,7 +58,9 @@ export default function ContainerScreen() {
   const del = useDelete();
   const swipe = useSwipeScrollLock();
   const [print, setPrint] = useState(false);
-  const [scanUris, setScanUris] = useState<string[] | null>(null); // photos being turned into items
+  const reading = useItemsFromPhoto(id ?? ''); // photos being turned into items
+  const [shooting, setShooting] = useState(false); // the camera that stays open
+  const [results, setResults] = useState(false); // the list of what the photos gave
   const [photoBusy, setPhotoBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   useFocusEffect(useCallback(() => { if (id) setLastViewedContainer(id); }, [id])); // the app reopens here
@@ -102,7 +106,19 @@ export default function ContainerScreen() {
       // off the top of this page only: it stays among the container's photos, where it can be deleted
       extra: k.photo ? [{ text: 'Remove from the top', onPress: () => { void endpoints.deleteContainerPhoto(k.id).then(() => { invalidateContainers(qc, [k.id]); toast('No longer at the top. It is still under Photos.'); }).catch((e) => toast(errorMessage(e), { kind: 'error' })); } }] : [],
     });
-  const itemsFromPhoto = () => choosePhotos(`Photograph what is in ${k.name}`, (uris) => setScanUris(uris), { multiple: true });
+  // "Items from photo": the camera stays open for several pictures, each read as soon as it is taken;
+  // or several are chosen from the library. Either way they are read side by side.
+  const itemsFromPhoto = () =>
+    Alert.alert(`Photograph what is in ${k.name}`, 'Several photos are read at the same time.', [
+      { text: 'Take photos', onPress: () => setShooting(true) },
+      { text: 'Choose from library (several)', onPress: () => { void photosFrom('library', true).then((uris) => { if (uris.length) { reading.add(uris); setResults(true); } }).catch((e) => toast(errorMessage(e), { kind: 'error' })); } },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  // one pop-up or page at a time: the next one opens once the one before has gone
+  const after = (fn: () => void) => setTimeout(fn, 500);
+  const cameraDone = () => { setShooting(false); if (reading.sent) after(() => setResults(true)); };
+  const morePhotos = () => { setResults(false); after(itemsFromPhoto); };
+  const closeResults = () => { setResults(false); reading.reset(); void contents.refetch(); };
   // moving this container itself: its page closes afterwards, back to the place it was in
   const doMove = () => moveThings({ containers: [k.id], from: k.parent_id }, { leave: true });
   // select mode: tick rows, then move them all together; this page stays in front
@@ -165,8 +181,6 @@ export default function ContainerScreen() {
           {hasLabel ? <ActionTile icon="print-outline" label="Print label" onPress={() => setPrint(true)} /> : null}
           <ActionTile icon="image-outline" label={k.photo ? 'Change photo' : 'Add photo'} onPress={photoMenu} loading={photoBusy} />
         </Row>
-        {/* every photo kept with this container: its history, and where one is added */}
-        <ContentsPhotosRow containerId={k.id} />
 
         {kids.length ? (
           <Section title={`Containers · ${kids.length}`} right={selectLink(kids.map((ch) => ch.id), tickedKids.length)}>
@@ -196,6 +210,9 @@ export default function ContainerScreen() {
           )}
         </Section>
 
+        {/* every photo kept with this container, as a small gallery: its history, for reference */}
+        <ContainerPhotos containerId={k.id} />
+
         {hasLabel ? (
           <Section title="Label">
             <Card style={{ alignItems: 'center', gap: space.sm }}>
@@ -215,7 +232,8 @@ export default function ContainerScreen() {
       </ScrollView>
       {sel.active ? <SelectBar items={tickedItems.length} containers={tickedKids.length} onCancel={sel.stop} onMove={moveTicked} onDelete={deleteTicked} /> : null}
       <PrintSheet visible={print} onClose={() => setPrint(false)} target={{ kind: 'container', id: k.id }} defaultSizeId={k.label_size_id ?? sizeId} />
-      <ItemsFromPhotoSheet containerId={k.id} containerName={k.name} uris={scanUris} onClose={() => { setScanUris(null); void contents.refetch(); }} onSeePhotos={() => { setScanUris(null); void contents.refetch(); router.push({ pathname: '/photos', params: { container: k.id } }); }} />
+      <PhotoBurst visible={shooting} containerName={k.name} reading={reading} onDone={cameraDone} />
+      <ItemsFromPhotoSheet visible={results} reading={reading} containerName={k.name} onClose={closeResults} onMore={morePhotos} onSeePhotos={() => { closeResults(); router.push({ pathname: '/photos', params: { container: k.id } }); }} />
     </Screen>
   );
 }

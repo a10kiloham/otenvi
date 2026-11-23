@@ -3,8 +3,9 @@
  * added only to be kept, and its own photo. They are its history in photos, to look at later, to
  * check the list against, or to have read (again).
  *
- * `ContentsPhotosRow` is the row on every container's page that opens them (`app/photos`): the
- * gallery, where a photo can be added, and from there one photo with the list of what was added from it.
+ * `ContainerPhotos` is the section on every container's page, below its items, that shows them; the
+ * full gallery (`app/photos`) is where a photo is added, and one photo opens with the list of what
+ * was added from it.
  *
  * `AddedFromPhoto` is the other way round, on an item's page: the photo that item was added from.
  *
@@ -13,15 +14,13 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { ScrollView } from 'react-native';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import type { Item } from '@inventory/shared';
 import { absUrl, thumbUrl } from '@/api/client';
 import { imageHeaders } from '@/api/endpoints';
 import { useContentsPhotos } from '@/api/queries';
-import { Cell, Group } from '@/components/ui';
-import { Ionicons } from '@expo/vector-icons';
-import { View } from 'react-native';
-import { photosRowLine, sourcePhotoId } from '@/lib/contents-photo';
+import { Card, Cell, Group, LinkButton, Section, Txt } from '@/components/ui';
+import { photoTileLine, sourcePhotoId } from '@/lib/contents-photo';
 import { space, useTheme } from '@/lib/theme';
 
 /** One photo that can be pinched to zoom: reading a label is what it is kept for, so it is not scaled down first. */
@@ -42,27 +41,39 @@ export function ZoomPhoto({ url, width, height }: { url: string; width: number; 
   );
 }
 
-/** A small square of a kept photo, in front of a row. */
-function Thumb({ url }: { url: string }) {
-  const t = useTheme();
-  return <Image source={{ uri: thumbUrl(url, 160) ?? undefined, headers: imageHeaders() }} style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: t.elevated }} contentFit="cover" cachePolicy="memory-disk" />;
-}
+/** How many photos the section on a container's page shows before "See all". */
+const SHOWN = 6;
+const COLUMNS = 3;
 
-/** On every container's page: one row that opens the photos kept with it (also when there are none yet: that is where one is added). */
-export function ContentsPhotosRow({ containerId }: { containerId: string }) {
-  const t = useTheme();
+/**
+ * On every container's page, below its items: the photos kept with it, newest first, as a small
+ * gallery. A tap opens a photo with what was added from it; "See all" opens the full gallery, where
+ * photos are added, ticked, deleted or read again. Shown also when there are none yet.
+ */
+export function ContainerPhotos({ containerId }: { containerId: string }) {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const t = useTheme();
   const photos = useContentsPhotos(containerId);
   const list = photos.data ?? [];
+  const n = list.length;
+  const tile = Math.floor((width - space.lg * 2 - space.sm * (COLUMNS - 1)) / COLUMNS);
+  const all = () => router.push({ pathname: '/photos', params: { container: containerId } });
   return (
-    <Group style={{ marginTop: space.sm }}>
-      <Cell
-        title="Photos"
-        subtitle={photos.data ? photosRowLine(list) : photos.isLoading ? 'Loading…' : 'Shown when connected to the server'}
-        left={list.length ? <Thumb url={list[0]!.url} /> : <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: t.elevated, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="images-outline" size={20} color={t.muted} /></View>}
-        onPress={() => router.push({ pathname: '/photos', params: { container: containerId } })}
-      />
-    </Group>
+    <Section title={n ? `Photos · ${n}` : 'Photos'} right={<LinkButton title={n > SHOWN ? `See all ${n}` : n ? 'See all' : 'Add'} onPress={all} />}>
+      {n ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+          {list.slice(0, SHOWN).map((ph) => (
+            <Pressable key={ph.id} onPress={() => router.push({ pathname: '/photos/[id]', params: { id: ph.id } })} accessibilityRole="imagebutton" accessibilityLabel={`Photo, ${photoTileLine(ph)}`} style={({ pressed }) => ({ width: tile, opacity: pressed ? 0.7 : 1 })}>
+              <Image source={{ uri: thumbUrl(ph.url, 360) ?? undefined, headers: imageHeaders() }} style={{ width: tile, height: tile, borderRadius: 10, backgroundColor: t.elevated }} contentFit="cover" cachePolicy="memory-disk" />
+              <Txt muted size={11} numberOfLines={1} style={{ marginTop: 4 }}>{photoTileLine(ph)}</Txt>
+            </Pressable>
+          ))}
+        </View>
+      ) : (
+        <Card><Txt muted size={14} style={{ textAlign: 'center', paddingVertical: space.sm }}>{photos.data ? 'No photos yet. Every photo used for "Items from photo" is kept here.' : photos.isLoading ? 'Loading…' : 'Shown when connected to the server.'}</Txt></Card>
+      )}
+    </Section>
   );
 }
 
