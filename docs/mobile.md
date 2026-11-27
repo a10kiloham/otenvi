@@ -38,8 +38,10 @@ The app needs the server. Point it at your LAN server (dev server runs on port 4
 2. **Expo Go** works for everything except the camera torch on some devices; prefer a **development build**:
    `eas build --platform ios --profile development` once, install it from the EAS link, then `pnpm start` and open the
    app — it connects to Metro.
-3. In the app: Settings → Server → `http://192.168.x.y:4949` → *Save & test* (hits `GET /api/health`). The URL is
-   kept in the iOS keychain. Leave the key field empty unless the Caddy proxy requires an `X-Inventory-Key` header.
+3. A fresh install opens on "Connect to your server" (`components/Setup.tsx`): enter `http://192.168.x.y:4949` and
+   *Connect* (hits `GET /api/health`); the app proper appears once a server has answered. No address is built in.
+   The address is kept in the iOS keychain and can be changed in Settings → Server. Leave "Access key" empty unless
+   the proxy in front of the server asks for an `X-Inventory-Key` header (`docs/reverse-proxy.md`).
 4. Dark mode follows the system.
 
 ## Go-live with EAS (the usual recipe)

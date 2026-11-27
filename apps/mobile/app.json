@@ -90,7 +90,6 @@
       "typedRoutes": true
     },
     "extra": {
-      "defaultServerUrl": "https://otenvi.example.com",
       "router": {
         "asyncRoutes": {
           "web": true

@@ -16,6 +16,11 @@ function addresses(): Addresses {
   return { home: s.serverUrl, tailscale: s.tailscaleUrl };
 }
 
+/** Whether the app has been told where its server is (a fresh install has not: `components/Setup.tsx`). */
+export function hasServer(): boolean {
+  return allAddresses(addresses()).length > 0;
+}
+
 /** Whether there is a second address to fall back on. */
 function hasTailscale(): boolean {
   return allAddresses(addresses()).length > 1;
@@ -150,6 +155,8 @@ async function attempt<T>(base: string, path: string, opts: RequestOptions): Pro
 
 export async function api<T = unknown>(path: string, opts: RequestOptions = {}): Promise<T> {
   const order = addressOrder(addresses(), settingsStore.get().addressInUse);
+  // no server named yet: nothing was tried, so this says nothing about the connection
+  if (!order.length) throw new ApiError(0, 'no_server', 'No server has been set up yet');
   const failures: ConnectionProblem[] = [];
   let first: ApiError | null = null; // how it went at the address in use: that is the failure to report
   for (let i = 0; i < order.length; i++) {

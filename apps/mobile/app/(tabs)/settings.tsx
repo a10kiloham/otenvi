@@ -19,7 +19,7 @@ import { space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { clearOfflineCopy, refreshOfflineCopy } from '@/store/offline';
 import { checkNow, useReconnect } from '@/store/reconnect';
-import { DEFAULT_SERVER_URL, DEFAULT_TAILSCALE_URL, normaliseServerUrl, updateSettings, useSettings } from '@/store/settings';
+import { normaliseServerUrl, updateSettings, useSettings } from '@/store/settings';
 import { syncFromServer } from '@/store/sync';
 
 export default function SettingsScreen() {
@@ -58,7 +58,8 @@ export default function SettingsScreen() {
   // Save both addresses, then ask each one whether the server is there and use the first that answers.
   const applyServer = async () => {
     const u = normaliseServerUrl(url);
-    const ts = normaliseServerUrl(tsUrl, '');
+    if (!u) return toast('Enter the address of your server', { kind: 'error' });
+    const ts = normaliseServerUrl(tsUrl);
     setUrl(u);
     setTsUrl(ts);
     const otherServer = u !== s.serverUrl;
@@ -125,14 +126,11 @@ export default function SettingsScreen() {
         <Section title="Server">
           <Card style={{ gap: space.sm }}>
             <Txt size={13} weight="600" muted>Home address</Txt>
-            <Input value={url} onChangeText={setUrl} placeholder={DEFAULT_SERVER_URL} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+            <Input value={url} onChangeText={setUrl} placeholder="inventory.example.com" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
             <Txt size={13} weight="600" muted>Tailscale address (for when you are out)</Txt>
             <Input value={tsUrl} onChangeText={setTsUrl} placeholder="None" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
-            <Input value={key} onChangeText={setKey} placeholder="X-Inventory-Key (optional, set by the proxy)" autoCapitalize="none" autoCorrect={false} secureTextEntry />
-            <Row>
-              <Button title="Save & test" icon="pulse-outline" variant="primary" loading={testing} onPress={applyServer} style={{ flex: 1 }} />
-              <Button title="Use default" onPress={() => { setUrl(DEFAULT_SERVER_URL); setTsUrl(DEFAULT_TAILSCALE_URL); }} />
-            </Row>
+            <Input value={key} onChangeText={setKey} placeholder="Access key (only if your proxy asks for one)" autoCapitalize="none" autoCorrect={false} secureTextEntry />
+            <Button title="Save & test" icon="pulse-outline" variant="primary" loading={testing} onPress={applyServer} />
             {(health ?? []).map((h) => <Txt key={h.text} size={13} color={h.ok ? t.success : t.danger}>{h.text}</Txt>)}
             <Txt muted size={12}>
               {inUse && !offline ? `Connected through the ${inUse === 'home' ? 'home' : 'Tailscale'} address. ` : ''}The app uses whichever address answers and changes over by itself. Away from home, switch Tailscale on.

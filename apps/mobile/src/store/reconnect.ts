@@ -9,7 +9,7 @@
  */
 import type { QueryClient } from '@tanstack/react-query';
 import { AppState } from 'react-native';
-import { baseUrl, lookForServer, markUnreachable, onServerWrite } from '@/api/client';
+import { baseUrl, hasServer, lookForServer, markUnreachable, onServerWrite } from '@/api/client';
 import { onConnectionChange, type ConnectionProblem } from '@/lib/connection';
 import { networkKind, onNetworkChange } from '@/lib/network-type';
 import { nextCheckDelay, type NetworkKind } from '@/lib/reconnect';
@@ -80,6 +80,7 @@ async function plan(): Promise<void> {
  * "not connected" and is tried once more.
  */
 async function check(patient = false): Promise<boolean> {
+  if (!hasServer()) return false; // a fresh install: there is nothing to look for yet
   clear();
   reconnectStore.set({ checking: true, nextCheckAt: null });
   let r = await lookForServer();

@@ -6,14 +6,17 @@ import type { AiProviderId } from '@inventory/shared';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
+import { addressKept } from '@/lib/address-kept';
 import { createStore, useStore } from '@/lib/store';
 
-export const DEFAULT_SERVER_URL: string = (Constants.expoConfig?.extra?.defaultServerUrl as string | undefined) ?? 'https://otenvi.example.com';
-/** The same server reached over Tailscale: used by itself whenever the home address does not get through. */
-export const DEFAULT_TAILSCALE_URL: string = (Constants.expoConfig?.extra?.defaultTailscaleUrl as string | undefined) ?? 'https://host.example-tailnet.ts.net:4949';
+/**
+ * Where the guide to setting up a server is, shown on the first page of a fresh install
+ * (`components/Setup.tsx`). Empty until the guide is somewhere public.
+ */
+export const SETUP_GUIDE_URL: string = (Constants.expoConfig?.extra?.setupGuideUrl as string | undefined) ?? '';
 
 export interface Settings {
-  /** the home address of the server */
+  /** the home address of the server ('' = none yet: the app shows the set-up page) */
   serverUrl: string;
   /** its address over Tailscale ('' = none); see `lib/server-address.ts` */
   tailscaleUrl: string;
@@ -60,8 +63,8 @@ const SECURE_KEYS: Array<keyof Settings> = ['serverUrl', 'apiKey'];
 const ASYNC_KEY = 'inventory.settings.v1';
 
 export const settingsStore = createStore<Settings>({
-  serverUrl: DEFAULT_SERVER_URL,
-  tailscaleUrl: DEFAULT_TAILSCALE_URL,
+  serverUrl: '',
+  tailscaleUrl: '',
   addressInUse: null,
   apiKey: '',
   defaultPrinterId: null,
@@ -95,7 +98,18 @@ export async function loadSettings(): Promise<void> {
   } catch {
     /* ignore corrupt settings */
   }
+  // The app once came with its maker's server built in and stored the address only when it was
+  // changed. An install from then knows its server from what it kept about it; it is stored now.
+  let found: string | null = null;
+  if (!patch.serverUrl) {
+    found = addressKept(patch);
+    if (found) {
+      patch.serverUrl = found;
+      if (patch.tailscaleUrl === found) patch.tailscaleUrl = '';
+    }
+  }
   settingsStore.set({ ...patch, loaded: true });
+  if (found) await updateSettings({ serverUrl: found });
 }
 
 export async function updateSettings(patch: Partial<Settings>): Promise<void> {
@@ -120,10 +134,10 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
   }
 }
 
-/** A typed address made whole; an empty one becomes `whenEmpty` (the home address has a default, the Tailscale one may be left out). */
-export function normaliseServerUrl(input: string, whenEmpty: string = DEFAULT_SERVER_URL): string {
+/** A typed address made whole; an empty one stays empty. */
+export function normaliseServerUrl(input: string): string {
   let u = input.trim();
-  if (!u) return whenEmpty;
+  if (!u) return '';
   if (!/^https?:\/\//i.test(u)) u = (/^(localhost|\d+\.\d+\.\d+\.\d+)(:\d+)?$/.test(u) ? 'http://' : 'https://') + u;
   return u.replace(/\/+$/, '');
 }
