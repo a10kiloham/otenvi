@@ -87,7 +87,7 @@ function FieldRow({ f, value, onSet, maxChips, autoFocus }: { f: FormField; valu
           {hasValue ? <IconButton name="close-circle" size={16} color={t.muted} onPress={() => { onSet(undefined); setText(''); }} style={{ padding: 2 }} /> : null}
         </Row>
       </Row>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingRight: 8 }}>
+      <ScrollView horizontal bounces={false} alwaysBounceVertical={false} overScrollMode="never" directionalLockEnabled showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingRight: 8 }}>
         {hasValue && !selectedShown ? <Chip small selected label={fmtParam(f.key, value, f)} onPress={() => setEditing(true)} /> : null}
         {shown.map((v) => (
           <Chip key={v} small selected={sameValue(v, value)} label={fmtParam(f.key, v, f)} onPress={() => { onSet(coerce(f, v)); setText(v); haptic.select(); }} />
@@ -194,14 +194,14 @@ export function AddFieldSheet({ visible, onClose, onAdd, existing }: { visible: 
     <BottomSheet visible={visible} onClose={onClose} title="Add field">
       <View style={{ paddingHorizontal: space.lg, gap: space.sm }}>
         <Input value={key} onChangeText={setKey} placeholder="Field name (e.g. voltage, colour, standard)" autoFocus autoCapitalize="none" autoCorrect={false} />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
+        <ScrollView horizontal bounces={false} alwaysBounceVertical={false} overScrollMode="never" directionalLockEnabled showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
           {matches.map((f) => (
             <Chip key={f.key} small selected={f.key === norm} label={`${f.label} · ${f.use_count}`} onPress={() => setKey(f.key)} />
           ))}
         </ScrollView>
         <Input value={value} onChangeText={setValue} placeholder={chosen?.unit ? `Value (${chosen.unit})` : 'Value'} autoCapitalize="none" autoCorrect={false} onSubmitEditing={submit} returnKeyType="done" />
         {valueSuggestions.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
+          <ScrollView horizontal bounces={false} alwaysBounceVertical={false} overScrollMode="never" directionalLockEnabled showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
             {valueSuggestions.map((v) => (
               <Chip key={v.value} small selected={v.value === value} label={v.value} onPress={() => setValue(v.value)} />
             ))}

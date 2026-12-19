@@ -1,10 +1,23 @@
-.group { margin-bottom: 14px; }
-.groupHead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; background: var(--bg-sunken); border-radius: var(--radius) var(--radius) 0 0; }
-.catHead { padding: 4px 10px; font-size: 12px; color: var(--fg-muted); background: var(--bg-elev); border-top: 1px solid var(--border); }
-.row { display: grid; grid-template-columns: 24px 72px 1fr auto; gap: 10px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--border); }
+.bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 12px; }
+.find { flex: 1 1 220px; max-width: 360px; }
+/* not `pad0`: that clips, and the bar with the print button has to stay in view while the list scrolls */
+.list { padding: 0; }
+.actions { position: sticky; top: var(--nav-h); z-index: 2; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; background: var(--bg-sunken); border-radius: var(--radius) var(--radius) 0 0; }
+.plan { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 6px 10px; font-size: 12px; color: var(--fg-muted); border-top: 1px solid var(--border); }
+.row { display: grid; grid-template-columns: 20px 44px minmax(0, 1fr) 110px 150px; gap: 10px; align-items: center; padding: 5px 10px; border-top: 1px solid var(--border); cursor: pointer; }
 .row:hover { background: var(--bg-sunken); }
-.mini { width: 72px; height: 48px; object-fit: contain; background: #fff; border: 1px solid var(--border); border-radius: 3px; }
-.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.gItem img { width: 100%; background: #fff; border: 1px solid var(--border); border-radius: 4px; }
+.row.on { background: var(--accent-soft); }
+.mini { width: 44px; height: 44px; object-fit: contain; background: #fff; border: 1px solid var(--border); border-radius: 3px; }
+.narrow { display: none; }
+@media (max-width: 760px) {
+  .row { grid-template-columns: 20px 44px minmax(0, 1fr); }
+  .wide { display: none; }
+  .actions { gap: 6px 10px; }
+  .actions select { max-width: 132px; }
+  .narrow { display: inline; }
+}
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; align-items: start; }
+.gItem { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.gItem img { width: 100%; height: 260px; object-fit: contain; background: #fff; border: 1px solid var(--border); border-radius: 4px; }
 .progress { height: 8px; background: var(--bg-sunken); border-radius: 4px; overflow: hidden; }
 .progress > div { height: 100%; background: var(--accent); transition: width 0.2s; }

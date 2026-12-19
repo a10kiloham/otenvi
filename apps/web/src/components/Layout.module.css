@@ -5,7 +5,7 @@
 }
 .brand { font-weight: 700; margin-right: 12px; color: var(--fg); display: inline-flex; align-items: center; gap: 8px; }
 .brand:hover { text-decoration: none; }
-.links { display: flex; gap: 2px; overflow-x: auto; flex: 1; scrollbar-width: none; }
+.links { display: flex; gap: 2px; overflow-x: auto; overflow-y: hidden; overscroll-behavior: none; touch-action: pan-x; flex: 1; scrollbar-width: none; }
 .links::-webkit-scrollbar { display: none; }
 .link { padding: 5px 10px; border-radius: var(--radius-sm); color: var(--fg-muted); white-space: nowrap; }
 .link:hover { background: var(--bg-sunken); text-decoration: none; color: var(--fg); }

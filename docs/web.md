@@ -56,10 +56,10 @@ apps/web/
 | `/items/:id` | Item editor: image, name/auto-name, category, params, other fields, qty, location, suppliers, label preview + print |
 | `/containers`, `/containers/:id` | Tree (DnD move with undo) + contents (child containers, sortable items grid, subtree toggle), create/edit/move/delete, label preview |
 | `/lookup` | Supplier lookup over SSE (`/api/lookup/stream`), health strip, "Add to inventory"; photo identify (`/api/identify`) |
-| `/labels` | Print queue grouped by size/category, bulk print with SSE progress, .zpl/.csv export, jobs log, design/pictogram gallery |
+| `/labels` | Print labels: every container that takes a label, to tick and print together (each at its own size, or all at one size; one run per size, SSE progress), .zpl/.csv export, jobs log, gallery of what each offered size prints |
 | `/taxonomy` | Category tree editor (re-parent by drag, merge-delete, schema editor) and Fields registry with "adopt into category" |
 | `/import` | CSV → column mapping (auto-map, params, skip) → dry run → import; export CSV/JSON |
-| `/settings/:tab` | Printers, Label sizes, API keys, Suppliers, AI (spend), Labels, General |
+| `/settings/:tab` | Printers, Labels (label sizes, what is printed, previews), API keys, Suppliers, AI (spend), General (public URL, backups). `/settings/sizes` opens Labels. |
 | `/q/:code` | client-side resolver fallback for QR links |
 
 ## Conventions

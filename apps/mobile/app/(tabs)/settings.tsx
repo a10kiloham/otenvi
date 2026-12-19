@@ -145,23 +145,24 @@ export default function SettingsScreen() {
         <Section title="Printing">
           <Card style={{ gap: space.md }}>
             <View>
-              <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Default printer</Txt>
+              <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Printer</Txt>
               <Row style={{ flexWrap: 'wrap' }}>
-                <Chip small label="Server default" selected={s.defaultPrinterId === null} onPress={() => updateSettings({ defaultPrinterId: null })} />
+                <Chip small label="Automatic" selected={s.defaultPrinterId === null} onPress={() => updateSettings({ defaultPrinterId: null })} />
                 {(printers.data ?? []).map((p) => (
                   <Chip key={p.id} small label={p.name} selected={s.defaultPrinterId === p.id} onPress={() => updateSettings({ defaultPrinterId: p.id })} />
                 ))}
               </Row>
+              <Txt muted size={12} style={{ marginTop: 6 }}>Automatic sends each label to the printer that has its roll loaded.</Txt>
               {printers.error ? <Txt size={12} color={t.danger}>{errorMessage(printers.error)}</Txt> : null}
             </View>
             <View>
-              <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Printer per media</Txt>
-              <Txt muted size={12} style={{ marginBottom: 6 }}>Labels go on containers: 4x6 (portrait or landscape, same roll) and 3x3 (whole, or a quarter cut out by hand). "auto" lets the server pick the printer whose loaded media matches.</Txt>
+              <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>A fixed printer for one roll</Txt>
+              <Txt muted size={12} style={{ marginBottom: 6 }}>Only if labels on one roll must always go to the same printer.</Txt>
               {mediaRows.map((sz) => (
                 <Row key={sz.id} style={{ marginBottom: 6 }}>
                   <Txt size={13} style={{ width: 56 }}>{sz.name.replace(/ landscape$/, '')}</Txt>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                    <Chip small label="auto" selected={!s.printerBySize[sz.id]} onPress={() => setPrinterForMedia(sz, null)} />
+                  <ScrollView horizontal bounces={false} alwaysBounceVertical={false} overScrollMode="never" directionalLockEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    <Chip small label="Not fixed" selected={!s.printerBySize[sz.id]} onPress={() => setPrinterForMedia(sz, null)} />
                     {(printers.data ?? []).map((p) => (
                       <Chip key={p.id} small label={p.name.replace(/\s*\(.*\)$/, '')} selected={s.printerBySize[sz.id] === p.id} onPress={() => setPrinterForMedia(sz, p.id)} />
                     ))}
@@ -171,20 +172,20 @@ export default function SettingsScreen() {
             </View>
             {itemLabels ? (
               <View>
-                <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Item label size {serverDefaultSize ? `(server default ${serverDefaultSize.replace('ls_', '')})` : ''}</Txt>
+                <Txt size={13} weight="600" muted style={{ marginBottom: 6 }}>Size of an item label</Txt>
                 <Row style={{ flexWrap: 'wrap' }}>
-                  <Chip small label="Follow server" selected={s.itemLabelSizeId === null} onPress={() => updateSettings({ itemLabelSizeId: null })} />
+                  <Chip small label={serverDefaultSize ? `As on the server (${serverDefaultSize.replace('ls_', '')})` : 'As on the server'} selected={s.itemLabelSizeId === null} onPress={() => updateSettings({ itemLabelSizeId: null })} />
                   {(sizes.data ?? []).filter((z) => z.variant === 'item' || z.variant === 'compartment').map((z) => (
                     <Chip key={z.id} small label={z.name} selected={s.itemLabelSizeId === z.id} onPress={() => updateSettings({ itemLabelSizeId: z.id })} />
                   ))}
                 </Row>
               </View>
             ) : (
-              <Txt muted size={12}>Item labels are off (server setting "Offer item labels"); only containers get labels.</Txt>
+              <Txt muted size={12}>Only containers get labels. Labels for single items are switched on in the server's settings, under Labels.</Txt>
             )}
             {itemLabels ? (
               <Row style={{ justifyContent: 'space-between' }}>
-                <Txt>Auto-print label on save</Txt>
+                <Txt>Print a label when an item is saved</Txt>
                 <Switch value={s.autoPrintOnSave} onValueChange={(v) => updateSettings({ autoPrintOnSave: v })} trackColor={{ true: t.accent }} />
               </Row>
             ) : null}

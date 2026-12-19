@@ -122,7 +122,7 @@ export default function FindScreen() {
         </Row>
         <OfflineNote />
         {facets.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
+          <ScrollView horizontal bounces={false} alwaysBounceVertical={false} overScrollMode="never" directionalLockEnabled showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
             {facet ? <Chip small selected label={`${facet.value} ✕`} onPress={() => setFacet(null)} /> : null}
             {facets.flatMap((f) => f.values.slice(0, 6).map((v) => ({ key: f.key, ...v }))).filter((v) => !facet || facet.value !== v.value).slice(0, 14).map((v) => (
               <Chip key={`${v.key}:${v.value}`} small label={`${v.value} · ${v.count}`} onPress={() => setFacet({ key: v.key, value: v.value })} />

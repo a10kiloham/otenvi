@@ -4,3 +4,7 @@
 .status { font-size: 12.5px; color: var(--fg-muted); }
 .spend { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .spend b { display: block; font-size: 20px; }
+.help { margin: 0; font-size: 12.5px; color: var(--fg-muted); max-width: 70ch; }
+.switch { display: flex; flex-direction: column; gap: 3px; }
+.switch .help { padding-left: 22px; }
+.under { margin: 8px 0 0 22px; }

@@ -4,8 +4,9 @@
  */
 import { z } from 'zod';
 import type { FastifyReply } from 'fastify';
-import { compose, designs, pictogramCatalog, renderSvg, lintZpl } from '@inventory/zpl';
+import { buildLabel, chooseDesign, compose, designs, emptyFields, pictogramCatalog, renderSvg, lintZpl } from '@inventory/zpl';
 import type { Primitive } from '@inventory/zpl';
+import type { LabelFields, LabelSize } from '@inventory/shared';
 import type { Plugin } from './_util.js';
 import { p, q } from './_util.js';
 import { all } from '../db/index.js';
@@ -30,6 +31,23 @@ function sendMismatch(reply: FastifyReply, e: MediaMismatchError) {
   return reply.status(409).send({ error: e.message, code: 'media_mismatch', printer: e.printer, loaded: e.loaded, requested: e.requested });
 }
 
+/** Made-up label contents for the gallery, so a design can be shown without picking a real container. */
+function sampleFields(kind: 'item' | 'container'): LabelFields {
+  if (kind === 'item') return { ...emptyFields('item'), short_code: 'I-7KD3M', qr_url: 'https://example.com/q/7KD3M', name: 'Resistor 10 kΩ 1% 0603', primary_value: '10 kΩ', line2: '100 mW · 1% · 0603', line3: 'thick film', category_code: 'RES', category_name: 'Resistors', package: '0603', qty: '×50', printed_date: '2026-01-01' };
+  return {
+    ...emptyFields('container'), short_code: 'K-B012', qr_url: 'https://example.com/q/B012', name: 'SMD passives', container_kind: 'box', zone_code: 'B12', parent_path: 'Workshop > Shelf 1', printed_date: '2026-01-01',
+    zone_cells: [{ label: 'shelf', code: 'S1' }, { label: 'box', code: 'B12' }],
+    contents: [{ text: 'Resistors 0603/0805', qty: '12' }, { text: 'Capacitors 0603', qty: '7' }, { text: 'Ferrite beads 0805', qty: '3' }, { text: 'Schottky diodes SOD-123', qty: '2' }, { text: 'LDO regulators SOT-223', qty: '2' }],
+  };
+}
+const sizeLike = (s: LabelSize) => ({ w: s.width_dots, h: s.height_dots, variant: s.variant, orientation: s.orientation ?? 'portrait' } as const);
+/** Which kind of thing a size is meant for, and the design it gets. */
+function designForSize(s: LabelSize): { kind: 'item' | 'container'; design: string } {
+  const kind = s.variant === 'item' || s.variant === 'compartment' ? 'item' : 'container';
+  const landscape = s.orientation === 'landscape';
+  return { kind, design: chooseDesign({ w: landscape ? s.height_dots : s.width_dots, h: landscape ? s.width_dots : s.height_dots, variant: s.variant, orientation: s.orientation ?? 'portrait' }, kind).id };
+}
+
 export const labelRoutes: Plugin = async (app, { ctx }) => {
   const db = ctx.db;
 
@@ -37,10 +55,23 @@ export const labelRoutes: Plugin = async (app, { ctx }) => {
   app.get('/api/labels/designs', async () => ({
     designs: Object.values(designs).map((d) => ({ id: d.id, kind: d.kind, label: d.label, nominal: d.nominal })),
     sizes: listLabelSizes(db, { offered: true }),
+    // the design each offered size prints with, for the gallery
+    samples: listLabelSizes(db, { offered: true }).map((s) => ({ size_id: s.id, ...designForSize(s) })),
     item_labels_enabled: itemLabelsEnabled(ctx),
     pictograms: pictogramCatalog,
     styles: ['solid', 'double-rule', 'outline', 'black-corner'],
   }));
+
+  /** A design drawn with made-up contents: `?size=` a label size id (required). */
+  app.get('/api/labels/designs/:design.svg', async (req, reply) => {
+    const d = designs[p(req, 'design')];
+    if (!d) throw notFound('No such label design');
+    const s = getLabelSize(db, q(req).size ?? '');
+    if (!s) throw badRequest('size is required: a label size id');
+    const b = buildLabel(sampleFields(d.kind), sizeLike(s), { design: d.id, validate: false });
+    reply.type('image/svg+xml').header('cache-control', 'no-store');
+    return renderSvg(b.primitives, b.size, {});
+  });
 
   app.get('/api/labels/gallery.svg', async (req, reply) => {
     const { pictogram, params, size, rev } = q(req);
@@ -149,7 +180,8 @@ export const labelRoutes: Plugin = async (app, { ctx }) => {
 
   // Items are queued only when `item_labels_enabled` is on (or `?items=1` asks for them): labels go on containers.
   app.get('/api/print/queue', async (req) => {
-    const { category, container, created_after, items: itemsParam } = q(req);
+    const { category, container, created_after, items: itemsParam, all: allParam } = q(req);
+    const everyContainer = allParam === '1' || allParam === 'true'; // also the containers whose label has been printed
     const wantItems = itemsParam === '1' || itemsParam === 'true' || (itemsParam === undefined && itemLabelsEnabled(ctx));
     const where: string[] = ['i.label_printed_at IS NULL', "i.status != 'archived'"];
     const args: unknown[] = [];
@@ -158,11 +190,12 @@ export const labelRoutes: Plugin = async (app, { ctx }) => {
     if (container) { cids = containerSubtreeIds(db, container); where.push(`i.container_id IN (${cids.map(() => '?').join(',')})`); args.push(...cids); }
     if (created_after) { where.push('i.created_at >= ?'); args.push(created_after); }
     const items = wantItems ? all<any>(db, `SELECT i.id, i.short_code, i.name, i.primary_value, i.category_id, c.code AS category_code, c.path AS category_path, i.container_id, co.path AS container_path, i.created_at FROM items i LEFT JOIN categories c ON c.id = i.category_id LEFT JOIN containers co ON co.id = i.container_id WHERE ${where.join(' AND ')} ORDER BY c.path, i.created_at`, ...args) : [];
-    const cwhere: string[] = ['label_printed_at IS NULL', 'kind NOT IN (SELECT id FROM container_kinds WHERE has_label = 0)']; // places get no label
+    const cwhere: string[] = ['kind NOT IN (SELECT id FROM container_kinds WHERE has_label = 0)']; // places get no label
+    if (!everyContainer) cwhere.push('label_printed_at IS NULL');
     const cargs: unknown[] = [];
     if (cids) { cwhere.push(`id IN (${cids.map(() => '?').join(',')})`); cargs.push(...cids); }
     if (created_after) { cwhere.push('created_at >= ?'); cargs.push(created_after); }
-    const containers = category ? [] : all<any>(db, `SELECT id, short_code, name, kind, kind AS container_kind, path, path AS container_path, zone_code, label_size_id, created_at FROM containers WHERE ${cwhere.join(' AND ')} ORDER BY depth, path`, ...cargs);
+    const containers = category ? [] : all<any>(db, `SELECT id, short_code, name, kind, kind AS container_kind, path, path AS container_path, zone_code, label_size_id, label_printed_at, created_at FROM containers WHERE ${cwhere.join(' AND ')} ORDER BY depth, path`, ...cargs);
     const groups = new Map<string, { size: any; items: any[]; containers: any[] }>();
     const grp = (sizeId: string) => { let g = groups.get(sizeId); if (!g) { g = { size: getLabelSize(db, sizeId), items: [], containers: [] }; groups.set(sizeId, g); } return g; };
     for (const it of items) grp(resolveSize(ctx, 'item', it.id).id).items.push(it);

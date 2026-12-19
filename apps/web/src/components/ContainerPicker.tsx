@@ -29,14 +29,14 @@ export function ContainerPickerModal({ title = 'Choose a container', onPick, onC
 }
 
 /** Inline select of all containers (indented by depth) — handy in forms. */
-export function ContainerSelect({ value, onChange, allowNone = true, excludeIds, id, style }: {
-  value: string | null | undefined; onChange: (id: string | null) => void; allowNone?: boolean; excludeIds?: Set<string>; id?: string; style?: React.CSSProperties;
+export function ContainerSelect({ value, onChange, allowNone = true, noneLabel = '— none —', excludeIds, id, style }: {
+  value: string | null | undefined; onChange: (id: string | null) => void; allowNone?: boolean; /** wording of the empty choice */ noneLabel?: string; excludeIds?: Set<string>; id?: string; style?: React.CSSProperties;
 }) {
   const tree = useContainerTree();
   const flat = tree.data ? flattenTree(tree.data) : [];
   return (
     <select id={id} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} style={style}>
-      {allowNone && <option value="">— none —</option>}
+      {allowNone && <option value="">{noneLabel}</option>}
       {flat.filter((n) => !excludeIds?.has(n.id)).map((n) => (
         <option key={n.id} value={n.id}>{'  '.repeat(n.depth)}{kindIcon(n.kind)} {n.name} ({n.short_code})</option>
       ))}

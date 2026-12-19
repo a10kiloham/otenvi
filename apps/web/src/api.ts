@@ -165,7 +165,7 @@ export const api = {
   labelFields: (kind: 'item' | 'container', id: string, size?: string | null) => get<LabelFields>(`/api/labels/${kind}/${id}/fields${qs({ size })}`),
   print: (body: PrintRequest) => post<PrintResponse>('/api/print', body),
   printRaw: (zpl: string, printer_id: string) => post<PrintResponse>('/api/print/raw', { zpl, printer_id }),
-  printQueue: async (p: { category?: string; container?: string; created_after?: string; items?: string } = {}): Promise<QueueResponse> => {
+  printQueue: async (p: { category?: string; container?: string; created_after?: string; items?: string; all?: string } = {}): Promise<QueueResponse> => {
     // server shape: { groups: [{ size, items[], containers[] }], total_items, total_containers }
     const raw = await get<any>(`/api/print/queue${qs(p)}`);
     const groups = (raw.groups ?? []).map((g: any) => ({
@@ -173,7 +173,8 @@ export const api = {
       size: g.size,
       entries: [
         ...(g.items ?? g.entries ?? []).map((e: any) => ({ kind: e.kind ?? 'item', ...e, size_id: g.size?.id ?? g.size_id ?? e.size_id })),
-        ...(g.containers ?? []).map((e: any) => ({ kind: 'container', ...e, size_id: g.size?.id ?? g.size_id ?? e.label_size_id })),
+        // a container row carries its own `kind` (box, shelf, …): it must not replace 'container'
+        ...(g.containers ?? []).map((e: any) => ({ ...e, kind: 'container', container_kind: e.container_kind ?? e.kind, size_id: g.size?.id ?? g.size_id ?? e.label_size_id })),
       ],
     }));
     return { items: raw.items ?? [], containers: raw.containers ?? [], groups, note: raw.note, item_labels_enabled: raw.item_labels_enabled };
@@ -183,8 +184,8 @@ export const api = {
     `/api/print/stream${qs({ targets: targets.map((t) => `${t.kind}:${t.id}`).join(','), printer_id, size_id, copies })}`,
   exportZplUrl: (targets: Array<{ kind: string; id: string }>, size?: string) => `/api/labels/export.zpl${qs({ ids: targets.map((t) => `${t.kind}:${t.id}`).join(','), size })}`,
   exportCsvUrl: (targets: Array<{ kind: string; id: string }>) => `/api/labels/export.csv${qs({ ids: targets.map((t) => `${t.kind}:${t.id}`).join(',') })}`,
-  labelDesigns: () => get<LabelDesign[] | { designs: LabelDesign[]; sizes?: LabelSize[]; fixtures?: string[] }>('/api/labels/designs'),
-  designPreviewUrl: (design: string, size: string, fixture?: string) => `/api/labels/designs/${encodeURIComponent(design)}.svg${qs({ size, fixture })}`,
+  labelDesigns: () => get<{ designs: LabelDesign[]; sizes?: LabelSize[]; samples?: Array<{ size_id: string; kind: 'item' | 'container'; design: string }> }>('/api/labels/designs'),
+  designPreviewUrl: (design: string, size: string) => `/api/labels/designs/${encodeURIComponent(design)}.svg${qs({ size })}`,
   galleryUrl: (pictogram?: string) => `/api/labels/gallery.svg${qs({ pictogram })}`,
   testSheetUrl: (size?: string) => `/api/labels/test-sheet.zpl${qs({ size })}`,
 

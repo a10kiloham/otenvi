@@ -56,7 +56,7 @@ export function LabelPreview({ kind, id, defaultSizeId, version, compact }: Labe
           <option value="">Default size{defaultSizeId ? ` (${sizeName(allSizes.data ?? sizes.data, defaultSizeId)})` : ''}</option>
           {relevantSizes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
-        <div className="tabs" style={{ margin: 0, borderBottom: 0 }}>
+        <div className="tabs" style={{ margin: 0, boxShadow: 'none' }}>
           <button className={mode === 'svg' ? 'active' : ''} onClick={() => setMode('svg')} title="Local vector renderer">SVG</button>
           <button className={mode === 'png' ? 'active' : ''} onClick={() => setMode('png')} title="Labelary (actual printer rendering)">PNG</button>
         </div>

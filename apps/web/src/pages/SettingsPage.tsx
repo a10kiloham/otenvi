@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AiModelInfo, AiProviderId, LabelSize, Printer, SupplierStatus } from '@inventory/shared';
 import { AI_PROVIDERS, AI_PROVIDER_LABEL } from '@inventory/shared';
 import { api, errorMessage, notAvailable } from '../api';
-import { useAllLabelSizes, useItemLabelsEnabled, usePrinters, useSettings } from '../lib/queries';
+import { useAllLabelSizes, usePrinters, useSettings } from '../lib/queries';
 import { useToast } from '../lib/toast';
 import { fmtAgo, fmtDate, fmtUsd } from '../lib/format';
 import type { SettingRow } from '../types';
@@ -12,19 +12,18 @@ import { Confirm, ErrorBox, Modal, Spinner } from '../components/Basics';
 import { sizeName } from '../components/PrintDialog';
 import s from './SettingsPage.module.css';
 
-const TABS = [['printers', 'Printers'], ['sizes', 'Label sizes'], ['keys', 'API keys'], ['suppliers', 'Suppliers'], ['ai', 'AI'], ['labels', 'Labels'], ['general', 'General']] as const;
+const TABS = [['printers', 'Printers'], ['labels', 'Labels'], ['keys', 'API keys'], ['suppliers', 'Suppliers'], ['ai', 'AI'], ['general', 'General']] as const;
 type Tab = (typeof TABS)[number][0];
 
 export default function SettingsPage() {
   const { tab = 'printers' } = useParams();
   const nav = useNavigate();
-  const t = (TABS.some(([k]) => k === tab) ? tab : 'printers') as Tab;
+  const t = (tab === 'sizes' ? 'labels' : TABS.some(([k]) => k === tab) ? tab : 'printers') as Tab; // label sizes used to have a tab of their own
   return (
     <div className="page">
       <div className="page-head"><h1>Settings</h1><span className="small muted">There is no app login: this page is only as protected as your reverse proxy (Caddy) makes it.</span></div>
       <div className="tabs" role="tablist">{TABS.map(([k, label]) => <button key={k} role="tab" aria-selected={t === k} className={t === k ? 'active' : ''} onClick={() => nav(`/settings/${k}`)}>{label}</button>)}</div>
       {t === 'printers' && <Printers />}
-      {t === 'sizes' && <Sizes />}
       {t === 'keys' && <ApiKeys />}
       {t === 'suppliers' && <Suppliers />}
       {t === 'ai' && <Ai />}
@@ -46,7 +45,7 @@ function useSetting() {
 }
 function rowFor(rows: SettingRow[] | undefined, key: string) { return rows?.find((r) => r.key === key); }
 
-function TextSetting({ k, label, hint, placeholder, type = 'text' }: { k: string; label: string; hint?: string; placeholder?: string; type?: string }) {
+function TextSetting({ k, label, hint, placeholder, type = 'text', fixedLabel }: { k: string; label: string; hint?: string; placeholder?: string; type?: string; /** use `label` as given, not the server's wording */ fixedLabel?: boolean }) {
   const st = useSettings();
   const m = useSetting();
   const row = rowFor(st.data?.settings, k);
@@ -54,7 +53,7 @@ function TextSetting({ k, label, hint, placeholder, type = 'text' }: { k: string
   useEffect(() => setV(row?.value ?? ''), [row?.value]);
   return (
     <>
-      <label className="lbl" htmlFor={`st-${k}`}>{row?.label ?? label}</label>
+      <label className="lbl" htmlFor={`st-${k}`}>{fixedLabel ? label : row?.label ?? label}</label>
       <div className="col" style={{ gap: 2 }}>
         <div className="row nowrap"><input id={`st-${k}`} type={type} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} className="grow" onKeyDown={(e) => { if (e.key === 'Enter') m.mutate({ [k]: v || null }); }} />
           <button className="sm" disabled={v === (row?.value ?? '') || m.isPending} onClick={() => m.mutate({ [k]: v || null })}>Save</button></div>
@@ -63,25 +62,25 @@ function TextSetting({ k, label, hint, placeholder, type = 'text' }: { k: string
     </>
   );
 }
-function BoolSetting({ k, label, hint }: { k: string; label: string; hint?: string }) {
+function BoolSetting({ k, label, hint, fixedLabel }: { k: string; label: string; hint?: string; fixedLabel?: boolean }) {
   const st = useSettings();
   const m = useSetting();
   const row = rowFor(st.data?.settings, k);
   const on = row?.value === '1' || row?.value === 'true';
   return (
     <>
-      <div className="lbl">{row?.label ?? label}</div>
+      <div className="lbl">{fixedLabel ? label : row?.label ?? label}</div>
       <label><input type="checkbox" checked={on} onChange={(e) => m.mutate({ [k]: e.target.checked ? '1' : '0' })} /> {on ? 'on' : 'off'}{hint && <span className="small faint"> — {hint}</span>}</label>
     </>
   );
 }
-function SelectSetting({ k, label, options, hint }: { k: string; label: string; options: Array<[string, string]>; hint?: string }) {
+function SelectSetting({ k, label, options, hint, fixedLabel }: { k: string; label: string; options: Array<[string, string]>; hint?: string; fixedLabel?: boolean }) {
   const st = useSettings();
   const m = useSetting();
   const row = rowFor(st.data?.settings, k);
   return (
     <>
-      <label className="lbl" htmlFor={`st-${k}`}>{row?.label ?? label}</label>
+      <label className="lbl" htmlFor={`st-${k}`}>{fixedLabel ? label : row?.label ?? label}</label>
       <div className="row"><select id={`st-${k}`} value={row?.value ?? ''} onChange={(e) => m.mutate({ [k]: e.target.value || null })}><option value="">—</option>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>{hint && <span className="small faint">{hint}</span>}</div>
     </>
   );
@@ -174,19 +173,20 @@ function Sizes() {
     mutationFn: (f: Partial<LabelSize>) => (f.id ? api.updateLabelSize(f.id, f) : api.createLabelSize(f as Partial<LabelSize> & { name: string; width_in: number; height_in: number })),
     onSuccess: () => { toast.ok('Saved'); setEditing(null); invalidate(); }, onError: (e) => toast.error(e, 'Save failed'),
   });
-  const variants: LabelSize['variant'][] = ['container-small', 'container-large', 'container-quarter', 'item', 'compartment', 'shelf', 'auto'];
   const toggleHidden = useMutation({ mutationFn: (z: LabelSize) => api.updateLabelSize(z.id, { hidden: z.hidden ? 0 : 1 }), onSuccess: invalidate, onError: (e) => toast.error(e) });
+  const paper = (z: LabelSize) => `${z.width_in} × ${z.height_in} in${z.orientation === 'landscape' ? ', printed sideways' : ''}`;
   return (
-    <div className="col">
-      <div className="row"><span className="muted small">Labels go on containers: <b>4x6</b>, <b>4x6 landscape</b> (same roll, rotated), <b>3x3</b> and <b>Quarter 3x3</b> (the 3x3 roll, only the top-left quarter printed, to cut out by hand) are offered. Hidden sizes stay available for data that uses them; tick <i>offered</i> to show one in pickers. Inches; dots at 300 dpi. Built-in sizes cannot be deleted.</span><span className="spacer" /><button className="primary sm" onClick={() => setEditing({ variant: 'container-small', orientation: 'portrait', hidden: 0 })}>+ Size</button></div>
+    <section className="col" style={{ gap: 8 }}>
+      <div className="row"><h2 style={{ margin: 0 }}>Label sizes</h2><span className="spacer" /><button className="sm" onClick={() => setEditing({ variant: 'container-small', orientation: 'portrait', hidden: 0 })}>+ Size</button></div>
+      <p className={s.help}>A ticked size can be chosen wherever a label is printed. An unticked size is only hidden: containers that already use it keep it.</p>
       {q.isLoading && <Spinner />}
       {q.data && (
-        <div className="card pad0"><table className="grid">
-          <thead><tr><th>Offered</th><th>Name</th><th>Size (in)</th><th>Dots</th><th>Orientation</th><th>Variant</th><th>Default printer</th><th></th></tr></thead>
+        <div className="card pad0" style={{ overflowX: 'auto' }}><table className="grid">
+          <thead><tr><th>Offer</th><th>Size</th><th>Roll</th><th>Layout</th><th>Printer</th><th></th></tr></thead>
           <tbody>{q.data.map((z) => (
-            <tr key={z.id} style={z.hidden ? { opacity: 0.6 } : undefined}><td><input type="checkbox" checked={!z.hidden} onChange={() => toggleHidden.mutate(z)} aria-label={`Offer ${z.name}`} /></td><td><b>{z.name}</b> {z.is_builtin ? <span className="badge">built-in</span> : null}</td><td>{z.width_in} × {z.height_in}</td><td className="faint">{z.width_dots} × {z.height_dots}</td><td>{z.orientation ?? 'portrait'}</td><td>{z.variant}</td>
-              <td>{printers.data?.find((p) => p.id === z.default_printer_id)?.name ?? <span className="faint">auto</span>}</td>
-              <td className="actions"><button className="sm" onClick={() => setEditing(z)}>Edit</button> <button className="ghost sm" disabled={!!z.is_builtin} onClick={() => del.mutate(z.id)} aria-label="Delete size">✕</button></td></tr>
+            <tr key={z.id} style={z.hidden ? { color: 'var(--fg-faint)' } : undefined}><td><input type="checkbox" checked={!z.hidden} onChange={() => toggleHidden.mutate(z)} aria-label={`Offer ${z.name}`} /></td><td><b>{z.name}</b></td><td title={`${z.width_dots} × ${z.height_dots} dots at 300 dpi`}>{paper(z)}</td><td>{LAYOUT[z.variant] ?? z.variant}</td>
+              <td>{printers.data?.find((p) => p.id === z.default_printer_id)?.name ?? <span className="faint">the one with this roll</span>}</td>
+              <td className="actions"><button className="sm" onClick={() => setEditing(z)}>Edit</button>{z.is_builtin ? null : <> <button className="ghost sm" onClick={() => del.mutate(z.id)} aria-label={`Delete ${z.name}`}>✕</button></>}</td></tr>
           ))}</tbody>
         </table></div>
       )}
@@ -194,18 +194,29 @@ function Sizes() {
         <Modal title={editing.id ? `Edit ${editing.name}` : 'New label size'} onClose={() => setEditing(null)}>
           <form className="form-grid" onSubmit={(e) => { e.preventDefault(); save.mutate(editing); }}>
             <label className="lbl" htmlFor="z-name">Name</label><input id="z-name" autoFocus value={editing.name ?? ''} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required />
-            <label className="lbl">Width × height (in)</label><div className="row"><input type="number" step="0.05" min={0.25} value={editing.width_in ?? ''} onChange={(e) => setEditing({ ...editing, width_in: Number(e.target.value) })} style={{ width: 90 }} required aria-label="Width" /> × <input type="number" step="0.05" min={0.25} value={editing.height_in ?? ''} onChange={(e) => setEditing({ ...editing, height_in: Number(e.target.value) })} style={{ width: 90 }} required aria-label="Height" /></div>
-            <label className="lbl" htmlFor="z-or">Orientation</label><select id="z-or" value={editing.orientation ?? 'portrait'} onChange={(e) => setEditing({ ...editing, orientation: e.target.value as LabelSize['orientation'] })}><option value="portrait">portrait</option><option value="landscape">landscape (content rotated 90° on the same media)</option></select>
-            <label className="lbl" htmlFor="z-var">Variant</label><select id="z-var" value={editing.variant ?? 'container-small'} onChange={(e) => setEditing({ ...editing, variant: e.target.value as LabelSize['variant'] })}>{variants.map((v) => <option key={v}>{v}</option>)}</select>
-            <div className="lbl">Offered</div><label><input type="checkbox" checked={!editing.hidden} onChange={(e) => setEditing({ ...editing, hidden: e.target.checked ? 0 : 1 })} /> show in size pickers</label>
-            <label className="lbl" htmlFor="z-pr">Default printer</label><select id="z-pr" value={editing.default_printer_id ?? ''} onChange={(e) => setEditing({ ...editing, default_printer_id: e.target.value || null })}><option value="">auto (by loaded media)</option>{printers.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+            <label className="lbl">Roll, width × height (inches)</label><div className="row"><input type="number" step="0.05" min={0.25} value={editing.width_in ?? ''} onChange={(e) => setEditing({ ...editing, width_in: Number(e.target.value) })} style={{ width: 90 }} required aria-label="Width" /> × <input type="number" step="0.05" min={0.25} value={editing.height_in ?? ''} onChange={(e) => setEditing({ ...editing, height_in: Number(e.target.value) })} style={{ width: 90 }} required aria-label="Height" /></div>
+            <label className="lbl" htmlFor="z-or">Printed</label><select id="z-or" value={editing.orientation ?? 'portrait'} onChange={(e) => setEditing({ ...editing, orientation: e.target.value as LabelSize['orientation'] })}><option value="portrait">upright</option><option value="landscape">sideways (turned a quarter on the same roll)</option></select>
+            <label className="lbl" htmlFor="z-var">Layout</label><select id="z-var" value={editing.variant ?? 'container-small'} onChange={(e) => setEditing({ ...editing, variant: e.target.value as LabelSize['variant'] })}>{Object.entries(LAYOUT).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            <div className="lbl">Offer</div><label><input type="checkbox" checked={!editing.hidden} onChange={(e) => setEditing({ ...editing, hidden: e.target.checked ? 0 : 1 })} /> can be chosen when printing</label>
+            <label className="lbl" htmlFor="z-pr">Printer</label><select id="z-pr" value={editing.default_printer_id ?? ''} onChange={(e) => setEditing({ ...editing, default_printer_id: e.target.value || null })}><option value="">the one with this roll loaded</option>{printers.data?.map((p) => <option key={p.id} value={p.id}>always {p.name}</option>)}</select>
             <div /><div className="row" style={{ justifyContent: 'flex-end' }}><button type="button" onClick={() => setEditing(null)}>Cancel</button><button type="submit" className="primary" disabled={save.isPending}>Save</button></div>
           </form>
         </Modal>
       )}
-    </div>
+    </section>
   );
 }
+
+/** What a size's layout is for, in words (the stored value is the key). */
+const LAYOUT: Record<string, string> = {
+  'container-large': 'Container, large: number, name, contents list',
+  'container-small': 'Container, small: number, name, a few lines',
+  'container-quarter': 'Container, a quarter of the label (cut out by hand)',
+  shelf: 'Shelf strip',
+  item: 'Single item',
+  compartment: 'Single item, compartment strip',
+  auto: 'Chosen from the shape',
+};
 
 /* ---------- API keys ---------- */
 const PROVIDER_FOR: Record<string, string> = { anthropic_api_key: 'anthropic', google_ai_api_key: 'google', openrouter_api_key: 'openrouter', digikey_client_id: 'digikey', digikey_client_secret: 'digikey', mouser_api_key: 'mouser', nexar_client_id: 'octopart', nexar_client_secret: 'octopart', lcsc_api_key: 'lcsc', lcsc_api_secret: 'lcsc', rs_api_key: 'rs' };
@@ -393,19 +404,46 @@ function modelOptionLabel(x: AiModelInfo): string {
 }
 
 /* ---------- Labels ---------- */
+/** One switch with what it does written under it; `children` show only while it is on. */
+function Switch({ k, title, text, children }: { k: string; title: string; text: React.ReactNode; children?: React.ReactNode }) {
+  const st = useSettings();
+  const m = useSetting();
+  const v = rowFor(st.data?.settings, k)?.value;
+  const on = v === '1' || v === 'true';
+  return (
+    <div className={s.switch}>
+      <label><input type="checkbox" checked={on} disabled={m.isPending} onChange={(e) => m.mutate({ [k]: e.target.checked ? '1' : '0' })} /> <b>{title}</b></label>
+      <div className={s.help}>{text}</div>
+      {on && children ? <div className={`form-grid ${s.under}`}>{children}</div> : null}
+    </div>
+  );
+}
+
 function LabelSettings() {
   const sizes = useAllLabelSizes();
-  const itemLabels = useItemLabelsEnabled();
   return (
-    <div className="card form-grid">
-      <div className="notice small" style={{ gridColumn: '1 / -1' }}>Labels go on <b>containers</b> (building → room → container → items): a big box number (zone code, else the short code), the name, one or two content lines and a QR code. Sizes offered: 4x6 portrait, 4x6 landscape, 3x3, Quarter 3x3 — manage them under <b>Label sizes</b>.</div>
-      <BoolSetting k="label_show_header" label="Header text / initials" hint="print the header text and initials below on container labels (off = cleaner label)" />
-      <TextSetting k="label_header_text" label="Header text" placeholder="WORKSHOP" hint="only printed when the switch above is on" />
-      <TextSetting k="label_owner_initials" label="Initials" placeholder="RK" hint="only printed when the switch above is on" />
-      <BoolSetting k="labelary_enabled" label="Labelary previews" hint="PNG previews via api.labelary.com (ZPL leaves the LAN); SVG previews are always local" />
-      <BoolSetting k="item_labels_enabled" label="Offer item labels" hint="also show label panels / print buttons on items and queue them (off by default: labels go on containers)" />
-      {itemLabels && <SelectSetting k="default_item_label_size_id" label="Default item label size" options={(sizes.data ?? []).filter((z) => z.variant === 'item' || z.variant === 'compartment').map((z) => [z.id, `${z.name}${z.hidden ? ' (hidden)' : ''}`])} />}
-      {itemLabels && <BoolSetting k="auto_print_on_save" label="Auto-print on save" hint="print the item label right after saving a new item" />}
+    <div className="col" style={{ gap: 20 }}>
+      <Sizes />
+      <section className="col" style={{ gap: 8 }}>
+        <h2 style={{ margin: 0 }}>What is printed</h2>
+        <p className={s.help}>A container&apos;s label always has its number in a black square, its name, a short list of what is inside, and a QR code that opens it. Buildings and rooms get no label.</p>
+        <div className="card col" style={{ gap: 14 }}>
+          <Switch k="label_show_header" title="Add a header line and initials" text="A line of your own at the top of large labels, and initials in the corner. Off gives a cleaner label.">
+            <TextSetting k="label_header_text" label="Header line" placeholder="WORKSHOP" fixedLabel />
+            <TextSetting k="label_owner_initials" label="Initials" placeholder="RK" fixedLabel />
+          </Switch>
+          <Switch k="item_labels_enabled" title="Labels for single items too" text="Shows a label and a print button on every item as well. Off: only containers are labelled, which is the usual way.">
+            <SelectSetting k="default_item_label_size_id" label="Size for an item label" fixedLabel options={(sizes.data ?? []).filter((z) => z.variant === 'item' || z.variant === 'compartment').map((z) => [z.id, `${z.name}${z.hidden ? ' (not offered)' : ''}`])} />
+            <BoolSetting k="auto_print_on_save" label="Print when a new item is saved" fixedLabel />
+          </Switch>
+        </div>
+      </section>
+      <section className="col" style={{ gap: 8 }}>
+        <h2 style={{ margin: 0 }}>Previews</h2>
+        <div className="card">
+          <Switch k="labelary_enabled" title="Exact previews from labelary.com" text="The label is sent to labelary.com, which returns a picture of exactly what the printer will produce. Off: the picture is drawn on this server, nothing is sent out, and the lettering is only approximate." />
+        </div>
+      </section>
     </div>
   );
 }
@@ -426,30 +464,38 @@ function General() {
 
 function fmtSize(n: number): string { return n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} kB`; }
 
-/** Daily database backup: on/off, back up now, and the kept backups with download links. */
+/** Daily backup: on/off, back up now, what is kept (the database snapshots and the copy of the photos). */
 function Backups() {
   const qc = useQueryClient();
   const toast = useToast();
   const st = useQuery({ queryKey: ['backups'], queryFn: api.backups });
-  const run = useMutation({ mutationFn: api.backupNow, onSuccess: () => { toast.ok('Backup written'); qc.invalidateQueries({ queryKey: ['backups'] }); }, onError: (e) => toast.error(e, 'Backup failed') });
+  const run = useMutation({
+    mutationFn: api.backupNow,
+    onSuccess: (r) => { const f = r.files; toast.ok(`Backup written${f && (f.added || f.removed) ? ` · photos: ${f.added} added, ${f.removed} removed` : ''}`); qc.invalidateQueries({ queryKey: ['backups'] }); },
+    onError: (e) => toast.error(e, 'Backup failed'),
+  });
   const b = st.data;
   return (
-    <div className="card col" style={{ gap: 8 }}>
-      <h3 style={{ margin: 0 }}>Backups</h3>
-      <div className="form-grid">
-        <BoolSetting k="backup_enabled" label="Daily backup" hint="a snapshot of the database every 24 hours" />
-      </div>
+    <div className="card col" style={{ gap: 10 }}>
+      <div className="row"><h3 style={{ margin: 0 }}>Backups</h3><span className="spacer" /><button className="primary sm" disabled={run.isPending} onClick={() => run.mutate()}>{run.isPending ? 'Backing up…' : 'Back up now'}</button></div>
+      <Switch k="backup_enabled" title="Back up by itself" text="A snapshot of the database every 24 hours, and the photos kept in step with it every 10 minutes." />
       {b && (
         <>
-          <div className="small faint">
-            Kept: {b.retention}. Stored in <code>{b.dir}</code> on the server. {b.last ? `Last backup ${fmtDate(b.last)}` : 'No backup yet'}{b.enabled && b.next ? ` · next ${fmtDate(b.next)}` : b.enabled ? '' : ' · daily backup is off'} · {b.backups.length} kept, {fmtSize(b.total_size)}.
-            Photos and images are files in the data folder and are not inside the snapshot.
-          </div>
-          <div className="row"><button className="primary sm" disabled={run.isPending} onClick={() => run.mutate()}>{run.isPending ? 'Backing up…' : 'Back up now'}</button></div>
+          <table className="grid">
+            <thead><tr><th></th><th>Last</th><th className="num">Size</th><th>Kept</th></tr></thead>
+            <tbody>
+              <tr><td><b>Database</b></td><td>{b.last ? fmtAgo(b.last) : 'never'}{b.enabled && b.next ? <span className="faint"> · next {fmtDate(b.next)}</span> : null}</td><td className="num">{fmtSize(b.total_size)}</td><td>{b.backups.length} snapshot{b.backups.length === 1 ? '' : 's'}: {b.retention}</td></tr>
+              <tr><td><b>Photos</b></td><td>{b.files ? fmtAgo(b.files.at) : 'never'}</td><td className="num">{b.files ? fmtSize(b.files.size) : ''}</td><td>{b.files ? `${b.files.files} photo${b.files.files === 1 ? '' : 's'}: ` : ''}one copy, the same as on the server. Each check copies only new or changed photos and removes deleted ones.</td></tr>
+            </tbody>
+          </table>
+          <div className={s.help}>Stored in <code>{b.dir}</code> on the server{b.enabled ? '' : '. Backing up by itself is off'}.</div>
           {b.backups.length > 0 && (
-            <div className="col" style={{ gap: 2, maxHeight: 220, overflow: 'auto' }}>
-              {b.backups.map((x) => <div key={x.name} className="row small"><span>{fmtDate(x.at)}</span><span className="faint">{fmtSize(x.size)}</span><span className="spacer" /><a href={`/api/backups/${x.name}`} download>Download</a></div>)}
-            </div>
+            <details>
+              <summary className="small">Download a database snapshot</summary>
+              <div className="col" style={{ gap: 2, maxHeight: 220, overflow: 'auto', marginTop: 6 }}>
+                {b.backups.map((x) => <div key={x.name} className="row small"><span>{fmtDate(x.at)}</span><span className="faint">{fmtSize(x.size)}</span><span className="spacer" /><a href={`/api/backups/${x.name}`} download>Download</a></div>)}
+              </div>
+            </details>
           )}
         </>
       )}

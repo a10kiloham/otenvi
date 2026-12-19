@@ -63,7 +63,7 @@ export interface ContainerSummary {
 }
 
 export type ContainerDetail = Container & { crumbs: ContainerCrumb[]; summary: ContainerSummary; has_label?: boolean };
-export interface BackupStatus { enabled: boolean; dir: string; every_hours: number; retention: string; last: string | null; next: string | null; total_size: number; backups: Array<{ name: string; at: string; size: number }> }
+export interface BackupStatus { enabled: boolean; dir: string; every_hours: number; retention: string; last: string | null; next: string | null; total_size: number; backups: Array<{ name: string; at: string; size: number }>; files?: { at: string; files: number; size: number; added: number; removed: number } | null; files_dir?: string }
 
 export interface ContentsResponse {
   container: Container;
@@ -153,6 +153,10 @@ export interface QueueEntry {
   label_size_id?: string | null;
   size_id?: string | null;
   created_at?: string;
+  /** containers: box, shelf, … */
+  container_kind?: string;
+  /** when its label was last printed; null = never */
+  label_printed_at?: string | null;
 }
 export interface QueueResponse {
   items: QueueEntry[];
@@ -163,7 +167,7 @@ export interface QueueResponse {
   item_labels_enabled?: boolean;
 }
 
-export interface LabelDesign { id: string; name?: string; kind?: 'item' | 'container'; sizes?: string[]; description?: string; fixtures?: string[]; [k: string]: unknown }
+export interface LabelDesign { id: string; name?: string; label?: string; kind?: 'item' | 'container'; sizes?: string[]; description?: string; fixtures?: string[]; [k: string]: unknown }
 
 export interface ImportResult {
   dry_run: boolean;

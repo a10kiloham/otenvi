@@ -162,7 +162,7 @@ export default function ReviewScreen() {
               <Switch value={wantPrint} onValueChange={(v) => setPrintOnSave(v)} trackColor={{ true: t.accent }} />
             </Row>
             {wantPrint ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: space.sm }}>
+              <ScrollView horizontal bounces={false} alwaysBounceVertical={false} overScrollMode="never" directionalLockEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: space.sm }}>
                 {(sizes.data ?? []).filter((s) => s.variant === 'item' || s.variant === 'compartment' || s.variant === 'auto').map((s) => (
                   <Chip key={s.id} small label={s.name} selected={(sizeId ?? defaultSize) === s.id} onPress={() => setSizeId(s.id)} />
                 ))}

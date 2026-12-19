@@ -144,7 +144,7 @@ Every photo sent to "Items from photo" is stored on the server with its containe
 - **Deleting a photo never deletes items.** The question before it says how many items stay.
 - **Read again** asks how. "Add what is missing": everything recorded stays and only things not yet listed are added. "Read afresh" (offered only when the photo still has items in its container): the list is made to match what the AI sees now, so an item from this photo whose name does not come back is deleted; one whose name comes back is left exactly as it is; items added by hand or moved elsewhere are never touched. The server changes nothing until the AI has answered.
 - Reading uses the provider chosen in Settings → AI & camera, costs the same as a new photo, and takes up to a minute per photo. Several ticked photos are read one after the other; "Stop" ends the run after the photo being read.
-- The nightly backup holds the database only. The photo files are in `<data>/photos` and need the data folder itself to be backed up.
+- The backup holds the photos as well: `<backup dir>/files/photos` is kept equal to `<data>/photos` (new and changed files copied, deleted ones removed) with every backup and every 10 minutes in between. See `apps/server/src/services/backup.ts`.
 
 ## Troubleshooting
 
