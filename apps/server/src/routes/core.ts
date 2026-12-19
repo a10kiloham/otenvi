@@ -16,6 +16,7 @@ import { parseJson } from '../lib/json.js';
 import { nowIso } from '../lib/time.js';
 import { gzipSync } from 'node:zlib';
 import { offlineSnapshot } from '../services/offline.js';
+import { itemLabelsEnabled } from '../services/labels.js';
 
 export const coreRoutes: Plugin = async (app, { ctx }) => {
   const { db } = ctx;
@@ -119,8 +120,9 @@ export const coreRoutes: Plugin = async (app, { ctx }) => {
       items: one<any>(db, "SELECT COUNT(*) c FROM items WHERE status != 'archived'")?.c ?? 0,
       containers: one<any>(db, 'SELECT COUNT(*) c FROM containers')?.c ?? 0,
       unplaced: one<any>(db, "SELECT COUNT(*) c FROM items WHERE container_id IS NULL AND status != 'archived'")?.c ?? 0,
-      unprinted_items: one<any>(db, "SELECT COUNT(*) c FROM items WHERE label_printed_at IS NULL AND status != 'archived'")?.c ?? 0,
-      unprinted_containers: one<any>(db, 'SELECT COUNT(*) c FROM containers WHERE label_printed_at IS NULL')?.c ?? 0,
+      // labels still to print: items count only while item labels are offered, and places never get one
+      unprinted_items: itemLabelsEnabled(ctx) ? one<any>(db, "SELECT COUNT(*) c FROM items WHERE label_printed_at IS NULL AND status != 'archived'")?.c ?? 0 : 0,
+      unprinted_containers: one<any>(db, 'SELECT COUNT(*) c FROM containers WHERE label_printed_at IS NULL AND kind NOT IN (SELECT id FROM container_kinds WHERE has_label = 0)')?.c ?? 0,
       low_stock: one<any>(db, "SELECT COUNT(*) c FROM items WHERE min_quantity IS NOT NULL AND quantity <= min_quantity AND status != 'archived'")?.c ?? 0,
       depleted: one<any>(db, "SELECT COUNT(*) c FROM items WHERE status = 'depleted'")?.c ?? 0,
     };
