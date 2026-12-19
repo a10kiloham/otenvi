@@ -11,6 +11,7 @@ import type { SettingRow } from '../types';
 import { Confirm, ErrorBox, Modal, Spinner } from '../components/Basics';
 import { sizeName } from '../components/PrintDialog';
 import s from './SettingsPage.module.css';
+import { Icon } from '../components/Icon';
 
 const TABS = [['printers', 'Printers'], ['labels', 'Labels'], ['keys', 'API keys'], ['suppliers', 'Suppliers'], ['ai', 'AI'], ['general', 'General']] as const;
 type Tab = (typeof TABS)[number][0];
@@ -124,7 +125,7 @@ function Printers() {
             <button className="sm" onClick={() => ping(p)}>Status</button>
             <button className="sm" onClick={() => setTesting(p)}>Test print</button>
             <button className="sm" onClick={() => setEditing(p)}>Edit</button>
-            <button className="ghost sm" onClick={() => del.mutate(p.id)} aria-label="Delete printer">✕</button>
+            <button className="ghost sm" onClick={() => del.mutate(p.id)} aria-label="Delete printer"><Icon name="close" /></button>
           </div>
         </div>
       ))}
@@ -186,7 +187,7 @@ function Sizes() {
           <tbody>{q.data.map((z) => (
             <tr key={z.id} style={z.hidden ? { color: 'var(--fg-faint)' } : undefined}><td><input type="checkbox" checked={!z.hidden} onChange={() => toggleHidden.mutate(z)} aria-label={`Offer ${z.name}`} /></td><td><b>{z.name}</b></td><td title={`${z.width_dots} × ${z.height_dots} dots at 300 dpi`}>{paper(z)}</td><td>{LAYOUT[z.variant] ?? z.variant}</td>
               <td>{printers.data?.find((p) => p.id === z.default_printer_id)?.name ?? <span className="faint">the one with this roll</span>}</td>
-              <td className="actions"><button className="sm" onClick={() => setEditing(z)}>Edit</button>{z.is_builtin ? null : <> <button className="ghost sm" onClick={() => del.mutate(z.id)} aria-label={`Delete ${z.name}`}>✕</button></>}</td></tr>
+              <td className="actions"><button className="sm" onClick={() => setEditing(z)}>Edit</button>{z.is_builtin ? null : <> <button className="ghost sm" onClick={() => del.mutate(z.id)} aria-label={`Delete ${z.name}`}><Icon name="close" /></button></>}</td></tr>
           ))}</tbody>
         </table></div>
       )}
@@ -252,7 +253,7 @@ function SecretRow({ row }: { row: SettingRow }) {
       <div className="col" style={{ gap: 4 }}>
         <div className="row nowrap">
           <input type={show ? 'text' : 'password'} value={v} onChange={(e) => setV(e.target.value)} placeholder={row.configured ? 'enter a new value to replace' : 'paste key…'} className="grow" autoComplete="off" />
-          <button className="ghost sm" onClick={() => setShow((x) => !x)} aria-label={show ? 'Hide' : 'Show'}>{show ? '🙈' : '👁'}</button>
+          <button className="ghost sm" onClick={() => setShow((x) => !x)} aria-label={show ? 'Hide' : 'Show'}>{show ? 'Hide' : 'Show'}</button>
           <button className="sm primary" disabled={!v || m.isPending} onClick={() => { m.mutate({ [row.key]: v }); setV(''); }}>Save</button>
         </div>
         <div className={s.status}>

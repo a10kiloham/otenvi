@@ -1,6 +1,7 @@
 /**
  * "Up" navigation for container and item pages. The header's back arrow leads to the parent entry
- * (an item's box, a box's room, a top-level place's list), not to whichever screen was open before.
+ * (an item's box, a box's room, a top-level place's list), not to whichever screen was open before,
+ * and is labelled with that parent's name.
  * Pure helpers here; the header itself is `components/UpHeader.tsx`.
  */
 import type { ContainerNode } from '@/api/endpoints';
@@ -22,11 +23,15 @@ export type UpTarget =
 export const UP_BACK: UpTarget = { to: 'back', label: 'Back' };
 export const UP_PLACES: UpTarget = { to: 'places', label: 'Places' };
 
-/** `parent`: the containing container, `null` when there is none above, `undefined` when not known yet. */
-export function upTo(parent: { id: string; kind: string } | null | undefined, kinds?: Array<{ id: string; name: string }> | null): UpTarget {
+/**
+ * `parent`: the containing container, `null` when there is none above, `undefined` when not known yet.
+ * The arrow is labelled with the parent's name ("Home", "Top Shelf"): that says where it leads. Without
+ * a name it falls back to what the parent is ("Box"), then to "Back".
+ */
+export function upTo(parent: { id: string; kind: string; name?: string | null } | null | undefined, kinds?: Array<{ id: string; name: string }> | null): UpTarget {
   if (parent === undefined) return UP_BACK;
   if (parent === null) return UP_PLACES;
-  return { to: 'container', id: parent.id, label: kindLabel(parent.kind, kinds) || 'Back' };
+  return { to: 'container', id: parent.id, label: parent.name?.trim() || kindLabel(parent.kind, kinds) || 'Back' };
 }
 
 /** Find a container and its parent in the tree (used before a page's own data has arrived). */

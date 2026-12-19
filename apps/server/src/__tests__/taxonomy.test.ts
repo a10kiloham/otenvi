@@ -85,7 +85,7 @@ describe('moving existing data to the regrouped category list', () => {
     for (const it of all) expect(getItem(db, it.id)!.name, namesBefore.get(it.id)).toBe(namesBefore.get(it.id));
     expect(namesBefore.get(screw.id)).toBe('Socket head cap screw M3 × 10 mm A2 stainless');
     expect(namesBefore.get(led.id)).toBe('LED red 0603');
-    expect(namesBefore.get(fuse.id)).toBe('Fuse glass fuse 5 A');
+    expect(namesBefore.get(fuse.id)).toBe('Glass fuse 5 A'); // not "Fuse glass fuse": the noun is not said twice
     // folded categories compose exactly as before, so those items stay auto-named
     for (const it of [screw, csk, grub, led, diode, fuse, pot, elbow, rail, ram, fine]) expect(composedName(db, getItem(db, it.id)!), namesBefore.get(it.id)).toBe(namesBefore.get(it.id));
     for (const it of [screw, csk, grub, led, diode, fuse, pot, elbow, rail, fine]) expect(getItem(db, it.id)!.name_auto, namesBefore.get(it.id)).toBe(1);

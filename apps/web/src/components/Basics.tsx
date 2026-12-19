@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { ContainerCrumb } from '@inventory/shared';
 import { errorMessage, notAvailable } from '../api';
+import { Icon } from './Icon';
 
 export const Spinner = ({ label }: { label?: string }) => (
   <span className="row nowrap" style={{ display: 'inline-flex' }}><span className="spinner" aria-label="loading" />{label && <span className="muted">{label}</span>}</span>
@@ -18,13 +19,22 @@ export function NotAvailable({ what }: { what: string }) {
   return <div className="notice">{what} is not available yet — the server route is still being built.</div>;
 }
 
-export function Crumbs({ crumbs, linkLast = true, short = true }: { crumbs: ContainerCrumb[] | null | undefined; linkLast?: boolean; short?: boolean }) {
+/**
+ * Where something is, as a path of links. `tail`: only the last levels, which is what tells two places
+ * apart in a list (the rooms above are in the tooltip); `code`: which levels carry their code
+ * (`short={false}` is the old way of saying none).
+ */
+export function Crumbs({ crumbs, linkLast = true, short = true, tail, code }: { crumbs: ContainerCrumb[] | null | undefined; linkLast?: boolean; short?: boolean; tail?: number; code?: 'all' | 'last' | 'none' }) {
   if (!crumbs || crumbs.length === 0) return <span className="faint">unplaced</span>;
+  const codes = code ?? (short ? 'all' : 'none');
+  const cut = tail && crumbs.length > tail ? crumbs.length - tail : 0;
+  const shown = cut ? crumbs.slice(cut) : crumbs;
   return (
-    <span className="crumbs">
-      {crumbs.map((c, i) => {
-        const last = i === crumbs.length - 1;
-        const label = <>{c.name}{short && <> <span className="sc">{c.short_code}</span></>}</>;
+    <span className="crumbs" title={cut ? crumbs.map((c) => c.name).join(' › ') : undefined}>
+      {cut > 0 && <span className="sep" aria-hidden>… ›</span>}
+      {shown.map((c, i) => {
+        const last = i === shown.length - 1;
+        const label = <>{c.name}{(codes === 'all' || (codes === 'last' && last)) && <> <span className="sc">{c.short_code}</span></>}</>;
         return (
           <span key={c.id}>
             {i > 0 && <span className="sep">›</span>}
@@ -82,7 +92,7 @@ export function Modal({ title, onClose, children, width = 520 }: { title?: React
         {title && (
           <div className="row" style={{ marginBottom: 10 }}>
             <h2 style={{ margin: 0 }} className="grow">{title}</h2>
-            <button className="ghost icon" onClick={onClose} aria-label="Close">✕</button>
+            <button className="ghost icon" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
           </div>
         )}
         {children}

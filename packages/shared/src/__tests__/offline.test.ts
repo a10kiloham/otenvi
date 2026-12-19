@@ -51,6 +51,7 @@ describe('answers from the phone\'s copy of the catalogue', () => {
     expect(offlineContents(ix, 'r1')!.children.map((k) => k.name)).toEqual(['Blue crate', 'Red crate']);
     expect(offlineContainer(ix, 'r1')!.summary).toMatchObject({ item_count: 0, subtree_item_count: 3 });
     expect(offlineContainer(ix, 'r1')!.summary.children.map((k) => [k.name, k.item_count, k.contents])).toEqual([['Blue crate', 2, ['Bike pump', 'Tyre levers']], ['Red crate', 1, ['Jump leads']]]);
+    expect(offlineContainer(ix, 'r1')!.summary.children.map((k) => k.subtree_item_count)).toEqual([2, 1]); // each one's own items and those in everything inside it
     expect(offlineContainer(ix, 'r1')!.has_label).toBe(false);
     expect(offlineContainer(ix, 'b1')!.has_label).toBe(true);
     expect(offlineKindHasLabel(ix, 'vehicle')).toBe(false); // a kind the copy does not list: places have no label

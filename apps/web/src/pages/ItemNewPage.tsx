@@ -360,10 +360,11 @@ export default function ItemNewPage() {
         {step === 4 ? <button onClick={() => setStep(3)}>← Back</button> : <button onClick={onContinue} disabled={step <= 2 && !typed && !categoryId} title="Add category, parameters and details">Continue →</button>}
         {savedCount > 0 && <span className="small faint">{savedCount} saved</span>}
         <span className="spacer" />
-        {itemLabelsEnabled && <button onClick={() => save.mutate('print')} disabled={!canSave}>Save &amp; print</button>}
-        <button onClick={() => save.mutate('save')} disabled={!canSave}>Save</button>
-        <button className="primary" onClick={() => save.mutate('new')} disabled={!canSave} title="Save this item and start the next one (sequence number pre-filled when the name ends in a number)">Save and New…</button>
-        <button onClick={() => save.mutate('finish')} disabled={!canSave} title={containerId ? 'Save this item and go back to its container' : 'Save this item and open it'}>Save and Finish</button>
+        {itemLabelsEnabled && <button onClick={() => save.mutate('print')} disabled={!canSave}>Save and print its label</button>}
+        {/* each button says where it leaves you: on the item, back in its container, or here for the next one */}
+        <button onClick={() => save.mutate('save')} disabled={!canSave} title="Save this item and open its page">Save and open it</button>
+        {containerId && <button onClick={() => save.mutate('finish')} disabled={!canSave} title="Save this item and go back to the container it is in">Save, back to {containerCrumbs[containerCrumbs.length - 1]?.name ?? 'its container'}</button>}
+        <button className="primary" onClick={() => save.mutate('new')} disabled={!canSave} title="Save this item and start the next one here (the next number is filled in when the name ends in a number)">Save and add another</button>
       </div>
 
       {pickContainer && <ContainerPickerModal allowNone currentId={containerId} onClose={() => setPickContainer(false)} onPick={(id) => { setContainerId(id); setPickContainer(false); prefilledFor.current = null; }} />}

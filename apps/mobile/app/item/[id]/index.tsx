@@ -14,13 +14,13 @@ import { LabelPreview } from '@/components/LabelPreview';
 import { OfflineNote } from '@/components/OfflineNote';
 import { PrintSheet } from '@/components/PrintSheet';
 import { UpHeader } from '@/components/UpHeader';
-import { WhereIsIt } from '@/components/WhereIsIt';
 import { Badge, Button, Card, Cell, Chip, Empty, Group, IconButton, IconTile, Input, KV, Loading, Row, Screen, Section, Txt } from '@/components/ui';
 import { useDelete } from '@/hooks/useDelete';
 import { useMove } from '@/hooks/useMove';
 import { useDefaultItemSize } from '@/hooks/usePrint';
-import { fmtParam, fmtPrice, fmtQty, relTime } from '@/lib/format';
-import { radius, space, useTheme } from '@/lib/theme';
+import { aboveLine, fmtParam, fmtPrice, fmtQty, relTime } from '@/lib/format';
+import { listCode } from '@/lib/list-code';
+import { iconForKind, radius, space, useTheme } from '@/lib/theme';
 import { UP_BACK, upTo } from '@/lib/up';
 
 export default function ItemScreen() {
@@ -97,11 +97,22 @@ export default function ItemScreen() {
           </Card>
         </Section>
 
-        {/* where it is comes before the photos: it is what people open this page for, and an empty photo box is tall */}
+        {/* where it is, as one row: the container it is in (its code and name), and under it what that container is in */}
         <Section title="Where is it">
-          <Card>
-            <WhereIsIt crumbs={it.container_crumbs} item={{ name: it.name, short_code: it.short_code }} />
-          </Card>
+          {box ? (
+            <Group>
+              <Cell
+                title={box.name}
+                code={listCode(box, kinds.data)}
+                subtitle={aboveLine(it.container_crumbs) || undefined}
+                subtitleKeepsEnd
+                left={<IconTile name={iconForKind(box.kind) as keyof typeof Ionicons.glyphMap} />}
+                onPress={() => router.push({ pathname: '/container/[id]', params: { id: box.id } })}
+              />
+            </Group>
+          ) : (
+            <Txt muted size={14} style={{ paddingHorizontal: 4 }}>Not in any container</Txt>
+          )}
         </Section>
 
         <ItemPhotos item={it} />

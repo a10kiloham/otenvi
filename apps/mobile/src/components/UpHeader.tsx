@@ -1,7 +1,8 @@
 /**
  * The header of a container or item page: what kind of thing this is in the middle, and on the left a
- * back arrow labelled with what the parent is ("‹ Box" on an item, "‹ Room" on a box). The arrow goes
- * up to that parent even when the page was opened from search, a scan or the tree. On the right, the
+ * back arrow labelled with the parent's name ("‹ Top Shelf" on an item, "‹ Office" on a rack; one
+ * line, cut when long). The arrow goes up to that parent even when the page was opened from search, a
+ * scan or the tree. On the right, the
  * home button (back to the top of the tree) and, after it, the page's own button if it has one.
  */
 import { Ionicons } from '@expo/vector-icons';

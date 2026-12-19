@@ -245,6 +245,9 @@ describe('printing against a fake printer', () => {
     const jobs = (await t.api('GET', '/api/print/jobs')).body;
     expect(jobs[0].status).toBe('sent');
     expect(jobs[0].target_id).toBe(S.res.id);
+    // the list names what each label was for, with the code printed on it
+    expect(jobs[0].target_name).toBe(item.name);
+    expect(jobs[0].target_code).toContain(item.short_code);
     const ev = (await t.api('GET', '/api/events?limit=20')).body.find((e: any) => e.kind === 'label.printed' && e.target_id === S.res.id);
     expect(ev).toBeTruthy();
   });

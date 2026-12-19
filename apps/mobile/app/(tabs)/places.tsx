@@ -1,6 +1,7 @@
 /**
- * Places: the container tree. Each row is a name and one line of what is inside; tap to open, tap the
- * arrow to expand, swipe left to delete. The app starts here and, on a cold start, reopens the
+ * Places: the container tree. Each row is a name and one line of what is inside, and at the right the
+ * number of items in it and in everything inside it; tap to open, tap the arrow to expand, swipe left
+ * to delete. The app starts here and, on a cold start, reopens the
  * container page that was open last.
  *
  * This is the top of the tree, so its search box searches everything: the items that match, then the
@@ -16,9 +17,10 @@ import type { ContainerNode } from '@/api/endpoints';
 import { useContainerKinds, useContainerTree } from '@/api/queries';
 import { Found } from '@/components/Found';
 import { contentsLine } from '@/components/ItemRow';
+import { itemsCount } from '@/lib/format';
 import { OfflineNote } from '@/components/OfflineNote';
 import { SwipeRow, closeSwipeRows, useSwipeScrollLock } from '@/components/SwipeRow';
-import { Button, CodedName, Empty, IconTile, Input, Loading, Row, Screen, Title, Txt } from '@/components/ui';
+import { Button, CodedName, Empty, IconTile, Input, Loading, Row, RowCount, Screen, Title, Txt } from '@/components/ui';
 import { useDelete } from '@/hooks/useDelete';
 import { listCode } from '@/lib/list-code';
 import { flattenTree } from '@/lib/tree';
@@ -102,6 +104,7 @@ export default function PlacesScreen() {
               <Pressable
                 onPress={() => router.push({ pathname: '/container/[id]', params: { id: n.id } })}
                 onLongPress={() => r.hasKids && toggle(n.id)}
+                accessibilityLabel={n.subtree_item_count ? [n.name, itemsCount(n.subtree_item_count), contentsLine(n)].filter(Boolean).join(', ') : undefined}
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 58, paddingVertical: 8, paddingRight: space.lg, paddingLeft: 6 + r.depth * 20, gap: 10, backgroundColor: pressed ? t.elevated : current ? t.chipSelected : t.bg })}
               >
                 <Pressable hitSlop={10} onPress={() => toggle(n.id)} disabled={!r.hasKids} accessibilityLabel={r.open ? 'Collapse' : 'Expand'} style={{ width: 24, height: 40, alignItems: 'center', justifyContent: 'center' }}>
@@ -112,6 +115,7 @@ export default function PlacesScreen() {
                   <CodedName code={listCode(n, kinds.data)} name={n.name} />
                   <Txt muted size={13} numberOfLines={1}>{contentsLine(n)}</Txt>
                 </View>
+                <RowCount n={n.subtree_item_count} />
               </Pressable>
             </SwipeRow>
           );

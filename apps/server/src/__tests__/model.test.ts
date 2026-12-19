@@ -144,4 +144,19 @@ describe('contents preview', () => {
     expect(find(tree, box.id).contents).toHaveLength(3);
     expect(find(tree, room.id).contents).toEqual(['Bulb box', 'Spare box']); // only holds containers: lists them
   });
+
+  it('counts, for each container inside, the items in it and in everything inside it', async () => {
+    const room = (await t.api('POST', '/api/containers', { name: 'Count room', kind: 'room' })).body;
+    const rack = (await t.api('POST', '/api/containers', { name: 'Count rack', kind: 'rack', parent_id: room.id })).body;
+    const box = (await t.api('POST', '/api/containers', { name: 'Count box', kind: 'box', parent_id: rack.id })).body;
+    await t.api('POST', '/api/items', { name: 'On the rack', container_id: rack.id });
+    await t.api('POST', '/api/items', { name: 'In the box 1', container_id: box.id });
+    await t.api('POST', '/api/items', { name: 'In the box 2', container_id: box.id });
+    const gone = (await t.api('POST', '/api/items', { name: 'Archived', container_id: box.id })).body;
+    await t.api('PATCH', `/api/items/${gone.id}`, { status: 'archived' });
+    const child = (await t.api('GET', `/api/containers/${room.id}`)).body.summary.children.find((c: any) => c.id === rack.id);
+    expect(child).toMatchObject({ item_count: 1, subtree_item_count: 3 });
+    const find = (nodes: any[], id: string): any => { for (const n of nodes) { if (n.id === id) return n; const hit = find(n.children ?? [], id); if (hit) return hit; } return null; };
+    expect(find((await t.api('GET', '/api/containers/tree')).body, rack.id).subtree_item_count).toBe(3); // the same number the tree gives
+  });
 });

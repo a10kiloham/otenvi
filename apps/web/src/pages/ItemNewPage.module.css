@@ -2,8 +2,10 @@
 .step { padding: 4px 10px; border-radius: 999px; background: var(--bg-sunken); color: var(--fg-muted); border: 0; min-height: 0; }
 .step.done { color: var(--accent); cursor: pointer; }
 .step.cur { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+/* a tile's text wraps inside it (a button's text does not by default, and the count was cut off) */
 .tile {
+  white-space: normal; min-width: 0; overflow-wrap: anywhere;
   min-height: 72px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 10px 12px; text-align: left;
   border-radius: var(--radius); background: var(--bg-elev); border: 1px solid var(--border); font-size: 15px; font-weight: 600;
 }
@@ -17,4 +19,5 @@
 .summary dt { color: var(--fg-muted); }
 .summary dd { margin: 0; }
 .name { font-size: 20px; font-weight: 600; }
+.actions button { white-space: normal; }
 .actions { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 16px; padding: 10px 0; background: var(--bg); border-top: 1px solid var(--border); }

@@ -169,12 +169,12 @@ export function IconTile({ name, size = 40, tone = 'accent' }: { name: keyof typ
  * One list row: a bold one-line title and at most one muted line under it. The text block takes the
  * free width and truncates; whatever sits on the right keeps its own width, so nothing can overlap.
  */
-export function Cell({ title, code, subtitle, left, right, chevron, onPress, onPressIn, onLongPress, destructive, titleLines = 1, subtitleLines = 1, subtitleKeepsEnd, flat, selected }: { title: string; /** a container's code, shown in the accent colour in front of the title (the title is then one line) */ code?: string | null; subtitle?: string | null; left?: React.ReactNode; right?: React.ReactNode; chevron?: boolean; onPress?: () => void; onPressIn?: () => void; onLongPress?: () => void; destructive?: boolean; titleLines?: number; subtitleLines?: number; /** when the muted line is too long, cut its start, not its end (a path: the last part matters most) */ subtitleKeepsEnd?: boolean; /** full-width row on the screen background (not inside a Group) */ flat?: boolean; /** the list is in select mode: a tick box leads the row, ticked or not (leave undefined otherwise) */ selected?: boolean }) {
+export function Cell({ title, code, subtitle, left, right, chevron, onPress, onPressIn, onLongPress, destructive, titleLines = 1, subtitleLines = 1, subtitleKeepsEnd, flat, selected, accessibilityLabel }: { /** read out in place of the row's texts (a row with a bare number at its right says what the number is) */ accessibilityLabel?: string; title: string; /** a container's code, shown in the accent colour in front of the title (the title is then one line) */ code?: string | null; subtitle?: string | null; left?: React.ReactNode; right?: React.ReactNode; chevron?: boolean; onPress?: () => void; onPressIn?: () => void; onLongPress?: () => void; destructive?: boolean; titleLines?: number; subtitleLines?: number; /** when the muted line is too long, cut its start, not its end (a path: the last part matters most) */ subtitleKeepsEnd?: boolean; /** full-width row on the screen background (not inside a Group) */ flat?: boolean; /** the list is in select mode: a tick box leads the row, ticked or not (leave undefined otherwise) */ selected?: boolean }) {
   const t = useTheme();
   const selecting = selected !== undefined;
   const showChevron = !selecting && (chevron ?? !!onPress);
   return (
-    <Pressable onPress={onPress} onPressIn={onPressIn} onLongPress={onLongPress} disabled={!onPress && !onLongPress} accessibilityState={selecting ? { selected } : undefined} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 58, paddingVertical: 10, paddingHorizontal: flat ? space.lg : 14, backgroundColor: pressed ? t.elevated : flat ? t.bg : t.card })}>
+    <Pressable onPress={onPress} onPressIn={onPressIn} onLongPress={onLongPress} disabled={!onPress && !onLongPress} accessibilityLabel={accessibilityLabel} accessibilityState={selecting ? { selected } : undefined} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 58, paddingVertical: 10, paddingHorizontal: flat ? space.lg : 14, backgroundColor: pressed ? t.elevated : flat ? t.bg : t.card })}>
       {selecting ? <SelectMark on={!!selected} /> : null}
       {left}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -185,6 +185,20 @@ export function Cell({ title, code, subtitle, left, right, chevron, onPress, onP
       {showChevron && !destructive ? <Ionicons name="chevron-forward" size={16} color={t.muted} style={{ opacity: 0.55 }} /> : null}
     </Pressable>
   );
+}
+
+/** Where a Group's separators start under rows with a leading tile (row padding + tile + gap), and under rows without one. */
+export const ROW_INSET = 66;
+export const ROW_INSET_BARE = 14;
+
+/**
+ * The muted number at the right of a container's row: how many items are in it and in everything
+ * inside it. It stands where the chevron would be. Nothing for an empty container.
+ */
+export function RowCount({ n }: { n: number | null | undefined }) {
+  const t = useTheme();
+  if (!n) return null;
+  return <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ color: t.muted, fontSize: 14, fontVariant: ['tabular-nums'] }}>{n}</Text>;
 }
 
 /** Width a select-mode tick box adds in front of a row (the mark plus the gap after it). */
@@ -207,7 +221,7 @@ export function LinkButton({ title, onPress, hitSlop = 10 }: { title: string; on
 }
 
 /** Rounded card that stacks rows with hairline separators (the iOS grouped-list look). */
-export function Group({ children, style, inset = 66 }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; /** where the separators start, from the left */ inset?: number }) {
+export function Group({ children, style, inset = ROW_INSET }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; /** where the separators start, from the left */ inset?: number }) {
   const t = useTheme();
   const kids = React.Children.toArray(children);
   return (
@@ -219,23 +233,6 @@ export function Group({ children, style, inset = 66 }: { children: React.ReactNo
         </React.Fragment>
       ))}
     </View>
-  );
-}
-
-/**
- * Square-ish action with the icon above a short label; a row of these replaces cramped button rows.
- * The label always has room for two lines, so in a row of tiles every icon sits at the same height
- * whether its own label takes one line or two.
- */
-export function ActionTile({ icon, label, onPress, loading, disabled }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress?: () => void; loading?: boolean; disabled?: boolean }) {
-  const t = useTheme();
-  return (
-    <Pressable onPress={onPress} disabled={disabled || loading} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ flex: 1, minHeight: 84, borderRadius: radius.lg, backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.border, alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 4, opacity: disabled ? 0.5 : pressed ? 0.6 : 1 })}>
-      <View style={{ height: 24, justifyContent: 'center' }}>{loading ? <ActivityIndicator color={t.accent} /> : <Ionicons name={icon} size={22} color={t.accent} />}</View>
-      <View style={{ height: 30, justifyContent: 'center' }}>
-        <Text numberOfLines={2} maxFontSizeMultiplier={1.2} style={{ color: t.text, fontSize: 12, fontWeight: '600', textAlign: 'center', lineHeight: 15 }}>{label}</Text>
-      </View>
-    </Pressable>
   );
 }
 

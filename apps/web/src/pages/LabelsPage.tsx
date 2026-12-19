@@ -5,7 +5,7 @@ import type { LabelSize, Printer, PrintJob } from '@inventory/shared';
 import { api, isMediaMismatch, notAvailable, subscribe } from '../api';
 import { useAllLabelSizes, useItemLabelsEnabled, useLabelSizes, usePrinters, useTaxonomy } from '../lib/queries';
 import { useToast } from '../lib/toast';
-import { fmtDate, groupBy, downloadUrl } from '../lib/format';
+import { fmtAgo, fmtDate, groupBy, downloadUrl } from '../lib/format';
 import type { QueueEntry } from '../types';
 import { ErrorBox, Modal, Spinner } from '../components/Basics';
 import { ContainerSelect } from '../components/ContainerPicker';
@@ -208,22 +208,28 @@ function Jobs() {
   if (q.error) return <ErrorBox error={q.error} prefix="Print jobs" />;
   const jobs: PrintJob[] = q.data ?? [];
   if (!jobs.length) return <div className="empty">No print jobs yet.</div>;
+  // copies and status are only worth a column when some job differs from the usual (one copy, sent)
+  const anyCopies = jobs.some((j) => j.copies !== 1);
   return (
-    <div className="card pad0">
+    <div className="card pad0" style={{ overflowX: 'auto' }}>
       <table className="grid">
-        <thead><tr><th>When</th><th>Target</th><th>Size</th><th>Printer</th><th className="num">Copies</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>When</th><th>Label for</th><th>Size</th><th className="wide-only">Printer</th>{anyCopies && <th className="num">Copies</th>}<th></th><th className="wide-only"></th></tr></thead>
         <tbody>
-          {jobs.map((j) => (
-            <tr key={j.id}>
-              <td className="nowrap">{fmtDate(j.created_at)}</td>
-              <td>{j.target_id && (j.target_kind === 'item' || j.target_kind === 'container') ? <Link to={`/${j.target_kind}s/${j.target_id}`}>{j.target_kind} {j.target_id}</Link> : j.target_kind}</td>
-              <td>{sizeName(sizes.data, j.label_size_id)}</td>
-              <td>{printers.data?.find((p) => p.id === j.printer_id)?.name ?? j.printer_id ?? '—'}</td>
-              <td className="num">{j.copies}</td>
-              <td><span className={`badge ${j.status === 'sent' ? 'ok' : j.status === 'failed' ? 'danger' : ''}`} title={j.error ?? ''}>{j.status}</span>{j.error && <div className="small faint">{j.error}</div>}</td>
-              <td className="actions"><button className="ghost sm" onClick={() => navigator.clipboard?.writeText(j.zpl)} title="Copy ZPL">ZPL</button></td>
-            </tr>
-          ))}
+          {jobs.map((j) => {
+            const linked = j.target_id && (j.target_kind === 'item' || j.target_kind === 'container');
+            const name = j.target_name ?? (j.target_id ? `${j.target_kind} (deleted since)` : j.target_kind);
+            return (
+              <tr key={j.id}>
+                <td className="nowrap muted" title={fmtDate(j.created_at)}>{fmtAgo(j.created_at)}</td>
+                <td>{j.target_code && <><span className="code">{j.target_code}</span> </>}{linked && j.target_name ? <Link to={`/${j.target_kind}s/${j.target_id}`} style={{ color: 'inherit' }}>{name}</Link> : <span className="muted">{name}</span>}</td>
+                <td className="nowrap">{sizeName(sizes.data, j.label_size_id)}</td>
+                <td className="wide-only">{printers.data?.find((p) => p.id === j.printer_id)?.name ?? j.printer_id ?? ''}</td>
+                {anyCopies && <td className="num">{j.copies !== 1 ? j.copies : ''}</td>}
+                <td>{j.status !== 'sent' && <span className={`badge ${j.status === 'failed' ? 'danger' : ''}`} title={j.error ?? ''}>{j.status}</span>}{j.error && <div className="small faint">{j.error}</div>}</td>
+                <td className="actions wide-only"><button className="ghost sm" onClick={() => navigator.clipboard?.writeText(j.zpl)} title="Copy the start of the ZPL that was sent">ZPL</button></td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

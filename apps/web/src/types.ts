@@ -56,7 +56,7 @@ export interface ItemInput {
 export type ContainerNode = Container & { children: ContainerNode[]; subtree_item_count: number };
 
 export interface ContainerSummary {
-  children: Array<{ id: string; name: string; kind: string; item_count: number }>;
+  children: Array<{ id: string; name: string; kind: string; item_count: number; subtree_item_count?: number; contents?: string[] }>;
   groups: Array<{ category_id: string | null; label: string; count: number; qty: number; packages: string[] }>;
   item_count: number;
   subtree_item_count: number;

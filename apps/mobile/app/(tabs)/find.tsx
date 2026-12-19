@@ -1,6 +1,8 @@
 /**
  * Find: search as you type, or the things added lately while the box is empty. Swipe a row left to
  * delete it. The search is over everything; the items that match come first, the containers after them.
+ * A tile leads the item rows only when one of the items listed has a picture; a container's row ends
+ * with the number of items it holds.
  *
  * "Select" (or a long press on a row) puts tick boxes on the rows; the bar at the bottom then moves
  * or deletes everything ticked in one step (deleting asks first). Afterwards this list is still the
@@ -27,7 +29,9 @@ import { Chip, Empty, IconButton, Input, LinkButton, Loading, Row, Screen, Title
 import { useDelete } from '@/hooks/useDelete';
 import { useDebounced } from '@/hooks/useDebounced';
 import { useMove } from '@/hooks/useMove';
+import { useSubtreeCounts } from '@/hooks/useSubtreeCounts';
 import { useSelection } from '@/hooks/useSelection';
+import { anyItemPhoto } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { space, useTheme } from '@/lib/theme';
 
@@ -70,6 +74,9 @@ export default function FindScreen() {
 
   // select mode: tick rows, then move them all together; this list stays in front
   const shown: RowItem[] = showRecent ? recent.data?.items ?? [] : results;
+  const thumbs = useMemo(() => anyItemPhoto(shown), [shown]); // a tile in front of the rows only when one of them has a picture
+  const counts = useSubtreeCounts();
+  const extra = useMemo(() => [sel.ids, thumbs, counts], [sel.ids, thumbs, counts]); // what the rows depend on besides their own data
   const ticked = sel.active ? shown.filter((it) => sel.has(it.id)) : [];
   const startSelecting = (rowId?: string) => {
     if (sel.active) return;
@@ -94,6 +101,7 @@ export default function FindScreen() {
     <SwipeRow resetKey={item.id} bg={t.bg} disabled={sel.active} onSwipeChange={swipe.onSwipeChange} onDelete={() => del.deleteItem({ id: item.id, name: item.name, container_id: placeOf(item) })}>
       <ItemRow
         flat
+        thumb={thumbs}
         item={item}
         selected={sel.active ? sel.has(item.id) : undefined}
         onPress={() => (sel.active ? sel.toggle(item.id) : router.push({ pathname: '/item/[id]', params: { id: item.id } }))}
@@ -144,7 +152,7 @@ export default function FindScreen() {
           <FlashList
             data={recent.data?.items ?? []}
             keyExtractor={(it) => it.id}
-            extraData={sel.ids}
+            extraData={extra}
             scrollEnabled={swipe.scrollEnabled}
             onScrollBeginDrag={closeSwipeRows}
             keyboardDismissMode="on-drag"
@@ -164,14 +172,14 @@ export default function FindScreen() {
           data={found}
           keyExtractor={(x) => ('heading' in x ? 'heading' : 'box' in x ? `c:${x.box.id}` : x.id)}
           getItemType={(x) => ('heading' in x ? 'heading' : 'box' in x ? 'box' : 'item')}
-          extraData={sel.ids}
+          extraData={extra}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           scrollEnabled={swipe.scrollEnabled}
           onScrollBeginDrag={closeSwipeRows}
           renderItem={({ item: x }) =>
             'heading' in x ? <FoundHeading flat first={x.first} title={x.heading} />
-            : 'box' in x ? <FoundContainerRow flat container={x.box} onPress={() => { if (!sel.active) router.push({ pathname: '/container/[id]', params: { id: x.box.id } }); }} />
+            : 'box' in x ? <FoundContainerRow flat container={x.box} count={counts?.get(x.box.id)} onPress={() => { if (!sel.active) router.push({ pathname: '/container/[id]', params: { id: x.box.id } }); }} />
             : row(x)
           }
           ListEmptyComponent={search.isLoading ? <Loading /> : search.data ? <Empty icon="search-outline" title="Nothing matches" hint={search.data.parsed.categoryCodes.length ? `Looked in ${search.data.parsed.categoryCodes.join(', ')}` : 'Try a value, package, part number or short code.'} /> : null}

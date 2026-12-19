@@ -1,3 +1,10 @@
+/**
+ * Settings, in the order they are used: printing, AI and camera, the photos kept with containers, the
+ * offline copy, then the things set once: the server's address (one row saying where the app is
+ * connected; tap it for the form), the keys held on the server (only those that are set are listed)
+ * and the app itself.
+ */
+import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
@@ -14,7 +21,7 @@ import { Button, Card, Cell, Chip, Group, IconTile, Input, Row, Screen, Section,
 import { restartIntoUpdate, usePendingUpdate } from '@/hooks/useAppUpdate';
 import { keptText } from '@/lib/contents-photo';
 import { haptic } from '@/lib/haptics';
-import { addressName } from '@/lib/server-address';
+import { addressName, serverLine } from '@/lib/server-address';
 import { space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { clearOfflineCopy, refreshOfflineCopy } from '@/store/offline';
@@ -86,6 +93,13 @@ export default function SettingsScreen() {
   };
   const inUse = addressName({ home: s.serverUrl, tailscale: s.tailscaleUrl }, s.addressInUse);
   const offline = useReconnect((x) => x.offline);
+  // the address is set once: its form stays folded away unless there is something to put right
+  const [serverOpen, setServerOpen] = useState(() => offline || !s.serverUrl);
+  // only the keys that are set (or must be typed again) are listed; the rest are one line
+  const keyRows = (s.serverSync?.keys ?? []).filter((k) => k.group === 'ai' || k.group === 'suppliers');
+  const setKeys = keyRows.filter((k) => k.configured || k.needs_reentry);
+  const unsetKeys = keyRows.length - setKeys.length;
+  const keysLine = !keyRows.length ? null : !setKeys.length ? 'No keys are set on the server.' : unsetKeys ? `${unsetKeys} other${unsetKeys === 1 ? '' : 's'} not set` : null;
 
   const clearCache = async () => {
     qc.clear();
@@ -122,25 +136,6 @@ export default function SettingsScreen() {
     <Screen padded={false} style={{ paddingTop: insets.top }}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: 48 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <Title large>Settings</Title>
-
-        <Section title="Server">
-          <Card style={{ gap: space.sm }}>
-            <Txt size={13} weight="600" muted>Home address</Txt>
-            <Input value={url} onChangeText={setUrl} placeholder="inventory.example.com" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
-            <Txt size={13} weight="600" muted>Tailscale address (for when you are out)</Txt>
-            <Input value={tsUrl} onChangeText={setTsUrl} placeholder="None" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
-            <Input value={key} onChangeText={setKey} placeholder="Access key (only if your proxy asks for one)" autoCapitalize="none" autoCorrect={false} secureTextEntry />
-            <Button title="Save & test" icon="pulse-outline" variant="primary" loading={testing} onPress={applyServer} />
-            {(health ?? []).map((h) => <Txt key={h.text} size={13} color={h.ok ? t.success : t.danger}>{h.text}</Txt>)}
-            <Txt muted size={12}>
-              {inUse && !offline ? `Connected through the ${inUse === 'home' ? 'home' : 'Tailscale'} address. ` : ''}The app uses whichever address answers and changes over by itself. Away from home, switch Tailscale on.
-            </Txt>
-          </Card>
-        </Section>
-
-        <Section title="Offline">
-          <OfflineCard />
-        </Section>
 
         <Section title="Printing">
           <Card style={{ gap: space.md }}>
@@ -215,14 +210,47 @@ export default function SettingsScreen() {
         </Section>
 
         {/* every photo kept with a container, for looking through and clearing out */}
-        <Group style={{ marginTop: space.sm }}>
-          <Cell title="Photos of containers" subtitle={keptPhotos.data?.length ? keptText(keptPhotos.data) : 'Every photo kept with a container'} left={<IconTile name="images-outline" tone="muted" />} onPress={() => router.push('/photos')} />
-        </Group>
+        <Section title="Photos">
+          <Group>
+            <Cell title="Photos of containers" subtitle={keptPhotos.data?.length ? keptText(keptPhotos.data) : 'Every photo kept with a container'} left={<IconTile name="images-outline" tone="muted" />} onPress={() => router.push('/photos')} />
+          </Group>
+        </Section>
+
+        <Section title="Offline">
+          <OfflineCard />
+        </Section>
+
+        <Section title="Server">
+          <Group>
+            <Cell
+              title="Address"
+              subtitle={serverLine({ home: s.serverUrl, tailscale: s.tailscaleUrl }, s.addressInUse, offline)}
+              left={<IconTile name="server-outline" tone="muted" />}
+              right={<Ionicons name={serverOpen ? 'chevron-up' : 'chevron-down'} size={16} color={t.muted} />}
+              chevron={false}
+              onPress={() => setServerOpen((o) => !o)}
+            />
+          </Group>
+          {serverOpen ? (
+          <Card style={{ gap: space.sm, marginTop: space.sm }}>
+            <Txt size={13} weight="600" muted>Home address</Txt>
+            <Input value={url} onChangeText={setUrl} placeholder="inventory.example.com" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+            <Txt size={13} weight="600" muted>Tailscale address (for when you are out)</Txt>
+            <Input value={tsUrl} onChangeText={setTsUrl} placeholder="None" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+            <Input value={key} onChangeText={setKey} placeholder="Access key (only if your proxy asks for one)" autoCapitalize="none" autoCorrect={false} secureTextEntry />
+            <Button title="Save & test" icon="pulse-outline" variant="primary" loading={testing} onPress={applyServer} />
+            {(health ?? []).map((h) => <Txt key={h.text} size={13} color={h.ok ? t.success : t.danger}>{h.text}</Txt>)}
+            <Txt muted size={12}>
+              {inUse && !offline ? `Connected through the ${inUse === 'home' ? 'home' : 'Tailscale'} address. ` : ''}The app uses whichever address answers and changes over by itself. Away from home, switch Tailscale on.
+            </Txt>
+          </Card>
+          ) : null}
+        </Section>
 
         <Section title="API keys (server)">
           <Card style={{ gap: space.sm }}>
             <Txt muted size={12}>Keys live on the server and never leave it. Syncing pulls their status, the default AI provider and printer defaults into this app.</Txt>
-            {(s.serverSync?.keys ?? []).filter((k) => k.group === 'ai' || k.group === 'suppliers').map((k) => (
+            {setKeys.map((k) => (
               <Row key={k.key} style={{ justifyContent: 'space-between' }}>
                 <Txt size={13} numberOfLines={1}>{k.label}</Txt>
                 <Txt mono size={12} style={{ flexShrink: 0 }} color={k.needs_reentry ? t.danger : k.configured ? t.success : t.muted}>
@@ -230,6 +258,7 @@ export default function SettingsScreen() {
                 </Txt>
               </Row>
             ))}
+            {keysLine ? <Txt muted size={13}>{keysLine}</Txt> : null}
             {s.serverSync ? (
               <Txt muted size={12}>
                 AI default: {s.serverSync.aiDefaultProvider === 'google' ? `Gemini (${s.serverSync.aiModels.google ?? '?'})` : s.serverSync.aiDefaultProvider === 'openrouter' ? `OpenRouter (${s.serverSync.aiModels.openrouter ?? '?'})` : `Claude (${s.serverSync.aiModels.anthropic ?? '?'})`} · synced {new Date(s.serverSync.at).toLocaleString()}

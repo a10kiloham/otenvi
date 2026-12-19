@@ -12,7 +12,8 @@ import { Confirm, Crumbs, ErrorBox, Spinner } from '../components/Basics';
 import { CategoryPicker } from '../components/CategoryPicker';
 import { ContainerPickerModal } from '../components/ContainerPicker';
 import { LabelPreview } from '../components/LabelPreview';
-import { ParamsForm } from '../components/ParamsForm';
+import { ParamsForm, ParamsRead } from '../components/ParamsForm';
+import { Icon } from '../components/Icon';
 import { PrintDialog } from '../components/PrintDialog';
 import { QtyControl } from '../components/QtyControl';
 import s from './ItemPage.module.css';
@@ -34,10 +35,12 @@ export default function ItemPage() {
   const [deleting, setDeleting] = useState(false);
   const [over, setOver] = useState(false);
   const [version, setVersion] = useState(0);
-  const nameRef = useRef<HTMLInputElement>(null);
+  const [editParams, setEditParams] = useState(false); // parameters are read until one is to be changed
+  const nameRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setDraft({}); }, [item?.id, item?.updated_at]);
+  useEffect(() => { setEditParams(false); }, [item?.id]);
   const dirty = Object.keys(draft).length > 0;
   const val = <K extends keyof Draft>(k: K): Draft[K] => (k in draft ? draft[k] : (item?.[k as keyof typeof item] as Draft[K]));
   const setD = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
@@ -45,7 +48,7 @@ export default function ItemPage() {
   const invalidate = () => { qc.invalidateQueries({ queryKey: keys.item(id) }); qc.invalidateQueries({ queryKey: ['search'] }); qc.invalidateQueries({ queryKey: ['events'] }); setVersion((v) => v + 1); };
   const patch = useMutation({
     mutationFn: (body: ItemInput) => api.updateItem(id, body),
-    onSuccess: () => { invalidate(); setDraft({}); },
+    onSuccess: () => { invalidate(); setDraft({}); setEditParams(false); },
     onError: (e) => toast.error(e, 'Save failed'),
   });
   const save = useCallback(() => {
@@ -91,6 +94,11 @@ export default function ItemPage() {
   const [tagText, setTagText] = useState('');
   const img = useMemo(() => (item ? thumbUrl(item, 480) : null), [item]);
 
+  // the details form stays folded while it has nothing in it
+  const shownName = val('name') ?? '';
+  useEffect(() => { const el = nameRef.current; if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px`; } }, [shownName, item?.id]);
+  const hasDetails = !!(item && (item.mpn || item.manufacturer || item.package || item.datasheet_url || item.description || item.notes || item.tags?.length || item.pack_quantity != null));
+
   if (q.isLoading) return <div className="page"><Spinner label="Loading item…" /></div>;
   if (q.error || !item) return <div className="page"><ErrorBox error={q.error ?? new Error('Not found')} prefix="Item" /></div>;
 
@@ -98,33 +106,33 @@ export default function ItemPage() {
     <div className="page">
       <div className="row small muted" style={{ marginBottom: 8 }}>
         <Link to="/">Search</Link><span className="faint">›</span>
-        {item.container_crumbs?.length ? <Crumbs crumbs={item.container_crumbs} /> : <span className="faint">unplaced</span>}
+        {item.container_crumbs?.length ? <Crumbs crumbs={item.container_crumbs} code="none" /> : <span className="faint">unplaced</span>}
         <span className="spacer" />
         <span className="code" title="short code">{item.short_code}</span>
-        <span className="faint">created {fmtDate(item.created_at, false)} · updated {fmtDate(item.updated_at)}</span>
       </div>
 
-      <div className="split right">
+      <div className={itemLabels ? 'split right' : s.single}>
         <div className="col" style={{ gap: 14 }}>
           <div className={s.head}>
             <div
-              className={`${s.image} ${over ? s.over : ''}`} title="Click or drop an image to replace" role="button" tabIndex={0}
+              className={`${s.image} ${img ? '' : s.noImage} ${over ? s.over : ''}`} title={img ? 'Click or drop a picture to replace it' : 'Click or drop a picture to add one'} role="button" tabIndex={0}
               onClick={() => fileRef.current?.click()} onKeyDown={(e) => { if (e.key === 'Enter') fileRef.current?.click(); }}
               onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
               onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) upload.mutate(f); }}
             >
-              {upload.isPending ? <Spinner /> : img ? <img src={`${img}&v=${version}`} alt={item.name} /> : <span>No image<br />click or drop to add</span>}
+              {upload.isPending ? <Spinner /> : img ? <img src={`${img}&v=${version}`} alt={item.name} /> : <span><Icon name="image-outline" size={20} /><br />Add a picture</span>}
               <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ''; }} />
             </div>
             <div className="col grow" style={{ gap: 8 }}>
-              <input ref={nameRef} className={s.name} value={val('name') ?? ''} onChange={(e) => setD('name', e.target.value)} aria-label="Name" />
+              {/* a box that grows with the name: a long one wraps instead of running off the edge */}
+              <textarea ref={nameRef} rows={1} className={s.name} value={val('name') ?? ''} onChange={(e) => setD('name', e.target.value.replace(/\n/g, ' '))} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} aria-label="Name" />
               <div className="row small muted">
-                {item.name_auto ? <span className="badge ok" title="Composed from category and params">auto-named</span> : <span className="badge" title="Set by hand">custom name</span>}
-                {!item.name_auto && <button className="ghost sm" onClick={() => quick({ name: null, name_auto: true }, 'Name regenerated')}>regenerate from params</button>}
-                {item.primary_value && <span>label value <b>{item.primary_value}</b></span>}
-                <span className={`badge ${item.status === 'active' ? 'ok' : item.status === 'depleted' ? 'warn' : ''}`}>{item.status}</span>
-                <select value={item.status} onChange={(e) => quick({ status: e.target.value as ItemStatus })} aria-label="Status" className="sm">
-                  {(['active', 'depleted', 'archived'] as const).map((st) => <option key={st} value={st}>{st}</option>)}
+                <span title={item.name_auto ? 'Composed from the category and the parameters; it follows them when they change' : 'Typed by hand'}>{item.name_auto ? 'Named from its parameters' : 'Name typed by hand'}</span>
+                {!item.name_auto && <button className="ghost sm" onClick={() => quick({ name: null, name_auto: true }, 'Name regenerated')}>name it from its parameters</button>}
+                {itemLabels && item.primary_value && <span>· on its label: <b>{item.primary_value}</b></span>}
+                <span className="spacer" />
+                <select value={item.status} onChange={(e) => quick({ status: e.target.value as ItemStatus })} aria-label="Status" className={item.status === 'active' ? s.quiet : ''}>
+                  {(['active', 'depleted', 'archived'] as const).map((st) => <option key={st} value={st}>{st === 'active' ? 'In use' : st === 'depleted' ? 'Used up' : 'Archived'}</option>)}
                 </select>
               </div>
               <div className="row">
@@ -133,26 +141,32 @@ export default function ItemPage() {
               </div>
               <div className="row">
                 <span className="muted small">Quantity</span>
-                <QtyControl id={id} quantity={item.quantity} unit={item.quantity_unit} size="lg" onChanged={() => setVersion((v) => v + 1)} />
+                <QtyControl id={id} quantity={item.quantity} size="lg" onChanged={() => setVersion((v) => v + 1)} />
                 <input value={val('quantity_unit') ?? ''} onChange={(e) => setD('quantity_unit', e.target.value)} style={{ width: 70 }} aria-label="Unit" />
-                <span className="muted small">min</span>
-                <input type="number" value={val('min_quantity') ?? ''} onChange={(e) => setD('min_quantity', e.target.value === '' ? null : Number(e.target.value))} style={{ width: 80 }} aria-label="Minimum quantity" />
+                <span className="row nowrap"><span className="muted small" title="Tell me when there are fewer than this">at least</span>
+                  <input type="number" value={val('min_quantity') ?? ''} onChange={(e) => setD('min_quantity', e.target.value === '' ? null : Number(e.target.value))} style={{ width: 70 }} aria-label="Minimum quantity" /></span>
               </div>
               <div className="row">
                 <span className="muted small">Location</span>
-                {item.container_crumbs?.length ? <Crumbs crumbs={item.container_crumbs} /> : <span className="faint">unplaced</span>}
+                {item.container_crumbs?.length ? <Crumbs crumbs={item.container_crumbs} code="last" /> : <span className="faint">unplaced</span>}
                 <button className="sm" onClick={() => setMoving(true)}>Move… <kbd>M</kbd></button>
               </div>
             </div>
           </div>
 
           <div className="card">
-            <h3>Parameters {item.category_path && <span className="faint small">· {item.category_path}</span>}</h3>
-            <ParamsForm schema={schema} fields={item.form?.fields} params={params} onChange={(p) => setD('params', p)} categoryId={item.category_id} extraKeys={item.form?.extraKeys} chipLimit={8} />
+            <div className="row" style={{ marginBottom: 6 }}>
+              <h3 style={{ margin: 0 }}>Parameters</h3>
+              <span className="spacer" />
+              <button className="sm" onClick={() => setEditParams((v) => !v)}>{editParams ? 'Done' : 'Change'}</button>
+            </div>
+            {editParams
+              ? <ParamsForm schema={schema} fields={item.form?.fields} params={params} onChange={(p) => setD('params', p)} categoryId={item.category_id} extraKeys={item.form?.extraKeys} chipLimit={8} />
+              : <ParamsRead schema={schema} params={params} onEdit={() => setEditParams(true)} />}
           </div>
 
-          <div className="card">
-            <h3>Details</h3>
+          <details className={`card ${s.fold}`} open={hasDetails || undefined}>
+            <summary><h3>Details</h3>{!hasDetails && <span className="small faint"> part number, package, datasheet, notes, tags: none yet</span>}</summary>
             <div className="form-grid">
               <label className="lbl" htmlFor="f-mpn">MPN</label>
               <div className="row"><input id="f-mpn" value={val('mpn') ?? ''} onChange={(e) => setD('mpn', e.target.value)} /><input value={val('manufacturer') ?? ''} onChange={(e) => setD('manufacturer', e.target.value)} placeholder="manufacturer" aria-label="Manufacturer" /></div>
@@ -166,14 +180,14 @@ export default function ItemPage() {
               <textarea id="f-notes" value={val('notes') ?? ''} onChange={(e) => setD('notes', e.target.value)} />
               <div className="lbl">Tags</div>
               <div className={s.tags}>
-                {tags.map((t) => <span key={t} className={s.tag}>{t}<button onClick={() => setD('tags', tags.filter((x) => x !== t))} aria-label={`Remove tag ${t}`}>✕</button></span>)}
+                {tags.map((t) => <span key={t} className={s.tag}>{t}<button onClick={() => setD('tags', tags.filter((x) => x !== t))} aria-label={`Remove tag ${t}`}><Icon name="close" size={12} /></button></span>)}
                 <input value={tagText} onChange={(e) => setTagText(e.target.value)} placeholder="add tag…" style={{ width: 120, minHeight: 26 }}
                   onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && tagText.trim()) { e.preventDefault(); if (!tags.includes(tagText.trim())) setD('tags', [...tags, tagText.trim()]); setTagText(''); } }} />
               </div>
               <label className="lbl" htmlFor="f-pack">Pack qty</label>
               <input id="f-pack" type="number" value={val('pack_quantity') ?? ''} onChange={(e) => setD('pack_quantity', e.target.value === '' ? null : Number(e.target.value))} style={{ width: 100 }} />
             </div>
-          </div>
+          </details>
 
           <div className="card">
             <div className="row" style={{ marginBottom: 6 }}>
@@ -194,7 +208,7 @@ export default function ItemPage() {
                       <td className="num">{fmtMoney(sp.unit_price, sp.currency)}{sp.price_qty ? <span className="faint small"> @{sp.price_qty}</span> : null}</td>
                       <td>{sp.stock_hint ?? ''}</td>
                       <td className="small faint">{fmtDate(sp.last_seen_at, false)}</td>
-                      <td className="actions"><button className="ghost sm" onClick={() => delSupplier.mutate(sp.id)} aria-label="Remove supplier">✕</button></td>
+                      <td className="actions"><button className="ghost sm" onClick={() => delSupplier.mutate(sp.id)} aria-label="Remove supplier"><Icon name="close" /></button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -206,7 +220,13 @@ export default function ItemPage() {
             <button className="sm" onClick={() => dup.mutate()} title="Duplicate with the primary value cleared">Duplicate</button>
             <Link to={`/items/new?category=${item.category_id ?? ''}&container=${item.container_id ?? ''}`} className="btn sm">Add similar</Link>
             <span className="spacer" />
-            <button className="sm danger" onClick={() => setDeleting(true)}>Delete</button>
+            <button className="ghost sm danger" onClick={() => setDeleting(true)}><Icon name="trash-outline" /> Delete…</button>
+          </div>
+          <div className="row small faint">
+            <span>Added {fmtDate(item.created_at, false)} ({item.source}) · changed {fmtDate(item.updated_at)}</span>
+            <span className="spacer" />
+            <a href={`/q/${item.short_code}`} target="_blank" rel="noreferrer" className="muted">/q/{item.short_code}</a>
+            <a href={`/api/items/${item.id}`} target="_blank" rel="noreferrer" className="muted">Raw data</a>
           </div>
 
           {dirty && (
@@ -219,23 +239,13 @@ export default function ItemPage() {
           )}
         </div>
 
-        <aside className="col" style={{ gap: 12 }}>
-          {itemLabels && (
-            <div className="card">
-              <h3>Label</h3>
-              <LabelPreview kind="item" id={id} defaultSizeId={defaultSize} version={`${item.updated_at}-${version}`} />
-              <div className="small faint" style={{ marginTop: 6 }}>{item.label_printed_at ? `Last printed ${fmtDate(item.label_printed_at)}` : 'Never printed'} · <kbd>P</kbd> print</div>
-            </div>
-          )}
-          <div className="card small">
-            <h3>Links</h3>
-            <div className="col" style={{ gap: 4 }}>
-              <a href={`/q/${item.short_code}`} target="_blank" rel="noreferrer">QR link /q/{item.short_code}</a>
-              <a href={`/api/items/${item.id}`} target="_blank" rel="noreferrer" className="muted">Raw JSON</a>
-              <span className="faint">source: {item.source}</span>
-            </div>
-          </div>
-        </aside>
+        {itemLabels && (
+          <aside className="card">
+            <h3>Label</h3>
+            <LabelPreview kind="item" id={id} defaultSizeId={defaultSize} version={`${item.updated_at}-${version}`} />
+            <div className="small faint" style={{ marginTop: 6 }}>{item.label_printed_at ? `Last printed ${fmtDate(item.label_printed_at)}` : 'Never printed'} · <kbd>P</kbd> print</div>
+          </aside>
+        )}
       </div>
 
       {printing && itemLabels && <PrintDialog targets={[{ kind: 'item', id }]} sizeId={defaultSize} onClose={() => setPrinting(false)} />}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useContainerTree, flattenTree } from '../lib/queries';
 import type { ContainerNode } from '../types';
-import { ContainerTree, kindIcon } from './ContainerTree';
+import { ContainerTree } from './ContainerTree';
 import { Modal, Spinner } from './Basics';
 
 /** Modal tree picker. `onPick(null)` = unplaced when `allowNone`. */
@@ -38,7 +38,7 @@ export function ContainerSelect({ value, onChange, allowNone = true, noneLabel =
     <select id={id} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} style={style}>
       {allowNone && <option value="">{noneLabel}</option>}
       {flat.filter((n) => !excludeIds?.has(n.id)).map((n) => (
-        <option key={n.id} value={n.id}>{'  '.repeat(n.depth)}{kindIcon(n.kind)} {n.name} ({n.short_code})</option>
+        <option key={n.id} value={n.id}>{'  '.repeat(n.depth)}{n.name} ({n.short_code})</option>
       ))}
     </select>
   );

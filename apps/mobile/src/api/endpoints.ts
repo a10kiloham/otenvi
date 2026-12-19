@@ -55,7 +55,7 @@ export type ItemDetail = Item & { schema: ParamDef[]; form: { fields: FormField[
 export type ContainerNode = Container & { children: ContainerNode[]; subtree_item_count: number; /** a few of the things inside, for a one-line preview */ contents?: string[] };
 
 export interface ContainerSummary {
-  children: Array<{ id: string; short_code: string; name: string; kind: string; content_hint: string | null; item_count: number; contents?: string[] }>;
+  children: Array<{ id: string; short_code: string; name: string; kind: string; content_hint: string | null; item_count: number; /** items in it and in everything inside it; missing from a server that does not send it yet */ subtree_item_count?: number; contents?: string[] }>;
   groups: Array<{ label: string; count: number; qty: number; category_id?: string | null }>;
   item_count: number;
   subtree_item_count: number;

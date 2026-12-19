@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ContainerNode } from '../types';
 import { containerAncestors } from '../lib/queries';
+import { Icon, KindIcon } from './Icon';
 import s from './ContainerTree.module.css';
 
 export interface ContainerTreeProps {
@@ -16,11 +17,6 @@ export interface ContainerTreeProps {
   filter?: string;
   defaultExpandDepth?: number;
 }
-
-const KIND_ICON: Record<string, string> = {
-  workspace: '🏠', room: '🚪', shelf: '🗄', rack: '🗄', cabinet: '🗄', drawer: '🗃', crate: '📦', box: '📦', bin: '🪣', tray: '🍱', bag: '👝', reel: '⭕', envelope: '✉', organiser: '▦', compartment: '▢', toolbox: '🧰', vehicle: '🚗',
-};
-export const kindIcon = (k: string) => KIND_ICON[k] ?? '▫';
 
 export function ContainerTree({ nodes, selectedId, onSelect, onMove, allowRoot, disabledIds, showCounts = true, filter, defaultExpandDepth = 1 }: ContainerTreeProps) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -79,9 +75,9 @@ export function ContainerTree({ nodes, selectedId, onSelect, onMove, allowRoot, 
               title={`${n.path}${n.content_hint ? ` — ${n.content_hint}` : ''}`}
             >
               <button type="button" className={`${s.toggle} ${leaf ? s.leaf : ''}`} onClick={(e) => { e.stopPropagation(); toggle(n.id); }} aria-label={open ? 'Collapse' : 'Expand'} tabIndex={-1}>
-                {open ? '▼' : '▶'}
+                <Icon name={open ? 'chevron-down' : 'chevron-forward'} size={12} />
               </button>
-              <span aria-hidden>{kindIcon(n.kind)}</span>
+              <KindIcon kind={n.kind} size={15} />
               <span className={s.name}>{n.name} {n.zone_code && <span className={s.kind}>{n.zone_code}</span>}</span>
               {showCounts && <span className={s.count} title={`${n.item_count ?? 0} items here, ${n.subtree_item_count} in subtree`}>{n.subtree_item_count || ''}</span>}
             </div>

@@ -9,11 +9,32 @@
 .chip.cat { background: var(--ok-soft); color: var(--ok); }
 .chip.pkg { background: var(--warn-soft); color: var(--warn); }
 .bulk { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; background: var(--accent-soft); border-radius: var(--radius); margin: 8px 0; }
-.examples { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 20px auto; max-width: 900px; }
-.stat { text-align: center; }
-.stat b { display: block; font-size: 24px; }
+.heading { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); margin: 16px 0 6px; }
+/* a column that only fits a wide page, and the line that stands in for it on a narrow one */
+.narrow { display: none; }
+@media (max-width: 760px) { .wide { display: none !important; } .narrow { display: block; } }
+.home { max-width: 1200px; margin: 4px auto 0; }
+.summary { font-size: 16px; color: var(--fg-muted); margin: 6px 0 14px; }
+.summary b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.homeGrid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px 28px; align-items: start; }
+.homeGrid .heading { margin-top: 0; }
+@media (max-width: 900px) { .homeGrid { grid-template-columns: 1fr; } }
+/* each place: its name, a bar for its share of the items, the number. Rooms inside a building are indented and lighter. */
+.places { display: flex; flex-direction: column; }
+.place { display: grid; grid-template-columns: minmax(0, 11em) minmax(40px, 1fr) 4ch; gap: 10px; align-items: center; padding: 4px 6px; border-radius: var(--radius-sm); color: var(--fg); font-weight: 600; }
+.place:hover { background: var(--bg-sunken); text-decoration: none; }
+.place.sub { font-weight: 400; }
+.place.sub .placeName { padding-left: 14px; }
+.placeName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar { height: 6px; display: block; }
+.bar span { display: block; height: 100%; min-width: 1px; background: var(--fg-faint); border-radius: 1px; }
+.place.sub .bar span { background: var(--border-strong); }
+.placeN { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; color: var(--fg-muted); font-weight: 400; }
 .qty { display: inline-flex; align-items: center; gap: 2px; }
 .qty input { width: 64px; text-align: right; padding: 2px 4px; min-height: 24px; }
 .qty button { min-height: 24px; width: 24px; padding: 0; }
 .tableWrap { overflow-x: auto; }
+/* ways to narrow a search: they wrap on a wide page; on a phone they are one row that moves sideways only */
+.facets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+@media (max-width: 760px) { .facets { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior: none; touch-action: pan-x; scrollbar-width: none; } .facets::-webkit-scrollbar { display: none; } .facets > * { flex: none; } }
+.place { grid-template-columns: minmax(0, 14em) minmax(40px, 1fr) 4ch; }

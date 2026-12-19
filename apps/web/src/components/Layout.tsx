@@ -7,24 +7,41 @@ import { useHotkey } from '../lib/hotkeys';
 import { useToast, useToastState } from '../lib/toast';
 import { fmtAgo } from '../lib/format';
 import type { EventRow } from '../types';
+import { Icon } from './Icon';
 import s from './Layout.module.css';
 
-const NAV: Array<{ to: string; label: string; hint?: string; end?: boolean }> = [
-  { to: '/', label: 'Search', hint: '/', end: true },
-  { to: '/items/new', label: 'Add item', hint: 'A' },
-  { to: '/containers', label: 'Containers', hint: 'C' },
+/**
+ * The pages. On a phone-width screen the row has room for three: the `main` ones stay in the bar and
+ * the rest open from "More" (which carries the name of the page when the page is one of them), so
+ * nothing is ever off the edge of the screen.
+ */
+const NAV: Array<{ to: string; label: string; short?: string; hint?: string; end?: boolean; main?: boolean }> = [
+  { to: '/', label: 'Search', hint: '/', end: true, main: true },
+  { to: '/items/new', label: 'Add item', short: 'Add', hint: 'A', main: true },
+  { to: '/containers', label: 'Containers', hint: 'C', main: true },
   { to: '/lookup', label: 'Lookup', hint: 'L' },
   { to: '/labels', label: 'Labels' },
   { to: '/taxonomy', label: 'Taxonomy' },
   { to: '/import', label: 'Import' },
   { to: '/settings', label: 'Settings' },
 ];
+const isAt = (path: string, n: { to: string; end?: boolean }) => (n.end ? path === n.to : path === n.to || path.startsWith(`${n.to}/`));
 
 export function Layout({ children }: { children: ReactNode }) {
   const [theme, , cycleTheme] = useTheme();
   const [drawer, setDrawer] = useState(false);
+  const [more, setMore] = useState(false);
   const nav = useNavigate();
   const loc = useLocation();
+  useEffect(() => { setMore(false); }, [loc.pathname]);
+  useEffect(() => {
+    if (!more) return;
+    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as Element | null)?.closest?.('[data-more]')) setMore(false); };
+    window.addEventListener('pointerdown', close); window.addEventListener('keydown', close);
+    return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', close); };
+  }, [more]);
+  const rest = NAV.filter((n) => !n.main);
+  const hereInRest = rest.find((n) => isAt(loc.pathname, n));
 
   useHotkey('a', () => nav('/items/new'));
   useHotkey('c', () => nav('/containers'));
@@ -47,13 +64,21 @@ export function Layout({ children }: { children: ReactNode }) {
         </NavLink>
         <nav className={s.links} aria-label="Main">
           {NAV.map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `${s.link} ${isActive ? s.active : ''}`}>
-              {n.label}{n.hint && <kbd className={s.hint}>{n.hint}</kbd>}
+            <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `${s.link} ${n.main ? '' : s.rest} ${isActive ? s.active : ''}`}>
+              {n.short ? <><span className={s.long}>{n.label}</span><span className={s.short}>{n.short}</span></> : n.label}{n.hint && <kbd className={s.hint}>{n.hint}</kbd>}
             </NavLink>
           ))}
         </nav>
-        <button className="ghost sm" onClick={() => setDrawer((d) => !d)} title="Activity (?)" aria-pressed={drawer} aria-label="Activity">⟲<span className={s.activityLabel}> Activity</span></button>
-        <button className="ghost icon" onClick={cycleTheme} title={`Theme: ${theme}`} aria-label="Toggle dark mode">{isDark ? '☾' : '☀'}</button>
+        <div className={s.more} data-more>
+          <button className={`ghost sm ${hereInRest ? s.active : ''}`} onClick={() => setMore((m) => !m)} aria-expanded={more} aria-haspopup="menu">{hereInRest?.label ?? 'More'} <Icon name="chevron-down" size={12} /></button>
+          {more && (
+            <div className={s.menu} role="menu">
+              {rest.map((n) => <NavLink key={n.to} to={n.to} role="menuitem" className={({ isActive }) => `${s.menuItem} ${isActive ? s.active : ''}`}>{n.label}</NavLink>)}
+            </div>
+          )}
+        </div>
+        <button className="ghost sm" onClick={() => setDrawer((d) => !d)} title="Activity (?)" aria-pressed={drawer} aria-label="Activity"><Icon name="time-outline" /><span className={s.activityLabel}> Activity</span></button>
+        <button className="ghost icon" onClick={cycleTheme} title={`Theme: ${theme}`} aria-label="Toggle dark mode"><Icon name={isDark ? 'moon-outline' : 'sunny-outline'} /></button>
       </header>
       <main className={s.main}>{children}</main>
       <Toasts />
@@ -71,7 +96,7 @@ function Toasts() {
         <div key={t.id} className={s.toast} data-kind={t.kind}>
           <span className="grow">{t.message}</span>
           {t.action && <button className="sm" onClick={async () => { await t.action!.onClick(); dismiss(t.id); }}>{t.action.label}</button>}
-          <button className="ghost icon sm" onClick={() => dismiss(t.id)} aria-label="Dismiss">✕</button>
+          <button className="ghost icon sm" onClick={() => dismiss(t.id)} aria-label="Dismiss"><Icon name="close" /></button>
         </div>
       ))}
     </div>
@@ -114,7 +139,7 @@ function ActivityDrawer({ onClose }: { onClose: () => void }) {
       <div className={s.drawerHead}>
         <h2 style={{ margin: 0 }} className="grow">Activity</h2>
         <button className="ghost sm" onClick={() => q.refetch()}>Refresh</button>
-        <button className="ghost icon" onClick={onClose} aria-label="Close">✕</button>
+        <button className="ghost icon" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
       </div>
       <div className={s.drawerBody}>
         {q.isLoading && <span className="spinner" />}

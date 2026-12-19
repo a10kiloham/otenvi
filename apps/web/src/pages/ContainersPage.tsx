@@ -11,7 +11,8 @@ import type { ContainerInput, ContainerNode } from '../types';
 import { Confirm, Crumbs, ErrorBox, Modal, Spinner } from '../components/Basics';
 import { ItemsGrid } from '../components/ItemsGrid';
 import { ContainerSelect } from '../components/ContainerPicker';
-import { ContainerTree, kindIcon } from '../components/ContainerTree';
+import { ContainerTree } from '../components/ContainerTree';
+import { Icon, KindIcon } from '../components/Icon';
 import { LabelPreview } from '../components/LabelPreview';
 import { PrintDialog } from '../components/PrintDialog';
 import s from './ContainersPage.module.css';
@@ -23,6 +24,8 @@ export default function ContainersPage() {
   const toast = useToast();
   const tree = useContainerTree();
   const [filter, setFilter] = useState('');
+  const [treeOpen, setTreeOpen] = useState(false); // phone width only: the tree is folded away while a container is open
+  useEffect(() => { setTreeOpen(false); }, [id]);
   const [editing, setEditing] = useState<{ mode: 'create'; parentId: string | null } | { mode: 'edit'; container: Container } | null>(null);
 
   const invalidateTree = () => { qc.invalidateQueries({ queryKey: ['containers'] }); qc.invalidateQueries({ queryKey: ['container'] }); qc.invalidateQueries({ queryKey: ['search'] }); };
@@ -39,17 +42,20 @@ export default function ContainersPage() {
   return (
     <div className="page wide">
       <div className="split">
-        <aside className={`card ${s.side}`}>
+        <aside className={`card ${s.side} ${id && !treeOpen ? s.folded : ''}`}>
+          {id && <button className={`ghost sm ${s.unfold}`} onClick={() => setTreeOpen((o) => !o)} aria-expanded={treeOpen}><Icon name={treeOpen ? 'chevron-down' : 'chevron-forward'} size={12} /> All containers</button>}
+          <div className={s.treeBody}>
           <div className="row" style={{ marginBottom: 8 }}>
             <input placeholder="Filter containers…" value={filter} onChange={(e) => setFilter(e.target.value)} className="grow" aria-label="Filter containers" />
-            <button className="sm primary" onClick={() => setEditing({ mode: 'create', parentId: id ?? null })} title="New container">+</button>
+            <button className="sm primary" onClick={() => setEditing({ mode: 'create', parentId: id ?? null })} title="New container" aria-label="New container"><Icon name="add" /></button>
           </div>
           {tree.isLoading && <Spinner />}
           {tree.error && <ErrorBox error={tree.error} />}
           {tree.data && (
             <ContainerTree nodes={tree.data} selectedId={id} onSelect={(n) => nav(`/containers/${n.id}`)} onMove={(cid, parent) => move.mutate({ id: cid, parent })} allowRoot filter={filter} defaultExpandDepth={2} />
           )}
-          <div className="small faint" style={{ marginTop: 8 }}>Drag a container onto another to move it. Counts are items in the subtree.</div>
+          <div className="small faint kbd-only" style={{ marginTop: 8 }}>Drag a container onto another to move it. The numbers are the items in it and in everything inside it.</div>
+          </div>
         </aside>
         <section>
           {id ? <ContainerDetail id={id} onEdit={(c) => setEditing({ mode: 'edit', container: c })} onCreateChild={() => setEditing({ mode: 'create', parentId: id })} />
@@ -112,74 +118,95 @@ function ContainerDetail({ id, onEdit, onCreateChild }: { id: string; onEdit: (c
   if (detail.error || !c) return <ErrorBox error={detail.error ?? new Error('Not found')} prefix="Container" />;
   const items = contents.data?.items ?? [];
 
-  return (
-    <div className="col" style={{ gap: 12 }}>
-      <div className="row small muted"><Crumbs crumbs={c.crumbs.slice(0, -1)} /> {c.crumbs.length > 1 && <span className="faint">›</span>} <span className="code">{c.short_code}</span></div>
-      <div className="split right" style={{ gap: 12 }}>
-        <div className="col" style={{ gap: 12 }}>
-          <div className="row">
-            <h1 style={{ margin: 0 }}>{kindIcon(c.kind)} {c.name}</h1>
-            <span className="badge">{c.kind}</span>
-            {c.zone_code && c.has_label !== false && <span className="badge accent">{c.zone_code}</span>}
-            <span className="spacer" />
-            <Link to={`/items/new?container=${c.id}`} className="btn primary sm">+ Add item here</Link>
-            <button className="sm" onClick={onCreateChild}>+ Sub-container</button>
-            <button className="sm" onClick={() => onEdit(c)}>Edit</button>
-            <button className="sm" onClick={() => setMoving(true)}>Move… <kbd>M</kbd></button>
-            <button className="sm danger" onClick={() => setDeleting(true)}>Delete</button>
-          </div>
-          {(c.content_hint || c.description) && <p className="muted" style={{ margin: 0 }}>{c.content_hint}{c.description ? ` — ${c.description}` : ''}</p>}
-          {c.summary?.groups?.length > 0 && (
-            <div className={s.groups}>
-              {c.summary.groups.map((g, i) => <span key={i} className="badge" title={g.packages?.join(', ')}>{g.label} · {g.count} ({g.qty})</span>)}
-            </div>
-          )}
+  const kids = contents.data?.children ?? [];
+  const inside = new Map((c.summary?.children ?? []).map((k) => [k.id, k]));
+  const kidCount = (k: { id: string; item_count?: number }) => inside.get(k.id)?.subtree_item_count ?? k.item_count ?? 0;
+  const maxKid = Math.max(1, ...kids.map(kidCount));
+  const here = c.summary?.item_count ?? c.item_count ?? 0;
+  const below = c.summary?.subtree_item_count ?? here;
+  const labelled = c.has_label !== false; // a place (building, room…) gets no label
 
-          {contents.data && contents.data.children.length > 0 && (
-            <div>
-              <h3 className="muted small" style={{ textTransform: 'uppercase' }}>Containers inside</h3>
-              <div className={s.kids}>
-                {contents.data.children.map((k) => (
-                  <Link key={k.id} to={`/containers/${k.id}`} className={`card ${s.kid}`}>
-                    <b>{kindIcon(k.kind)} {k.name} <span className="code">{k.short_code}</span></b>
-                    <span className="small muted">{k.content_hint ?? k.kind}</span>
-                    <span className="small faint">{k.item_count ?? 0} items{k.child_count ? ` · ${k.child_count} containers` : ''}</span>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          )}
-
+  const main = (
+    <div className="col" style={{ gap: 14 }}>
+      {kids.length > 0 && (
+        <div>
+          <h3 className={s.heading}>Containers inside · {kids.length}</h3>
           <div className="card pad0">
-            <div className="row" style={{ padding: '8px 10px' }}>
-              <h3 style={{ margin: 0 }}>Items <span className="faint">({contents.data?.total ?? '…'})</span></h3>
-              <label className="small"><input type="checkbox" checked={subtree} onChange={(e) => setSubtree(e.target.checked)} /> include sub-containers</label>
-              <span className="spacer" />
-              {selected.size > 0 && <><span className="small">{selected.size} selected</span>{itemLabels && <button className="sm" onClick={() => setPrintItems(true)}>Print labels</button>}<button className="ghost sm" onClick={() => setSelected(new Set())}>Clear</button></>}
-            </div>
-            {contents.isLoading && <div style={{ padding: 10 }}><Spinner /></div>}
-            {contents.error && <ErrorBox error={contents.error} />}
-            {items.length === 0 && !contents.isLoading && <div className="empty">Nothing here yet. <Link to={`/items/new?container=${c.id}`}>Add the first item</Link>.</div>}
-            {items.length > 0 && <ItemsGrid items={items} selected={selected} onSelectedChange={setSelected} showWhere={subtree} />}
+            <table className="grid">
+              <tbody>
+                {kids.map((k) => {
+                  const n = kidCount(k);
+                  const what = inside.get(k.id)?.contents?.join(', ') || k.content_hint || '';
+                  return (
+                    <tr key={k.id} onClick={() => nav(`/containers/${k.id}`)} style={{ cursor: 'pointer' }}>
+                      <td style={{ width: 28 }}><KindIcon kind={k.kind} /></td>
+                      <td className="nowrap" style={{ width: 1 }}><span className="code">{k.short_code}</span></td>
+                      <td className={s.kidName}><Link to={`/containers/${k.id}`} onClick={(e) => e.stopPropagation()} className="bold" style={{ color: 'inherit' }}>{k.name}</Link><div className={`small muted narrow-only ${s.clamp}`}>{what}</div></td>
+                      <td className={`muted wide-only ${s.what}`} title={what}>{what}</td>
+                      <td className="wide-only" style={{ width: 1 }} aria-hidden><span className={s.bar}><span style={{ width: `${(n / maxKid) * 100}%` }} /></span></td>
+                      <td className="num nowrap" style={{ width: 1 }}>{n ? <>{n} <span className="faint small">item{n === 1 ? '' : 's'}</span></> : <span className="faint small">empty</span>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
-        <aside className="col" style={{ gap: 12 }}>
-          {c.has_label === false ? <div className="card small faint">A {c.kind} is a place, so no label is made for it. Labels go on the containers inside.</div> : (
-          <div className="card">
+      )}
+
+      {(items.length > 0 || kids.length === 0 || subtree || contents.isLoading) && (
+        <div className="card pad0">
+          <div className="row" style={{ padding: '8px 10px' }}>
+            <h3 style={{ margin: 0 }}>Items <span className="faint">{contents.data?.total ?? ''}</span></h3>
+            {kids.length > 0 && <label className="small"><input type="checkbox" checked={subtree} onChange={(e) => setSubtree(e.target.checked)} /> and those in the containers inside</label>}
+            <span className="spacer" />
+            {selected.size > 0 && <><span className="small">{selected.size} selected</span>{itemLabels && <button className="sm" onClick={() => setPrintItems(true)}>Print labels</button>}<button className="ghost sm" onClick={() => setSelected(new Set())}>Clear</button></>}
+          </div>
+          {contents.isLoading && <div style={{ padding: 10 }}><Spinner /></div>}
+          {contents.error && <ErrorBox error={contents.error} />}
+          {items.length === 0 && !contents.isLoading && <div className="empty">Nothing here yet. <Link to={`/items/new?container=${c.id}`}>Add the first item</Link>.</div>}
+          {items.length > 0 && <ItemsGrid items={items} selected={selected} onSelectedChange={setSelected} showWhere={subtree} showLabel={itemLabels} />}
+        </div>
+      )}
+      {items.length === 0 && kids.length > 0 && !subtree && !contents.isLoading && (
+        <p className="small muted" style={{ margin: 0 }}>No loose items here. <button className="ghost sm" onClick={() => setSubtree(true)}>Show the {below} in the containers inside</button></p>
+      )}
+
+      <div className="row small faint">
+        <a href={`/q/${c.short_code}`} target="_blank" rel="noreferrer" className="muted">{labelled ? 'Link on its label' : 'Link'}: /q/{c.short_code}</a>
+        <span>· created {fmtDate(c.created_at, false)}</span>
+        <span className="spacer" />
+        <button className="ghost sm danger" onClick={() => setDeleting(true)}><Icon name="trash-outline" /> Delete this {c.kind}…</button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="col" style={{ gap: 10 }}>
+      {c.crumbs.length > 1 && <div className="small muted"><Crumbs crumbs={c.crumbs.slice(0, -1)} code="none" /></div>}
+      <div className="row">
+        <h1 className={s.title}><KindIcon kind={c.kind} size={22} /> {c.name}</h1>
+        <span className="code" title="The code on its label">{c.short_code}</span>
+        <span className="spacer" />
+        <Link to={`/items/new?container=${c.id}`} className="btn primary sm"><Icon name="add" /> Add item</Link>
+        <button className="sm" onClick={onCreateChild}><Icon name="add" /> Container</button>
+        <button className="sm" onClick={() => onEdit(c)}>Edit</button>
+        <button className="sm" onClick={() => setMoving(true)}>Move… <kbd>M</kbd></button>
+      </div>
+      <p className="muted" style={{ margin: 0 }}>
+        {c.kind}{c.zone_code && labelled ? ` ${c.zone_code}` : ''} · {below === 0 ? 'empty' : <><b style={{ color: 'var(--fg)' }}>{below}</b> item{below === 1 ? '' : 's'}{below !== here && here > 0 ? ` (${here} loose, the rest in the containers inside)` : ''}</>}
+        {(c.content_hint || c.description) && <> · {[c.content_hint, c.description].filter(Boolean).join(' — ')}</>}
+      </p>
+      {labelled ? (
+        <div className="split right" style={{ gap: 14 }}>
+          {main}
+          <aside className="card">
             <h3>Label</h3>
             <LabelPreview kind="container" id={id} defaultSizeId={defaultSize} version={`${c.updated_at}-${contents.data?.total ?? ""}`} />
             <div className="small faint" style={{ marginTop: 6 }}>{c.label_printed_at ? `Last printed ${fmtDate(c.label_printed_at)}` : 'Never printed'}</div>
-          </div>
-          )}
-          <div className="card small">
-            <div className="col" style={{ gap: 4 }}>
-              <span><span className="muted">Items here:</span> {c.summary?.item_count ?? c.item_count ?? 0} · <span className="muted">in subtree:</span> {c.summary?.subtree_item_count ?? '—'}</span>
-              <a href={`/q/${c.short_code}`} target="_blank" rel="noreferrer">QR link /q/{c.short_code}</a>
-              <span className="faint">created {fmtDate(c.created_at, false)}</span>
-            </div>
-          </div>
-        </aside>
-      </div>
+          </aside>
+        </div>
+      ) : main}
 
       {printing && <PrintDialog targets={[{ kind: 'container', id }]} sizeId={defaultSize} onClose={() => setPrinting(false)} />}
       {printItems && itemLabels && <PrintDialog targets={[...selected].map((i) => ({ kind: 'item' as const, id: i }))} onClose={() => setPrintItems(false)} onPrinted={() => setSelected(new Set())} />}
@@ -233,7 +260,7 @@ function ContainerForm({ state, onClose, onSaved }: { state: { mode: 'create'; p
         <input id="c-name" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
         <label className="lbl" htmlFor="c-kind">Kind</label>
         <select id="c-kind" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
-          {kinds.data?.map((k) => <option key={k.id} value={k.id}>{kindIcon(k.id)} {k.name}</option>)}
+          {kinds.data?.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
         </select>
         <label className="lbl" htmlFor="c-parent">Parent</label>
         <ContainerSelect id="c-parent" value={f.parent_id} onChange={(p) => setF({ ...f, parent_id: p })} excludeIds={existing ? new Set([existing.id]) : undefined} />

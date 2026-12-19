@@ -11,3 +11,10 @@
 .other { display: grid; grid-template-columns: 150px 1fr auto; gap: 6px 12px; align-items: center; padding: 4px 0; }
 .section { margin-top: 14px; }
 .section h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); margin-bottom: 6px; }
+/* the read view: label and value pairs flowing into columns, a hairline under each */
+.read { margin: 0; columns: 2 300px; column-gap: 36px; }
+.read > div { display: grid; grid-template-columns: minmax(7em, 34%) 1fr; gap: 12px; padding: 5px 2px; border-bottom: 1px solid var(--border); break-inside: avoid; cursor: pointer; }
+.read > div:hover { background: var(--bg-sunken); }
+.read dt { color: var(--fg-muted); }
+.read dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.unset { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

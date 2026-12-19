@@ -211,7 +211,7 @@ function subtreeIds(ix: OfflineIndex, id: string): string[] {
 
 export interface OfflineContainerDetail extends Container {
   crumbs: ContainerCrumb[];
-  summary: { children: Array<{ id: string; short_code: string; name: string; kind: string; content_hint: string | null; item_count: number; contents: string[] }>; groups: never[]; item_count: number; subtree_item_count: number };
+  summary: { children: Array<{ id: string; short_code: string; name: string; kind: string; content_hint: string | null; item_count: number; subtree_item_count: number; contents: string[] }>; groups: never[]; item_count: number; subtree_item_count: number };
   photo: null;
   has_label: boolean;
 }
@@ -226,8 +226,9 @@ export function offlineKindHasLabel(ix: OfflineIndex, kind: string): boolean {
 export function offlineContainer(ix: OfflineIndex, id: string): OfflineContainerDetail | null {
   const c = ix.containers.get(id);
   if (!c) return null;
-  const children = (ix.kids.get(id) ?? []).map((k) => ({ id: k.id, short_code: k.short_code, name: k.name, kind: k.kind, content_hint: k.content_hint, item_count: liveItemsIn(ix, k.id).length, contents: k.contents ?? [] }));
-  const subtree = subtreeIds(ix, id).reduce((n, cid) => n + liveItemsIn(ix, cid).length, 0);
+  const inSubtree = (cid: string) => subtreeIds(ix, cid).reduce((n, x) => n + liveItemsIn(ix, x).length, 0);
+  const children = (ix.kids.get(id) ?? []).map((k) => ({ id: k.id, short_code: k.short_code, name: k.name, kind: k.kind, content_hint: k.content_hint, item_count: liveItemsIn(ix, k.id).length, subtree_item_count: inSubtree(k.id), contents: k.contents ?? [] }));
+  const subtree = inSubtree(id);
   return { ...bare(c), crumbs: offlineCrumbs(ix, id), summary: { children, groups: [], item_count: liveItemsIn(ix, id).length, subtree_item_count: subtree }, photo: null, has_label: offlineKindHasLabel(ix, c.kind) };
 }
 

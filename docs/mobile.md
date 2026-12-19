@@ -99,12 +99,30 @@ Print buttons call `POST /api/print` with `printer_id` chosen from Settings (per
 Print sheet also has **Share PNG / Share ZPL**: the label file is downloaded and handed to the iOS share sheet, where
 *Print* (AirPrint) is available as a fallback when the server cannot reach the Zebra.
 
+## What the pages show
+
+- **Container page** (`app/container/[id]/index.tsx`): search box, name (with the container's own photo as a small
+  picture beside it), one row of two buttons, then the contents. The buttons are "Add item" and "Items from photo"
+  in a box; "Add container" and "Add item" in a place (room, building) and in anything that so far only holds
+  containers. The other actions (the third way of adding, print label, the photo, edit, move, delete) are the list
+  "This box" at the bottom; tapping the label preview prints too. A part with nothing to show is left out.
+- **Rows.** An item's row has a tile in front only in a list where at least one item has a picture
+  (`anyItemPhoto` in `src/lib/format.ts`). A container's row ends with the number of items in it and in everything
+  inside it, in place of the chevron (`subtree_item_count`: in the tree, and for each child in
+  `GET /api/containers/:id`; search results look it up in the tree, `src/hooks/useSubtreeCounts.ts`).
+- **Item page**: "Where is it" is one row, the container the item is in with the path above it underneath; "Photos"
+  is only a heading with "Add" until there is a photo.
+- **Header**: the back arrow is labelled with the parent's name (`src/lib/up.ts`); the title is the kind of thing.
+- **Settings**, in this order: Printing, AI & camera, Photos, Offline, Server, API keys, App. Server is one row
+  (the address in use and whether the app is connected); tapping it shows the form. It starts open when the app
+  is not connected or has no address. API keys lists only the keys that are set.
+
 ## Updates and the two server addresses
 
 - A JS-only change ships with `eas update --channel production --environment production` from `apps/mobile`. The app
   fetches it when it is started and each time it comes back to the front, then offers "Update ready: Restart"
   (`src/hooks/useAppUpdate.ts`). Settings → App → Version ends in the first 8 characters of the running update's id.
-- Settings → Server has a home address and a Tailscale address. The app uses whichever answers
+- Settings → Server (tap the row to open the form) has a home address and a Tailscale address. The app uses whichever answers
   (`src/lib/server-address.ts`, `src/api/client.ts`); how the Tailscale one is published is in `deploy/README.md`.
 
 ## Not connected: the phone's own copy

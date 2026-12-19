@@ -1,7 +1,8 @@
 /**
  * Photos of one item: a strip of thumbnails with an add tile (camera or library, several at once), a
  * full-size viewer with "Make main" / "Delete", and after every upload an AI name suggestion built from
- * all stored photos that the user can apply or dismiss. Photos are optional.
+ * all stored photos that the user can apply or dismiss. Photos are optional: an item without any shows
+ * only the heading "Photos" with "Add" at its right.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -13,7 +14,7 @@ import type { Item, NameSuggestion, Photo } from '@inventory/shared';
 import { absUrl, errorMessage, thumbUrl } from '@/api/client';
 import { endpoints, imageFormData, imageHeaders } from '@/api/endpoints';
 import { invalidateItem } from '@/api/queries';
-import { Button, Card, Row, Section, Txt } from '@/components/ui';
+import { Button, Card, LinkButton, Row, Section, Txt } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { choosePhotos } from '@/lib/pick-photo';
 import { radius, space, useTheme } from '@/lib/theme';
@@ -78,12 +79,17 @@ export function ItemPhotos({ item }: { item: Item }) {
     try { refresh(await endpoints.setMainPhoto(item.id, ph.id)); toast('Main photo set', { kind: 'success' }); } catch (e) { toast(errorMessage(e), { kind: 'error' }); }
   };
 
+  const add = () => choosePhotos('Add photos of this item', (uris) => void upload(uris), { multiple: true });
+  // nothing to show yet: just the heading, with "Add" at its right
+  const bare = list.length === 0 && !uploading && !thinking && !suggestion?.suggested_name;
+
   return (
-    <Section title={`Photos${list.length ? ` (${list.length})` : ''}`}>
+    <Section title={list.length ? `Photos · ${list.length}` : 'Photos'} right={bare ? <LinkButton title="Add" onPress={add} /> : undefined}>
+      {bare ? null : (
       <Card style={{ gap: space.sm }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
           <Pressable
-            onPress={() => choosePhotos('Add photos of this item', (uris) => void upload(uris), { multiple: true })}
+            onPress={add}
             style={({ pressed }) => ({ width: TILE, height: TILE, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: t.accent, alignItems: 'center', justifyContent: 'center', gap: 2, opacity: pressed ? 0.6 : 1 })}
           >
             {uploading ? <ActivityIndicator color={t.accent} /> : <Ionicons name="camera-outline" size={26} color={t.accent} />}
@@ -95,7 +101,6 @@ export function ItemPhotos({ item }: { item: Item }) {
             </Pressable>
           ))}
         </ScrollView>
-        {list.length === 0 && !photos.isLoading ? <Txt muted size={12}>No photos yet. They are optional; add as many as you like, any time.</Txt> : null}
         {thinking ? (
           <Row><ActivityIndicator color={t.accent} /><Txt muted size={13}>Looking at {list.length === 1 ? 'the photo' : `all ${list.length} photos`} for a better name…</Txt></Row>
         ) : suggestion?.suggested_name ? (
@@ -113,6 +118,7 @@ export function ItemPhotos({ item }: { item: Item }) {
           <Button title="Suggest a name from the photos" icon="sparkles-outline" small onPress={() => void suggest()} />
         ) : null}
       </Card>
+      )}
 
       <Modal visible={!!viewing} transparent animationType="fade" onRequestClose={() => setViewing(null)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', paddingTop: insets.top, paddingBottom: insets.bottom + space.md }}>

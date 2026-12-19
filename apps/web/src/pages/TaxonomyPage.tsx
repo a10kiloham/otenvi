@@ -10,6 +10,7 @@ import type { CategoryInput, CategoryNode } from '../types';
 import { Confirm, ErrorBox, Modal, Spinner } from '../components/Basics';
 import { CategoryPicker } from '../components/CategoryPicker';
 import s from './TaxonomyPage.module.css';
+import { Icon } from '../components/Icon';
 
 const TYPES: ParamType[] = ['number', 'text', 'enum', 'boolean', 'url', 'date'];
 const STYLES: LabelStyle[] = ['solid', 'double-rule', 'outline', 'black-corner'];
@@ -71,7 +72,7 @@ function Categories() {
               draggable onDragStart={(e) => { e.dataTransfer.setData('text/category-id', n.id); setDragging(n.id); }} onDragEnd={() => { setDragging(null); setOver(null); }}
               onDragOver={(e) => { if (dragging && dragging !== n.id && !descendantsOf(dragging).has(n.id)) { e.preventDefault(); setOver(n.id); } }} onDragLeave={() => setOver((o) => (o === n.id ? null : o))}
               onDrop={(e) => { e.preventDefault(); const id = e.dataTransfer.getData('text/category-id'); setOver(null); if (id && id !== n.id) reparent.mutate({ id, parent: n.id }); }}>
-              <button type="button" className={`${s.toggle} ${leaf ? s.leaf : ''}`} onClick={(e) => { e.stopPropagation(); toggle(n.id); }} tabIndex={-1} aria-label={open ? 'Collapse' : 'Expand'}>{open ? '▼' : '▶'}</button>
+              <button type="button" className={`${s.toggle} ${leaf ? s.leaf : ''}`} onClick={(e) => { e.stopPropagation(); toggle(n.id); }} tabIndex={-1} aria-label={open ? 'Collapse' : 'Expand'}><Icon name={open ? 'chevron-down' : 'chevron-forward'} size={12} /></button>
               <span className={s.code}>{n.code}</span>
               <span className="ellipsis">{n.name}</span>
               <span className={s.count}>{n.item_count || ''}</span>
@@ -175,7 +176,7 @@ function CategoryEditor({ cat, all, onAddChild, onDeleted }: { cat: Category; al
           <div className="lbl">Parent</div><CategoryPicker value={f.parent_id} onChange={(id) => setF({ ...f, parent_id: id })} placeholder="top level" excludeId={cat.id} />
           <div className="lbl">Synonyms</div>
           <div className="chips">
-            {(f.synonyms ?? []).map((sy) => <span key={sy} className={s.enumChip}>{sy}<button onClick={() => setF({ ...f, synonyms: f.synonyms!.filter((x) => x !== sy) })} aria-label={`Remove ${sy}`}>✕</button></span>)}
+            {(f.synonyms ?? []).map((sy) => <span key={sy} className={s.enumChip}>{sy}<button onClick={() => setF({ ...f, synonyms: f.synonyms!.filter((x) => x !== sy) })} aria-label={`Remove ${sy}`}><Icon name="close" /></button></span>)}
             <input value={syn} onChange={(e) => setSyn(e.target.value)} placeholder="add synonym…" style={{ width: 140, minHeight: 26 }} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && syn.trim()) { e.preventDefault(); setF({ ...f, synonyms: [...new Set([...(f.synonyms ?? []), syn.trim().toLowerCase()])] }); setSyn(''); } }} />
           </div>
           <label className="lbl" htmlFor="c-style">Label style</label>
@@ -215,7 +216,7 @@ function CategoryEditor({ cat, all, onAddChild, onDeleted }: { cat: Category; al
                     <td><input type="checkbox" checked={!!d.inName} onChange={(e) => setDef(i, { inName: e.target.checked || undefined })} aria-label="In name" /></td>
                     <td><select value={d.match ?? ''} onChange={(e) => setDef(i, { match: (e.target.value || undefined) as ParamDef['match'] })} aria-label="Match mode">{MATCHES.map((m) => <option key={m} value={m}>{m || 'auto'}</option>)}</select></td>
                     <td><input type="text" className={s.tol} value={d.tolerance ?? ''} onChange={(e) => setDef(i, { tolerance: e.target.value ? Number(e.target.value) : undefined })} placeholder="0.2" disabled={d.match !== 'nearest' && d.match !== 'gte' && d.match !== 'lte'} /></td>
-                    <td><button className="ghost sm" onClick={() => setF({ ...f, param_schema: schema.filter((_, j) => j !== i) })} aria-label="Remove field">✕</button></td>
+                    <td><button className="ghost sm" onClick={() => setF({ ...f, param_schema: schema.filter((_, j) => j !== i) })} aria-label="Remove field"><Icon name="close" /></button></td>
                   </tr>
                 ))}
               </tbody>
@@ -256,7 +257,7 @@ function EnumEditor({ values, onChange }: { values: string[]; onChange: (v: stri
   const [t, setT] = useState('');
   return (
     <div className={s.enumChips}>
-      {values.map((v) => <span key={v} className={s.enumChip}>{v}<button onClick={() => onChange(values.filter((x) => x !== v))} aria-label={`Remove ${v}`}>✕</button></span>)}
+      {values.map((v) => <span key={v} className={s.enumChip}>{v}<button onClick={() => onChange(values.filter((x) => x !== v))} aria-label={`Remove ${v}`}><Icon name="close" /></button></span>)}
       <input type="text" value={t} onChange={(e) => setT(e.target.value)} placeholder="+ value" style={{ width: 80 }} aria-label="Add enum value"
         onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && t.trim()) { e.preventDefault(); onChange([...new Set([...values, ...t.split(',').map((x) => x.trim()).filter(Boolean)])]); setT(''); } }}
         onBlur={() => { if (t.trim()) { onChange([...new Set([...values, t.trim()])]); setT(''); } }} />

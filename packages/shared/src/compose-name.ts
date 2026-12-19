@@ -122,7 +122,20 @@ export function composeName(ctx: NameContext): string {
     }
   }
   if (ctx.mpn && !parts.includes(ctx.mpn) && (schema.length === 0 || parts.length <= 2 || ctx.includeMpn)) parts.push(ctx.mpn);
-  return parts.join(' ').replace(/\s+/g, ' ').trim();
+  return dropRepeatedNoun(parts).join(' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The part after the noun often says the noun again ("Solder" + "solder wire", "Cable" + "USB cable").
+ * Then the noun is left out and that part leads, with a capital: "Solder wire Sn63Pb37", not
+ * "Solder solder wire Sn63Pb37".
+ */
+function dropRepeatedNoun(parts: string[]): string[] {
+  const [noun, next, ...rest] = parts;
+  if (!noun || !next) return parts;
+  const esc = noun.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!esc || !new RegExp(`(^|[^\\p{L}\\p{N}])${esc}([^\\p{L}\\p{N}]|$)`, 'iu').test(next)) return parts;
+  return [next.charAt(0).toUpperCase() + next.slice(1), ...rest];
 }
 
 export { formatSI };

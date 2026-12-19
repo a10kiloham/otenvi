@@ -1,6 +1,18 @@
 .side { position: sticky; top: calc(var(--nav-h) + 12px); max-height: calc(100vh - var(--nav-h) - 24px); overflow-y: auto; }
-.kids { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
-.kid { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; color: inherit; }
-.kid:hover { border-color: var(--accent); text-decoration: none; }
-.kid b { display: flex; gap: 6px; align-items: center; }
-.groups { display: flex; flex-wrap: wrap; gap: 6px; }
+/* phone width: with a container open the page is that container; the tree folds to one line above it */
+.unfold { display: none; }
+@media (max-width: 900px) {
+  .side { position: static; max-height: none; }
+  .unfold { display: inline-flex; }
+  .folded { padding: 4px 6px; }
+  .folded .treeBody { display: none; }
+}
+.title { margin: 0; display: inline-flex; align-items: center; gap: 8px; }
+.heading { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); margin: 0 0 6px; }
+.kidName { white-space: nowrap; }
+.what { max-width: 0; width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar { display: block; height: 6px; width: 110px; }
+/* the one-line stand-in for the contents column on a phone-width page (hidden on a wide one by .narrow-only) */
+@media (max-width: 760px) { .clamp { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; } }
+.bar span { display: block; height: 100%; min-width: 1px; background: var(--border-strong); border-radius: 1px; }
+@media (max-width: 760px) { .kidName { white-space: normal; } }

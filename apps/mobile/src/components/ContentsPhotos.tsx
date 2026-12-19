@@ -19,7 +19,7 @@ import type { Item } from '@inventory/shared';
 import { absUrl, thumbUrl } from '@/api/client';
 import { imageHeaders } from '@/api/endpoints';
 import { useContentsPhotos } from '@/api/queries';
-import { Card, Cell, Group, LinkButton, Section, Txt } from '@/components/ui';
+import { Cell, Group, LinkButton, Section, Txt } from '@/components/ui';
 import { photoTileLine, sourcePhotoId } from '@/lib/contents-photo';
 import { space, useTheme } from '@/lib/theme';
 
@@ -48,7 +48,8 @@ const COLUMNS = 3;
 /**
  * On every container's page, below its items: the photos kept with it, newest first, as a small
  * gallery. A tap opens a photo with what was added from it; "See all" opens the full gallery, where
- * photos are added, ticked, deleted or read again. Shown also when there are none yet.
+ * photos are added, ticked, deleted or read again. With none yet it is just the heading with "Add"
+ * at its right: no box saying there are none.
  */
 export function ContainerPhotos({ containerId }: { containerId: string }) {
   const router = useRouter();
@@ -70,8 +71,8 @@ export function ContainerPhotos({ containerId }: { containerId: string }) {
             </Pressable>
           ))}
         </View>
-      ) : (
-        <Card><Txt muted size={14} style={{ textAlign: 'center', paddingVertical: space.sm }}>{photos.data ? 'No photos yet. Every photo used for "Items from photo" is kept here.' : photos.isLoading ? 'Loading…' : 'Shown when connected to the server.'}</Txt></Card>
+      ) : photos.data ? null : (
+        <Txt muted size={13} style={{ paddingHorizontal: 4 }}>{photos.isLoading ? 'Loading…' : 'Shown when connected to the server.'}</Txt>
       )}
     </Section>
   );

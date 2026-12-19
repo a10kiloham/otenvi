@@ -24,6 +24,13 @@ describe('composeName', () => {
     expect(matchVariant(s.variants, { screw_type: 'set/grub', head: 'none' })?.noun).toBe('Grub screw');
     expect(composeName({ noun: s.noun, schema: s.paramSchema, params: { thread: 'M4', length: 16 } })).toBe('Screw M4 × 16 mm');
   });
+  it('does not say the noun twice', () => {
+    const schema = [{ key: 'solder_type', label: 'Type', type: 'text' as const, inName: true }, { key: 'alloy', label: 'Alloy', type: 'text' as const, inName: true }];
+    expect(composeName({ noun: 'Solder', schema, params: { solder_type: 'solder wire', alloy: 'Sn63Pb37' } })).toBe('Solder wire Sn63Pb37');
+    expect(composeName({ noun: 'Cable', schema: [{ key: 'kind', label: 'Kind', type: 'text' as const, inName: true }], params: { kind: 'USB cable' } })).toBe('USB cable');
+    // a longer word that merely starts with the noun is another word
+    expect(composeName({ noun: 'Solder', schema, params: { solder_type: 'soldering flux' } })).toBe('Solder soldering flux');
+  });
   it('handles imperial lengths', () => {
     const s = byCode('SCR');
     const ctx = { noun: s.noun, schema: s.paramSchema, params: { thread: '1/4-20', length: '3/4"' } };

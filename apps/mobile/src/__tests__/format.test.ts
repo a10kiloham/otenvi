@@ -1,7 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import { contentsLine, foundContainerLine, itemLine } from '../lib/format';
+import { aboveLine, anyItemPhoto, contentsLine, foundContainerLine, itemImage, itemLine, itemsCount } from '../lib/format';
+import { subtreeCounts } from '../lib/tree';
 
 const item = (over: Record<string, unknown>) => ({ id: 'i1', name: 'Hue white old', primary_value: null, quantity: 1, quantity_unit: 'pcs', container_crumbs: [{ id: 'c1', name: 'Workshop', short_code: 'A', kind: 'room' }, { id: 'c2', name: 'Light bulbs', short_code: 'B', kind: 'box' }], ...over }) as never;
+
+describe('the tile in front of an item', () => {
+  it('knows the picture of an item, from a list or from a search', () => {
+    expect(itemImage(item({}))).toBeNull();
+    expect(itemImage(item({ image_path: 'a.jpg' }))).toBe('/api/items/i1/image');
+    expect(itemImage(item({ image_url: '/api/items/i1/image?v=2' }))).toBe('/api/items/i1/image?v=2');
+    expect(itemImage(item({ match: 'text', image_url: null }))).toBeNull();
+    expect(itemImage(item({ match: 'text', image_url: '/x' }))).toBe('/x');
+  });
+  it('is shown for a whole list as soon as one item has a picture, and left out when none has', () => {
+    expect(anyItemPhoto([item({}), item({})])).toBe(false);
+    expect(anyItemPhoto([item({}), item({ image_path: 'a.jpg' })])).toBe(true);
+    expect(anyItemPhoto([])).toBe(false);
+    expect(anyItemPhoto(undefined)).toBe(false);
+  });
+});
+
+describe('counts and places', () => {
+  it('reads a count out', () => {
+    expect(itemsCount(1)).toBe('1 item');
+    expect(itemsCount(12)).toBe('12 items');
+  });
+  it('says what the container an item is in is itself in', () => {
+    const crumbs = [{ id: 'a', name: 'Home' }, { id: 'b', name: 'Office' }, { id: 'c', name: 'Top Shelf' }] as never;
+    expect(aboveLine(crumbs)).toBe('Home › Office');
+    expect(aboveLine([{ id: 'a', name: 'Home' }] as never)).toBe('');
+    expect(aboveLine(null)).toBe('');
+  });
+  it('finds how many items every container in the tree holds', () => {
+    const tree = [{ id: 'r', subtree_item_count: 5, children: [{ id: 'b', subtree_item_count: 3, children: [] }, { id: 'old', children: [] }] }] as never;
+    expect([...subtreeCounts(tree)]).toEqual([['r', 5], ['b', 3]]); // one without a number is left out
+    expect(subtreeCounts(undefined).size).toBe(0);
+  });
+});
 
 describe('list row text', () => {
   it('a container found by a search says where it is', () => {

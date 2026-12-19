@@ -1,14 +1,26 @@
 /**
- * One container: what it is, the two things people do here (add an item, and the quick actions under
- * it), then what is inside. Rows show a name and one muted line; swipe a row left to delete it.
+ * One container: what it is, the two things people do here most, then what is inside, on the first
+ * screen. Rows show a name and one muted line; a container's row ends with the number of items it
+ * holds; swipe a row left to delete it.
+ *
+ * Under the name there is one row of two buttons. In a box they are "Add item" and "Items from
+ * photo". In a place (a room, a building) and in anything that so far only holds other containers (a
+ * rack of boxes) they are "Add container" and "Add item": that is what is added there. Everything
+ * else is done from the list at the bottom of the page, "This box": the third way of adding, print
+ * the label, the photo of the container itself, edit, move, delete.
+ *
+ * The container's own photo, when it has one, is a small picture beside its name (tap it to change
+ * it); it is also among the container's photos.
  *
  * The search box at the top searches this container and everything inside it, however deep: the items
  * that match, then the containers (`components/Found.tsx`). While it holds text the results take the
  * place of the page; emptying it brings the page back.
  *
- * A row "Photos" under the actions opens the photos kept with the container (`app/photos`): the ones
- * used for "Items from photo", ones added there only to be kept, and every photo that was ever its
- * own (a new one replaces it at the top of this page, the earlier one stays among them).
+ * Under the items, "Photos": the photos kept with the container (`app/photos`): the ones used for
+ * "Items from photo", ones added there only to be kept, and every photo that was ever its own.
+ *
+ * A part of the page that has nothing to show is left out: no "Items" heading over a rack that only
+ * holds boxes, no box saying there are no photos.
  *
  * "Select" (or a long press on a row) puts tick boxes on the rows; the bar at the bottom then moves
  * or deletes everything ticked in one step (deleting asks first). Afterwards this page is still the
@@ -18,7 +30,7 @@ import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useMemo, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { displayCode } from '@inventory/shared';
 import { absUrl, errorMessage } from '@/api/client';
 import { endpoints, imageFormData, imageHeaders, type ContainerNode } from '@/api/endpoints';
@@ -35,10 +47,11 @@ import { LabelPreview } from '@/components/LabelPreview';
 import { PrintSheet } from '@/components/PrintSheet';
 import { SwipeRow, closeSwipeRows, useSwipeScrollLock } from '@/components/SwipeRow';
 import { UpHeader } from '@/components/UpHeader';
-import { ActionTile, Button, Card, Cell, Empty, Group, IconButton, IconTile, Input, LinkButton, Loading, Row, SELECT_MARK_SPACE, Screen, Section, Txt } from '@/components/ui';
+import { Button, Card, Cell, Empty, Group, IconButton, IconTile, Input, LinkButton, Loading, ROW_INSET, ROW_INSET_BARE, Row, SELECT_MARK_SPACE, Screen, Section, Txt } from '@/components/ui';
 import { useDelete } from '@/hooks/useDelete';
 import { useMove } from '@/hooks/useMove';
 import { useSelection } from '@/hooks/useSelection';
+import { anyItemPhoto } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { choosePhotos, photosFrom } from '@/lib/pick-photo';
 import { placeFromContainer } from '@/lib/place-ref';
@@ -94,6 +107,7 @@ export default function ContainerScreen() {
 
   const open = (cid: string) => router.push({ pathname: '/container/[id]', params: { id: cid } });
   const edit = () => router.push({ pathname: '/container/[id]/edit', params: { id: k.id } });
+  const addContainer = () => router.push({ pathname: '/container/new', params: { parent: k.id } });
   const addHere = () => {
     setPlace(placeFromContainer(k));
     haptic.light();
@@ -130,6 +144,9 @@ export default function ContainerScreen() {
   const doMove = () => moveThings({ containers: [k.id], from: k.parent_id }, { leave: true });
   // select mode: tick rows, then move them all together; this page stays in front
   const kids = k.summary.children;
+  // what is added here most: containers in a place and in anything that so far only holds containers, items elsewhere
+  const containerFirst = !hasLabel || (kids.length > 0 && k.summary.item_count === 0);
+  const thumbs = anyItemPhoto(items); // a tile in front of the items only when one of them has a picture
   const tickedItems = sel.active ? items.filter((it) => sel.has(it.id)) : [];
   const tickedKids = sel.active ? kids.filter((ch) => sel.has(ch.id)) : [];
   const startSelecting = (rowId: string) => {
@@ -165,75 +182,89 @@ export default function ContainerScreen() {
         <OfflineNote style={{ marginBottom: space.md }} />
         {searching ? <Found text={find} container={k.id} within={k.name} withinPath={k.path} /> : (
         <>
-        {k.photo ? (
-          <Pressable onPress={photoMenu} style={{ borderRadius: radius.lg, overflow: 'hidden', backgroundColor: t.elevated, marginBottom: space.lg }}>
-            <Image source={{ uri: absUrl(`${k.photo.url}?w=960`) ?? undefined, headers: imageHeaders() }} style={{ width: '100%', height: 190 }} contentFit="cover" cachePolicy="memory-disk" />
-          </Pressable>
-        ) : null}
-
-        <View style={{ gap: 4 }}>
-          <Txt size={26} weight="800" numberOfLines={3}>{k.name}</Txt>
-          {parents.length ? (
-            <Pressable onPress={() => parent && open(parent.id)} hitSlop={6}>
-              <Txt muted size={14} numberOfLines={1}>In {parents.map((p) => p.name).join(' › ')}</Txt>
+        <Row align="flex-start" gap={space.md}>
+          {k.photo ? (
+            <Pressable onPress={photoMenu} accessibilityRole="imagebutton" accessibilityLabel={`Photo of ${k.name}`} style={({ pressed }) => ({ width: 96, height: 96, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: t.elevated, opacity: pressed ? 0.7 : 1 })}>
+              <Image source={{ uri: absUrl(`${k.photo.url}?w=320`) ?? undefined, headers: imageHeaders() }} style={{ width: 96, height: 96 }} contentFit="cover" cachePolicy="memory-disk" />
             </Pressable>
           ) : null}
-          <Txt muted size={13} numberOfLines={1}>
-            {[displayCode('container', k.short_code), total === 0 ? 'Empty' : `${total} item${total === 1 ? '' : 's'}${total !== k.summary.item_count && k.summary.item_count > 0 ? ` (${k.summary.item_count} directly here)` : ''}`].join(' · ')}
-          </Txt>
-          {k.content_hint ? <Txt size={15} style={{ marginTop: 4 }}>{k.content_hint}</Txt> : null}
-        </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <Txt size={26} weight="800" numberOfLines={3}>{k.name}</Txt>
+            {parents.length ? (
+              <Pressable onPress={() => parent && open(parent.id)} hitSlop={6}>
+                <Txt muted size={14} numberOfLines={1}>In {parents.map((p) => p.name).join(' › ')}</Txt>
+              </Pressable>
+            ) : null}
+            <Txt muted size={13} numberOfLines={1}>
+              {[displayCode('container', k.short_code), total === 0 ? 'Empty' : `${total} item${total === 1 ? '' : 's'}${total !== k.summary.item_count && k.summary.item_count > 0 ? ` (${k.summary.item_count} directly here)` : ''}`].join(' · ')}
+            </Txt>
+            {k.content_hint ? <Txt size={15} style={{ marginTop: 4 }}>{k.content_hint}</Txt> : null}
+          </View>
+        </Row>
 
-        <Button title="Add item" icon="add" variant="primary" onPress={addHere} style={{ marginTop: space.lg }} />
-        <Row gap={space.sm} align="stretch" style={{ marginTop: space.sm }}>
-          <ActionTile icon="camera-outline" label="Items from photo" onPress={itemsFromPhoto} />
-          <ActionTile icon="file-tray-stacked-outline" label="Add container" onPress={() => router.push({ pathname: '/container/new', params: { parent: k.id } })} />
-          {hasLabel ? <ActionTile icon="print-outline" label="Print label" onPress={() => setPrint(true)} /> : null}
-          <ActionTile icon="image-outline" label={k.photo ? 'Change photo' : 'Add photo'} onPress={photoMenu} loading={photoBusy} />
+        {/* two buttons, never more: what is added here most, and the next most */}
+        <Row gap={space.sm} style={{ marginTop: space.lg }}>
+          {containerFirst ? (
+            <>
+              <Button title="Add container" icon="add" variant="primary" onPress={addContainer} style={{ flex: 1 }} />
+              <Button title="Add item" icon="add" onPress={addHere} style={{ flex: 1 }} />
+            </>
+          ) : (
+            <>
+              <Button title="Add item" icon="add" variant="primary" onPress={addHere} style={{ flex: 1 }} />
+              <Button title="From photos" icon="camera-outline" accessibilityLabel="Items from photos" onPress={itemsFromPhoto} style={{ flex: 1 }} />
+            </>
+          )}
         </Row>
 
         {kids.length ? (
           <Section title={`Containers · ${kids.length}`} right={selectLink(kids.map((ch) => ch.id), tickedKids.length)}>
-            <Group inset={66 + (sel.active ? SELECT_MARK_SPACE : 0)}>
+            <Group inset={ROW_INSET + (sel.active ? SELECT_MARK_SPACE : 0)}>
               {kids.map((ch) => (
                 <SwipeRow key={ch.id} disabled={sel.active} onSwipeChange={swipe.onSwipeChange} onDelete={() => del.deleteContainer({ id: ch.id, name: ch.name, parent_id: k.id }, { hasContents: ch.item_count > 0 || (ch.contents?.length ?? 0) > 0, parentName: k.name })}>
-                  <ContainerRow container={ch} selected={sel.active ? sel.has(ch.id) : undefined} onPress={() => (sel.active ? sel.toggle(ch.id) : open(ch.id))} onLongPress={() => startSelecting(ch.id)} />
+                  <ContainerRow container={ch} count={ch.subtree_item_count} selected={sel.active ? sel.has(ch.id) : undefined} onPress={() => (sel.active ? sel.toggle(ch.id) : open(ch.id))} onLongPress={() => startSelecting(ch.id)} />
                 </SwipeRow>
               ))}
             </Group>
           </Section>
         ) : null}
 
-        <Section title={itemCount ? `Items · ${itemCount}` : 'Items'} right={items.length ? selectLink(items.map((it) => it.id), tickedItems.length) : undefined}>
-          {contents.isLoading && !contents.data ? (
-            <Loading />
-          ) : items.length ? (
-            <Group inset={66 + (sel.active ? SELECT_MARK_SPACE : 0)}>
+        {/* a rack that only holds boxes gets no "Items" heading; a container with nothing at all, one line */}
+        {contents.isLoading && !contents.data ? (
+          <Section title="Items"><Loading /></Section>
+        ) : items.length ? (
+          <Section title={`Items · ${itemCount}`} right={selectLink(items.map((it) => it.id), tickedItems.length)}>
+            <Group inset={(thumbs ? ROW_INSET : ROW_INSET_BARE) + (sel.active ? SELECT_MARK_SPACE : 0)}>
               {items.map((it) => (
                 <SwipeRow key={it.id} disabled={sel.active} onSwipeChange={swipe.onSwipeChange} onDelete={() => del.deleteItem(it)}>
-                  <ItemRow item={it} showLocation={false} selected={sel.active ? sel.has(it.id) : undefined} onPress={() => (sel.active ? sel.toggle(it.id) : router.push({ pathname: '/item/[id]', params: { id: it.id } }))} onLongPress={() => startSelecting(it.id)} />
+                  <ItemRow item={it} thumb={thumbs} showLocation={false} selected={sel.active ? sel.has(it.id) : undefined} onPress={() => (sel.active ? sel.toggle(it.id) : router.push({ pathname: '/item/[id]', params: { id: it.id } }))} onLongPress={() => startSelecting(it.id)} />
                 </SwipeRow>
               ))}
             </Group>
-          ) : (
-            <Card><Txt muted size={14} style={{ textAlign: 'center', paddingVertical: space.sm }}>{kids.length ? 'No loose items here. Everything is in the containers above.' : 'Nothing in here yet.'}</Txt></Card>
-          )}
-        </Section>
+          </Section>
+        ) : kids.length ? null : (
+          <Txt muted size={14} style={{ marginTop: space.xl, paddingHorizontal: 4 }}>Nothing in here yet.</Txt>
+        )}
 
         {/* every photo kept with this container, as a small gallery: its history, for reference */}
         <ContainerPhotos containerId={k.id} />
 
         {hasLabel ? (
           <Section title="Label">
-            <Card style={{ alignItems: 'center', gap: space.sm }}>
+            <Card onPress={() => setPrint(true)} style={{ alignItems: 'center', gap: space.sm }}>
               <LabelPreview kind="container" id={k.id} sizeId={k.label_size_id} width={aspect >= 1 ? 280 : 200} aspect={aspect} />
-              <Txt muted size={12} style={{ textAlign: 'center' }}>{[size ? size.name : 'Default size', k.label_printed_at ? 'printed' : 'not printed yet'].join(' · ')}</Txt>
+              <Txt muted size={12} style={{ textAlign: 'center' }}>{[size ? size.name : 'Default size', k.label_printed_at ? 'printed' : 'not printed yet', 'tap to print'].join(' · ')}</Txt>
             </Card>
           </Section>
         ) : null}
 
         <Section title={`This ${kindName.toLowerCase()}`}>
           <Group>
+            {containerFirst
+              ? <Cell title="Items from photo" left={<IconTile name="camera-outline" tone="muted" />} onPress={itemsFromPhoto} />
+              : <Cell title="Add a container inside" left={<IconTile name="file-tray-stacked-outline" tone="muted" />} onPress={addContainer} />}
+            {hasLabel ? <Cell title="Print label" left={<IconTile name="print-outline" tone="muted" />} onPress={() => setPrint(true)} /> : null}
+            <Cell title={k.photo ? 'Change the photo' : `Add a photo of this ${kindName.toLowerCase()}`} left={<IconTile name="image-outline" tone="muted" />} right={photoBusy ? <ActivityIndicator color={t.muted} /> : undefined} onPress={photoBusy ? undefined : photoMenu} />
             <Cell title="Edit details" left={<IconTile name="create-outline" tone="muted" />} onPress={edit} />
             <Cell title="Move somewhere else" left={<IconTile name="swap-horizontal" tone="muted" />} onPress={doMove} />
             <Cell title="Delete" destructive left={<IconTile name="trash-outline" tone="danger" />} onPress={doDelete} />

@@ -2,7 +2,7 @@
  * Raw TCP 9100 printing, media matching, batching, the send log, SSE progress and printer status.
  */
 import net from 'node:net';
-import { newId, sameMedia } from '@inventory/shared';
+import { displayCode, newId, sameMedia } from '@inventory/shared';
 import type { Printer, PrintJob } from '@inventory/shared';
 import type { Ctx } from '../context.js';
 import { all, one, run } from '../db/index.js';
@@ -109,7 +109,18 @@ export function logJob(ctx: Ctx, j: Partial<PrintJob> & { target_kind: PrintJob[
 }
 
 export function listJobs(ctx: Ctx, limit = 50): PrintJob[] {
-  return all<PrintJob>(ctx.db, 'SELECT id, printer_id, target_kind, target_id, label_size_id, copies, status, error, created_at, sent_at, substr(zpl, 1, 200) AS zpl FROM print_jobs ORDER BY created_at DESC LIMIT ?', limit);
+  // each job with the name and code of what it was for, so the list reads "US-B013 8L Works In Progress", not an id
+  const rows = all<PrintJob & { item_name: string | null; item_code: string | null; box_name: string | null; box_code: string | null }>(ctx.db, `
+    SELECT j.id, j.printer_id, j.target_kind, j.target_id, j.label_size_id, j.copies, j.status, j.error, j.created_at, j.sent_at, substr(j.zpl, 1, 200) AS zpl,
+           i.name AS item_name, i.short_code AS item_code, c.name AS box_name, c.short_code AS box_code
+    FROM print_jobs j
+    LEFT JOIN items i ON j.target_kind = 'item' AND i.id = j.target_id
+    LEFT JOIN containers c ON j.target_kind = 'container' AND c.id = j.target_id
+    ORDER BY j.created_at DESC LIMIT ?`, limit);
+  return rows.map(({ item_name, item_code, box_name, box_code, ...j }) => {
+    const code = j.target_kind === 'item' ? item_code : j.target_kind === 'container' ? box_code : null;
+    return { ...j, target_name: item_name ?? box_name ?? null, target_code: code && (j.target_kind === 'item' || j.target_kind === 'container') ? displayCode(j.target_kind, code) : null };
+  });
 }
 
 /**

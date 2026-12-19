@@ -5,6 +5,9 @@
  *
  * `flat`: full-width rows on the page background (a tab page); otherwise the rows sit in cards, as on
  * a container's page.
+ *
+ * Item rows get a tile in front only when at least one of the items found has a picture; container
+ * rows show how many items they hold at the right.
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -15,18 +18,40 @@ import type { SearchResponse } from '@inventory/shared';
 import { errorMessage } from '@/api/client';
 import { keys, read, useContainerKinds, useSearch } from '@/api/queries';
 import { ItemRow } from '@/components/ItemRow';
-import { Cell, Empty, Group, IconTile, Loading, Txt } from '@/components/ui';
+import { Cell, Empty, Group, IconTile, Loading, ROW_INSET, ROW_INSET_BARE, RowCount, Txt } from '@/components/ui';
 import { useDebounced } from '@/hooks/useDebounced';
-import { foundContainerLine } from '@/lib/format';
+import { useSubtreeCounts } from '@/hooks/useSubtreeCounts';
+import { anyItemPhoto, foundContainerLine, itemsCount } from '@/lib/format';
 import { listCode } from '@/lib/list-code';
 import { iconForKind, space, useTheme } from '@/lib/theme';
 
 export type FoundContainer = SearchResponse['containers'][number];
 
-/** A container a search found: its code and name, and one muted line saying where it is. */
-export function FoundContainerRow({ container, onPress, flat, withinPath }: { container: FoundContainer; onPress: () => void; flat?: boolean; /** the search was inside the container with this path */ withinPath?: string | null }) {
+/**
+ * A container a search found: its code and name, and one muted line saying where it is. At the right,
+ * in place of the chevron, the number of items in it and in everything inside it (`count`, from the
+ * tree of places: what a search sends back counts only the items directly in it). Left out, the row
+ * keeps its chevron.
+ */
+export function FoundContainerRow({ container, onPress, flat, withinPath, count }: { container: FoundContainer; onPress: () => void; flat?: boolean; /** the search was inside the container with this path */ withinPath?: string | null; count?: number | null }) {
   const kinds = useContainerKinds();
-  return <Cell flat={flat} onPress={onPress} title={container.name} code={listCode(container, kinds.data)} subtitle={foundContainerLine(container, withinPath) || undefined} subtitleKeepsEnd left={<IconTile name={iconForKind(container.kind) as keyof typeof Ionicons.glyphMap} />} />;
+  const code = listCode(container, kinds.data);
+  const known = typeof count === 'number';
+  const line = foundContainerLine(container, withinPath);
+  return (
+    <Cell
+      flat={flat}
+      onPress={onPress}
+      title={container.name}
+      code={code}
+      subtitle={line || undefined}
+      subtitleKeepsEnd
+      left={<IconTile name={iconForKind(container.kind) as keyof typeof Ionicons.glyphMap} />}
+      right={known && count ? <RowCount n={count} /> : undefined}
+      chevron={known ? false : undefined}
+      accessibilityLabel={known && count ? [`${code ? `${code} ` : ''}${container.name}`, itemsCount(count), line].filter(Boolean).join(', ') : undefined}
+    />
+  );
 }
 
 /** The heading over a group of found rows. */
@@ -40,6 +65,7 @@ export function Found({ text, container, within, withinPath, flat }: { text: str
   const qc = useQueryClient();
   const q = useDebounced(text.trim(), 150);
   const search = useSearch(q, container);
+  const counts = useSubtreeCounts();
   const data = search.data;
   if (!data) {
     if (search.error) return <Empty icon="cloud-offline-outline" title="Search failed" hint={errorMessage(search.error)} />;
@@ -50,22 +76,23 @@ export function Found({ text, container, within, withinPath, flat }: { text: str
   if (!items.length && !boxes.length) {
     return <Empty icon="search-outline" title="Nothing matches" hint={within ? `Nothing in ${within}, or in anything inside it, matches.` : 'Try a name, a value, a part number or the code on a label.'} />;
   }
-  const wrap = (rows: React.ReactNode[]) => (flat ? <View>{rows}</View> : <Group>{rows}</Group>);
+  const thumbs = anyItemPhoto(items); // a tile in front of the items only when one of them has a picture
+  const wrap = (rows: React.ReactNode[], inset = ROW_INSET) => (flat ? <View>{rows}</View> : <Group inset={inset}>{rows}</Group>);
   return (
     <View>
       {items.length ? (
         <>
           <FoundHeading first flat={flat} title={`Items · ${data.total > items.length ? `${items.length} of ${data.total}` : items.length}`} />
           {wrap(items.map((it) => (
-            <ItemRow key={it.id} flat={flat} item={it} within={container} onPress={() => router.push({ pathname: '/item/[id]', params: { id: it.id } })} onPressIn={() => qc.prefetchQuery({ queryKey: keys.item(it.id), queryFn: () => read.item(qc, it.id) })} />
-          )))}
+            <ItemRow key={it.id} flat={flat} thumb={thumbs} item={it} within={container} onPress={() => router.push({ pathname: '/item/[id]', params: { id: it.id } })} onPressIn={() => qc.prefetchQuery({ queryKey: keys.item(it.id), queryFn: () => read.item(qc, it.id) })} />
+          )), thumbs ? ROW_INSET : ROW_INSET_BARE)}
         </>
       ) : null}
       {boxes.length ? (
         <>
           <FoundHeading first={!items.length} flat={flat} title={`Containers · ${boxes.length}`} />
           {wrap(boxes.map((c) => (
-            <FoundContainerRow key={c.id} flat={flat} container={c} withinPath={withinPath} onPress={() => router.push({ pathname: '/container/[id]', params: { id: c.id } })} />
+            <FoundContainerRow key={c.id} flat={flat} container={c} withinPath={withinPath} count={counts?.get(c.id)} onPress={() => router.push({ pathname: '/container/[id]', params: { id: c.id } })} />
           )))}
         </>
       ) : null}

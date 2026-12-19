@@ -3,10 +3,11 @@ import type { ParamDef } from '@inventory/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { useFields } from '../lib/queries';
-import { labelFromKey, normaliseNumberInput, previewValue, sameValue, showSuggestion } from '../lib/params';
+import { labelFromKey, normaliseNumberInput, previewValue, sameValue, showParam, showSuggestion } from '../lib/params';
 import { useToast } from '../lib/toast';
 import type { FormField } from '../types';
 import s from './ParamsForm.module.css';
+import { Icon } from './Icon';
 
 export interface ParamsFormProps {
   /** category schema (ordered) */
@@ -27,6 +28,32 @@ export interface ParamsFormProps {
   onPicked?: (key: string) => void;
   /** keys to hide (e.g. `package` when edited elsewhere) */
   hideKeys?: string[];
+}
+
+/**
+ * An item's parameters as facts to read: the ones that have a value, label then value, in as many
+ * columns as fit. This is what the item page shows; the chips of possible values (`ParamsForm`) only
+ * appear when a value is being changed, since most visits are to read.
+ */
+export function ParamsRead({ schema, params, onEdit }: { schema: ParamDef[]; params: Record<string, unknown>; onEdit: () => void }) {
+  const filled = (v: unknown) => v !== undefined && v !== null && v !== '';
+  const known = schema.filter((d) => filled(params[d.key]));
+  const other = Object.keys(params).filter((k) => filled(params[k]) && !schema.some((d) => d.key === k));
+  const unset = schema.filter((d) => !filled(params[d.key]));
+  return (
+    <div>
+      {known.length + other.length > 0 && (
+        <dl className={s.read}>
+          {known.map((d) => <div key={d.key} onClick={onEdit} title="Change"><dt>{d.label || labelFromKey(d.key)}</dt><dd>{showParam(d.key, params[d.key], d)}</dd></div>)}
+          {other.map((k) => <div key={k} onClick={onEdit} title="Change"><dt>{labelFromKey(k)}</dt><dd>{showParam(k, params[k])}</dd></div>)}
+        </dl>
+      )}
+      <div className="row small muted" style={{ marginTop: known.length + other.length ? 8 : 0 }}>
+        {known.length + other.length === 0 && <span>None recorded.</span>}
+        {unset.length > 0 && <span className={s.unset} title={unset.map((d) => d.label || labelFromKey(d.key)).join(', ')}>Not set: {unset.slice(0, 6).map((d) => d.label || labelFromKey(d.key)).join(', ')}{unset.length > 6 ? ` and ${unset.length - 6} more` : ''}</span>}
+      </div>
+    </div>
+  );
 }
 
 export function ParamsForm({ schema, fields, params, onChange, categoryId, extraKeys: extraKeysIn = [], guided, chipLimit = 8, hideKeys = [] }: ParamsFormProps) {
@@ -140,7 +167,7 @@ function FieldRow({ def, value, onChange, chipLimit }: { def: FormField; value: 
               />
               {numPreview && <span className={s.preview}>= {numPreview}</span>}
               {!numPreview && hasValue && !selectedInChips && def.type === 'number' && previewValue(def.key, value, def) && <span className={s.preview}>= {previewValue(def.key, value, def)}</span>}
-              {hasValue && <button type="button" className="ghost sm" onClick={() => { setText(null); onChange(undefined); }} aria-label={`Clear ${def.label}`}>✕</button>}
+              {hasValue && <button type="button" className="ghost sm" onClick={() => { setText(null); onChange(undefined); }} aria-label={`Clear ${def.label}`}><Icon name="close" /></button>}
             </div>
           </>
         )}
@@ -177,7 +204,7 @@ function OtherRow({ k, value, categoryId, onChange, onRemove }: { k: string; val
       <input value={typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')} onChange={(e) => onChange(coerce(e.target.value))} aria-label={`${k} value`} />
       <div className="row nowrap">
         {categoryId && <button type="button" className="sm" onClick={() => adopt.mutate()} disabled={adopt.isPending} title="Promote this ad-hoc field into the category's param schema">Add to category schema</button>}
-        <button type="button" className="ghost sm" onClick={onRemove} aria-label={`Remove ${k}`}>✕</button>
+        <button type="button" className="ghost sm" onClick={onRemove} aria-label={`Remove ${k}`}><Icon name="close" /></button>
       </div>
     </div>
   );

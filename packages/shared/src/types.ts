@@ -224,6 +224,9 @@ export interface PrintJob {
   error: string | null;
   created_at: string;
   sent_at: string | null;
+  /** in a list of jobs: what the label was for, by name and by the code printed on it (absent when it has been deleted since) */
+  target_name?: string | null;
+  target_code?: string | null;
 }
 
 export interface EventRow {

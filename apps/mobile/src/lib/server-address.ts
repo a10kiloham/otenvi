@@ -55,3 +55,16 @@ export function addressName(a: Addresses, url: string | null | undefined): 'home
   if (u === tidy(a.home)) return 'home';
   return u === tidy(a.tailscale) ? 'tailscale' : null;
 }
+
+/** An address as a row shows it: the host only ("https://inventory.example.com/" → "inventory.example.com"). */
+export function hostOf(url: string | null | undefined): string {
+  return tidy(url).replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/\/.*$/, '');
+}
+
+/** The line under "Server" in Settings: how the app is connected, then the address it talks to (the state first, so a long address is what gets cut). */
+export function serverLine(a: Addresses, inUse: string | null | undefined, offline: boolean): string {
+  const using = addressName(a, inUse) ? tidy(inUse) : tidy(a.home);
+  if (!using) return 'No address set';
+  const how = offline ? 'Not connected' : addressName(a, using) === 'tailscale' ? 'Connected by Tailscale' : 'Connected at home';
+  return `${how} · ${hostOf(using)}`;
+}

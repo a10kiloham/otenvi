@@ -25,3 +25,15 @@ export function flattenTree(nodes: ContainerNode[], open: Set<string>, filter: s
   }
   return out;
 }
+
+/**
+ * For every container in the tree: how many items are in it and in everything inside it. A list of
+ * containers that came without that number (what a search found) looks it up here.
+ */
+export function subtreeCounts(nodes: ContainerNode[] | null | undefined, into: Map<string, number> = new Map()): Map<string, number> {
+  for (const n of nodes ?? []) {
+    if (typeof n.subtree_item_count === 'number') into.set(n.id, n.subtree_item_count);
+    subtreeCounts(n.children, into);
+  }
+  return into;
+}

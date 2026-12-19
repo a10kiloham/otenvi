@@ -10,6 +10,13 @@
 .link { padding: 5px 10px; border-radius: var(--radius-sm); color: var(--fg-muted); white-space: nowrap; }
 .link:hover { background: var(--bg-sunken); text-decoration: none; color: var(--fg); }
 .active { color: var(--fg); background: var(--bg-sunken); font-weight: 600; }
+.short { display: none; }
+.more { display: none; position: relative; }
+.more > button.active { color: var(--fg); background: var(--bg-sunken); font-weight: 600; }
+.menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 170px; background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow); padding: 4px; display: flex; flex-direction: column; z-index: 40; }
+.menuItem { padding: 9px 12px; border-radius: var(--radius-sm); color: var(--fg); }
+.menuItem:hover { background: var(--bg-sunken); text-decoration: none; }
+.menuItem.active { font-weight: 600; background: var(--bg-sunken); }
 .hint { display: none; color: var(--fg-faint); font-size: 11px; margin-left: 4px; }
 @media (min-width: 1100px) { .hint { display: inline; } }
 .main { flex: 1; display: flex; flex-direction: column; }
@@ -33,6 +40,14 @@
 @media (max-width: 900px) {
   .nav { padding: 0 8px; gap: 2px; }
   .brand span { display: none; }
-  .link { padding: 5px 7px; font-size: 13px; }
   .activityLabel { display: none; }
+}
+/* phone width: three pages in the bar, the others under "More" */
+@media (max-width: 760px) {
+  .brand { margin-right: 4px; }
+  .rest { display: none; }
+  .more { display: block; }
+  .long { display: none; }
+  .short { display: inline; }
+  .link { padding: 6px 9px; }
 }

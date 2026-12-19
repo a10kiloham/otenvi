@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressName, addressOrder, allAddresses, mayResend, worstFailure } from '../lib/server-address';
+import { addressName, addressOrder, allAddresses, hostOf, mayResend, serverLine, worstFailure } from '../lib/server-address';
 
 const both = { home: 'https://inventory.example.com/', tailscale: 'https://box.tail.ts.net:4949' };
 
@@ -33,5 +33,22 @@ describe('the two addresses of the server', () => {
     expect(addressName(both, 'https://box.tail.ts.net:4949/')).toBe('tailscale');
     expect(addressName(both, 'https://other.example')).toBeNull();
     expect(addressName(both, null)).toBeNull();
+  });
+});
+
+describe('the Server row in Settings', () => {
+  it('shows the host only', () => {
+    expect(hostOf('https://inventory.example.com/')).toBe('inventory.example.com');
+    expect(hostOf('http://192.168.1.5:4949/x/y')).toBe('192.168.1.5:4949');
+    expect(hostOf('box.local')).toBe('box.local');
+    expect(hostOf(null)).toBe('');
+  });
+  it('says which address is in use and how the app is connected', () => {
+    expect(serverLine(both, 'https://inventory.example.com', false)).toBe('Connected at home · inventory.example.com');
+    expect(serverLine(both, 'https://box.tail.ts.net:4949', false)).toBe('Connected by Tailscale · box.tail.ts.net:4949');
+    expect(serverLine(both, 'https://box.tail.ts.net:4949', true)).toBe('Not connected · box.tail.ts.net:4949');
+    expect(serverLine(both, null, false)).toBe('Connected at home · inventory.example.com'); // none chosen yet: the home one
+    expect(serverLine(both, 'https://old.example', true)).toBe('Not connected · inventory.example.com');
+    expect(serverLine({ home: '' }, null, true)).toBe('No address set');
   });
 });

@@ -16,8 +16,11 @@ describe('header titles', () => {
 });
 
 describe('the back arrow goes up to the parent', () => {
-  it('is labelled with what the parent is', () => {
+  it('is labelled with the name of the parent', () => {
+    expect(upTo({ id: 'c2', kind: 'box', name: 'Top Shelf' })).toEqual({ to: 'container', id: 'c2', label: 'Top Shelf' });
+    expect(upTo({ id: 'c2', kind: 'box', name: '  ' })).toEqual({ to: 'container', id: 'c2', label: 'Box' }); // no name: what it is
     expect(upTo({ id: 'c2', kind: 'box' })).toEqual({ to: 'container', id: 'c2', label: 'Box' });
+    expect(upTo({ id: 'c2', kind: '' })).toEqual({ to: 'container', id: 'c2', label: 'Back' });
     expect(upTo(null)).toBe(UP_PLACES); // a top-level place
     expect(upTo(undefined)).toBe(UP_BACK); // not known yet
   });

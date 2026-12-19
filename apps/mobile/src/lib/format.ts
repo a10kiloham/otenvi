@@ -57,6 +57,31 @@ export function relTime(iso: string | null | undefined): string {
   return new Date(iso).toLocaleDateString();
 }
 
+/** The address of an item's picture, or null when it has none. */
+export function itemImage(item: SearchResult | Item): string | null {
+  if ('match' in item) return item.image_url ?? null;
+  return item.image_url ?? (item.image_path ? `/api/items/${item.id}/image` : null);
+}
+
+/**
+ * Whether any item in a list has a picture. The tile in front of an item's name is only worth its
+ * width when it shows one: a list where none has a picture leaves the tile out of every row, and a
+ * list where some have one keeps it for all, so the names stay in line.
+ */
+export function anyItemPhoto(items: ReadonlyArray<SearchResult | Item> | null | undefined): boolean {
+  return (items ?? []).some((it) => !!itemImage(it));
+}
+
+/** "1 item", "12 items": how a count is read out. */
+export function itemsCount(n: number): string {
+  return `${n} item${n === 1 ? '' : 's'}`;
+}
+
+/** The muted line under the container an item is in: what that container is in, outermost first ("Home › Office › Workbench"). */
+export function aboveLine(crumbs: ContainerCrumb[] | null | undefined): string {
+  return (crumbs ?? []).slice(0, -1).map((c) => c.name).join(' › ');
+}
+
 /**
  * The one muted line under an item's name in a list: where it is (when asked), its key value and how
  * many. `within`: the list is a search inside that container, so the place is given from there on

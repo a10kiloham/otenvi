@@ -276,10 +276,12 @@ export function contentsPreview(db: DB, limit = 8): Map<string, string[]> {
 }
 
 /** Derived contents summary: direct child containers + what is inside (named items, category groups for auto-named ones). */
-export function containerSummary(db: DB, id: string): { children: Array<{ id: string; short_code: string; name: string; kind: string; content_hint: string | null; item_count: number; contents: string[] }>; groups: ContentGroup[]; item_count: number; subtree_item_count: number } {
+export function containerSummary(db: DB, id: string): { children: Array<{ id: string; short_code: string; name: string; kind: string; content_hint: string | null; item_count: number; subtree_item_count: number; contents: string[] }>; groups: ContentGroup[]; item_count: number; subtree_item_count: number } {
   const preview = contentsPreview(db);
+  // each child carries two counts: the items directly in it, and those in it and in everything inside it (what a list shows beside its name)
+  const inSubtree = (cid: string): number => { const sub = containerSubtreeIds(db, cid); return one<any>(db, `SELECT COUNT(*) c FROM items WHERE status != 'archived' AND container_id IN (${sub.map(() => '?').join(',')})`, ...sub)?.c ?? 0; };
   const children = all<any>(db, `SELECT c.id, c.short_code, c.name, c.kind, c.content_hint, (SELECT COUNT(*) FROM items i WHERE i.container_id = c.id AND i.status != 'archived') item_count FROM containers c WHERE c.parent_id = ? ORDER BY c.sort_order, c.name`, id)
-    .map((c) => ({ ...c, contents: preview.get(c.id) ?? [] }));
+    .map((c) => ({ ...c, subtree_item_count: inSubtree(c.id), contents: preview.get(c.id) ?? [] }));
   const rows = all<any>(db, `SELECT i.category_id, cat.name cat_name, cat.extra cat_extra, i.params, i.package, i.name, i.name_auto, i.source, i.quantity q FROM items i LEFT JOIN categories cat ON cat.id = i.category_id WHERE i.container_id = ? AND i.status != 'archived' ORDER BY i.created_at DESC`, id);
   const groups = groupContents(rows);
   const ids = containerSubtreeIds(db, id);
