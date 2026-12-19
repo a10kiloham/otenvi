@@ -95,6 +95,10 @@ describe('answers from the phone\'s copy of the catalogue', () => {
     expect(r.container!.path.map((c) => c.name)).toEqual(['Garage', 'Blue crate']);
     expect(offlineSearch(ix, 'crate').containers.map((c) => c.name).sort()).toEqual(['Blue crate', 'Red crate']);
     expect(offlineSearch(ix, 'pump', { container: 'b2' }).results).toEqual([]);
+    // within a container: the containers inside it, not itself and not its neighbours
+    expect(offlineSearch(ix, 'crate', { container: 'b1' }).containers).toEqual([]);
+    expect(offlineSearch(ix, 'crate', { container: ix.containers.get('b1')!.parent_id! }).containers.map((c) => c.name).sort()).toEqual(['Blue crate', 'Red crate']);
+    expect(offlineSearch(ix, 'pump', { container: 'b1' }).total).toBe(offlineSearch(ix, 'pump', { container: 'b1' }).results.length);
     expect(offlineSearch(ix, 'pump', { status: 'active' }).results.map((x) => x.name)).toEqual(['Bike pump']);
   });
 

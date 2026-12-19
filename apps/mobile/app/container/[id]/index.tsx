@@ -2,6 +2,10 @@
  * One container: what it is, the two things people do here (add an item, and the quick actions under
  * it), then what is inside. Rows show a name and one muted line; swipe a row left to delete it.
  *
+ * The search box at the top searches this container and everything inside it, however deep: the items
+ * that match, then the containers (`components/Found.tsx`). While it holds text the results take the
+ * place of the page; emptying it brings the page back.
+ *
  * A row "Photos" under the actions opens the photos kept with the container (`app/photos`): the ones
  * used for "Items from photo", ones added there only to be kept, and every photo that was ever its
  * own (a new one replaces it at the top of this page, the earlier one stays among them).
@@ -20,6 +24,7 @@ import { absUrl, errorMessage } from '@/api/client';
 import { endpoints, imageFormData, imageHeaders, type ContainerNode } from '@/api/endpoints';
 import { invalidateContainers, keys, useContainer, useContainerContents, useContainerKinds, useLabelSizes } from '@/api/queries';
 import { ContainerPhotos } from '@/components/ContentsPhotos';
+import { Found } from '@/components/Found';
 import { ContainerRow, ItemRow } from '@/components/ItemRow';
 import { OfflineNote } from '@/components/OfflineNote';
 import { ItemsFromPhotoSheet } from '@/components/ItemsFromPhotoSheet';
@@ -30,7 +35,7 @@ import { LabelPreview } from '@/components/LabelPreview';
 import { PrintSheet } from '@/components/PrintSheet';
 import { SwipeRow, closeSwipeRows, useSwipeScrollLock } from '@/components/SwipeRow';
 import { UpHeader } from '@/components/UpHeader';
-import { ActionTile, Button, Card, Cell, Empty, Group, IconButton, IconTile, LinkButton, Loading, Row, SELECT_MARK_SPACE, Screen, Section, Txt } from '@/components/ui';
+import { ActionTile, Button, Card, Cell, Empty, Group, IconButton, IconTile, Input, LinkButton, Loading, Row, SELECT_MARK_SPACE, Screen, Section, Txt } from '@/components/ui';
 import { useDelete } from '@/hooks/useDelete';
 import { useMove } from '@/hooks/useMove';
 import { useSelection } from '@/hooks/useSelection';
@@ -63,6 +68,8 @@ export default function ContainerScreen() {
   const [results, setResults] = useState(false); // the list of what the photos gave
   const [photoBusy, setPhotoBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [find, setFind] = useState(''); // the search box: this container and everything inside it
+  const searching = find.trim().length > 0;
   useFocusEffect(useCallback(() => { if (id) setLastViewedContainer(id); }, [id])); // the app reopens here
   // until this page's own data arrives, the tree already loaded by Places says what it is and what it is in
   const known = useMemo(() => findInTree(qc.getQueryData<ContainerNode[]>(keys.containerTree), id), [qc, id]);
@@ -153,8 +160,11 @@ export default function ContainerScreen() {
   return (
     <Screen padded={false}>
       <UpHeader title={kindName} up={upTo(parent, kinds.data)} right={() => <IconButton name="create-outline" onPress={edit} />} />
-      <ScrollView scrollEnabled={swipe.scrollEnabled} onScrollBeginDrag={closeSwipeRows} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={t.muted} />} contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: 48 }}>
+      <ScrollView scrollEnabled={swipe.scrollEnabled} onScrollBeginDrag={closeSwipeRows} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={t.muted} />} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: 48 }}>
+        <Input value={find} onChangeText={(v) => { if (sel.active) sel.stop(); setFind(v); }} placeholder={`Search in ${k.name}`} autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" style={{ marginBottom: space.lg }} />
         <OfflineNote style={{ marginBottom: space.md }} />
+        {searching ? <Found text={find} container={k.id} within={k.name} withinPath={k.path} /> : (
+        <>
         {k.photo ? (
           <Pressable onPress={photoMenu} style={{ borderRadius: radius.lg, overflow: 'hidden', backgroundColor: t.elevated, marginBottom: space.lg }}>
             <Image source={{ uri: absUrl(`${k.photo.url}?w=960`) ?? undefined, headers: imageHeaders() }} style={{ width: '100%', height: 190 }} contentFit="cover" cachePolicy="memory-disk" />
@@ -229,6 +239,8 @@ export default function ContainerScreen() {
             <Cell title="Delete" destructive left={<IconTile name="trash-outline" tone="danger" />} onPress={doDelete} />
           </Group>
         </Section>
+        </>
+        )}
       </ScrollView>
       {sel.active ? <SelectBar items={tickedItems.length} containers={tickedKids.length} onCancel={sel.stop} onMove={moveTicked} onDelete={deleteTicked} /> : null}
       <PrintSheet visible={print} onClose={() => setPrint(false)} target={{ kind: 'container', id: k.id }} defaultSizeId={k.label_size_id ?? sizeId} />

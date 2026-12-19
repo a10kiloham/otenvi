@@ -61,10 +61,26 @@ export const read = {
     }),
   containerContents: (id: string) => readThrough<ContainerContents>(() => endpoints.containerContents(id), (ix) => offlineContents(ix, id)),
   containerKinds: () => readThrough(endpoints.containerKinds, (ix) => (ix.snapshot.kinds.length ? ix.snapshot.kinds : null)),
-  search: (q: string, opts: { limit?: number; signal?: AbortSignal } = {}) => readThrough<SearchResponse>(() => endpoints.search(q, opts), (ix) => offlineSearch(ix, q, { limit: opts.limit })),
+  /** `container`: only what is in that container and in everything inside it */
+  search: (q: string, opts: { limit?: number; container?: string; signal?: AbortSignal } = {}) => readThrough<SearchResponse>(() => endpoints.search(q, opts), (ix) => offlineSearch(ix, q, { limit: opts.limit, container: opts.container })),
   /** what a scanned or typed code is; a code the copy does not know is still asked of the server */
   resolve: (code: string) => readThrough(() => endpoints.resolve(code), (ix) => offlineResolve(ix, code)),
 };
+
+/**
+ * Search as the person types: everything, or (`container`) what is in one container and in everything
+ * inside it. While the next answer is on its way the last one stays shown.
+ */
+export function useSearch(query: string, container?: string, limit = 60) {
+  return useQuery({
+    queryKey: keys.search(query, undefined, container),
+    queryFn: ({ signal }) => read.search(query, { limit, container, signal }),
+    enabled: query.length > 0,
+    placeholderData: (prev) => prev,
+    staleTime: 15_000,
+    retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 1,
+  });
+}
 
 export function useHealth(enabled = true) {
   return useQuery({ queryKey: keys.health, queryFn: endpoints.health, enabled, staleTime: 30_000, retry });

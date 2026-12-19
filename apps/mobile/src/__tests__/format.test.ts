@@ -1,9 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { contentsLine, itemLine } from '../lib/format';
+import { contentsLine, foundContainerLine, itemLine } from '../lib/format';
 
 const item = (over: Record<string, unknown>) => ({ id: 'i1', name: 'Hue white old', primary_value: null, quantity: 1, quantity_unit: 'pcs', container_crumbs: [{ id: 'c1', name: 'Workshop', short_code: 'A', kind: 'room' }, { id: 'c2', name: 'Light bulbs', short_code: 'B', kind: 'box' }], ...over }) as never;
 
 describe('list row text', () => {
+  it('a container found by a search says where it is', () => {
+    expect(foundContainerLine({ path: 'Garage / Shelf A / SMD parts box' })).toBe('Garage › Shelf A');
+    expect(foundContainerLine({ path: 'Garage' })).toBe('');
+    expect(foundContainerLine({})).toBe('');
+    // found by a search inside Garage: from there on
+    expect(foundContainerLine({ path: 'Garage / Shelf A / SMD parts box' }, 'Garage')).toBe('Shelf A');
+    expect(foundContainerLine({ path: 'Garage / Shelf A' }, 'Garage')).toBe('');
+    expect(foundContainerLine({ path: 'Garage 2 / Shelf A' }, 'Garage')).toBe('Garage 2');
+  });
+  it('an item found by a search inside a container says where it is from there on', () => {
+    expect(itemLine(item({ quantity: 2 }), true, 'c1')).toBe('Light bulbs · ×2');
+    expect(itemLine(item({ quantity: 2 }), true, 'c2')).toBe('×2');
+    expect(itemLine(item({}), true, 'elsewhere')).toBe('Workshop › Light bulbs');
+  });
   it('an item row is one line: location (when asked), key value, quantity', () => {
     expect(itemLine(item({}), false)).toBe('');
     expect(itemLine(item({ quantity: 4 }), false)).toBe('×4');

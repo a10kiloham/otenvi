@@ -1,6 +1,6 @@
 /**
  * Find: search as you type, or the things added lately while the box is empty. Swipe a row left to
- * delete it.
+ * delete it. The search is over everything; the items that match come first, the containers after them.
  *
  * "Select" (or a long press on a row) puts tick boxes on the rows; the bar at the bottom then moves
  * or deletes everything ticked in one step (deleting asks first). Afterwards this list is still the
@@ -9,15 +9,16 @@
  * Not connected, the search runs over the phone's own copy of the catalogue (`store/offline.ts`): the
  * same words find the same things, and a line under the box says how old the copy is.
  */
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Keyboard, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
 import type { SearchResult } from '@inventory/shared';
-import { ApiError, errorMessage } from '@/api/client';
-import { keys, read, useRecentItems } from '@/api/queries';
+import { errorMessage } from '@/api/client';
+import { keys, read, useRecentItems, useSearch } from '@/api/queries';
+import { FoundContainerRow, FoundHeading, type FoundContainer } from '@/components/Found';
 import { ItemRow, type RowItem } from '@/components/ItemRow';
 import { OfflineNote } from '@/components/OfflineNote';
 import { SelectBar } from '@/components/SelectBar';
@@ -29,6 +30,9 @@ import { useMove } from '@/hooks/useMove';
 import { useSelection } from '@/hooks/useSelection';
 import { haptic } from '@/lib/haptics';
 import { space, useTheme } from '@/lib/theme';
+
+/** A row of what a search found: an item, the heading over the containers, or a container. */
+type Found = SearchResult | { heading: string; first: boolean } | { box: FoundContainer };
 
 /** The container a row's item is in (null: not inside anything). */
 const placeOf = (item: RowItem): string | null => ('match' in item ? item.container?.id : item.container_id) ?? null;
@@ -46,19 +50,7 @@ export default function FindScreen() {
   const [facet, setFacet] = useState<{ key: string; value: string } | null>(null);
   const q = useDebounced(text.trim(), 150);
   const query = useMemo(() => (facet ? `${q} ${facet.value}`.trim() : q), [q, facet]);
-  const abortRef = useRef<AbortController | null>(null);
-
-  const search = useQuery({
-    queryKey: keys.search(query),
-    queryFn: ({ signal }) => {
-      abortRef.current?.abort();
-      return read.search(query, { limit: 60, signal });
-    },
-    enabled: query.length > 0,
-    placeholderData: (prev) => prev,
-    staleTime: 15_000,
-    retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 1,
-  });
+  const search = useSearch(query);
   const recent = useRecentItems(40);
   const del = useDelete();
   const swipe = useSwipeScrollLock();
@@ -70,6 +62,9 @@ export default function FindScreen() {
   }, [q]);
 
   const results: SearchResult[] = search.data?.results ?? [];
+  // one list: the items, then a heading and the containers the words fit
+  const boxes = search.data?.containers;
+  const found = useMemo<Found[]>(() => [...results, ...(boxes?.length ? [{ heading: `Containers · ${boxes.length}`, first: !results.length }, ...boxes.map((box) => ({ box }))] : [])], [results, boxes]);
   const facets = search.data?.facets ?? [];
   const showRecent = query.length === 0;
 
@@ -166,22 +161,18 @@ export default function FindScreen() {
         )
       ) : (
         <FlashList
-          data={results}
-          keyExtractor={(it) => it.id}
+          data={found}
+          keyExtractor={(x) => ('heading' in x ? 'heading' : 'box' in x ? `c:${x.box.id}` : x.id)}
+          getItemType={(x) => ('heading' in x ? 'heading' : 'box' in x ? 'box' : 'item')}
           extraData={sel.ids}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           scrollEnabled={swipe.scrollEnabled}
           onScrollBeginDrag={closeSwipeRows}
-          renderItem={({ item }) => row(item)}
-          ListHeaderComponent={
-            search.data?.containers.length ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: space.lg, paddingBottom: space.sm }}>
-                {search.data.containers.map((c) => (
-                  <Chip key={c.id} small icon="cube-outline" label={c.name} onPress={() => router.push({ pathname: '/container/[id]', params: { id: c.id } })} />
-                ))}
-              </ScrollView>
-            ) : null
+          renderItem={({ item: x }) =>
+            'heading' in x ? <FoundHeading flat first={x.first} title={x.heading} />
+            : 'box' in x ? <FoundContainerRow flat container={x.box} onPress={() => { if (!sel.active) router.push({ pathname: '/container/[id]', params: { id: x.box.id } }); }} />
+            : row(x)
           }
           ListEmptyComponent={search.isLoading ? <Loading /> : search.data ? <Empty icon="search-outline" title="Nothing matches" hint={search.data.parsed.categoryCodes.length ? `Looked in ${search.data.parsed.categoryCodes.join(', ')}` : 'Try a value, package, part number or short code.'} /> : null}
           contentContainerStyle={{ paddingBottom: 40 }}

@@ -57,13 +57,27 @@ export function relTime(iso: string | null | undefined): string {
   return new Date(iso).toLocaleDateString();
 }
 
-/** The one muted line under an item's name in a list: where it is (when asked), its key value and how many. */
-export function itemLine(item: SearchResult | Item, showLocation: boolean): string {
-  const crumbs = 'match' in item ? item.container?.path : item.container_crumbs;
+/**
+ * The one muted line under an item's name in a list: where it is (when asked), its key value and how
+ * many. `within`: the list is a search inside that container, so the place is given from there on
+ * (nothing for an item directly in it).
+ */
+export function itemLine(item: SearchResult | Item, showLocation: boolean, within?: string): string {
+  let crumbs = 'match' in item ? item.container?.path : item.container_crumbs;
+  const at = within && crumbs ? crumbs.findIndex((c) => c.id === within) : -1;
+  if (at >= 0) { crumbs = crumbs!.slice(at + 1); if (!crumbs.length) showLocation = false; }
   const name = item.name.toLowerCase();
   const value = item.primary_value && !name.includes(item.primary_value.toLowerCase()) ? item.primary_value : null;
   const qty = item.quantity !== 1 ? `×${fmtQty(item.quantity, item.quantity_unit)}` : null;
   return [showLocation ? crumbsText(crumbs) : null, value, qty].filter(Boolean).join(' · ');
+}
+
+/** The one muted line under a container that a search found: where it is ("Garage › Shelf A"); nothing for one at the top. */
+export function foundContainerLine(c: { path?: string | null }, withinPath?: string | null): string {
+  let path = c.path ?? '';
+  // found by a search inside a container: where it is from there on
+  if (withinPath && path.startsWith(`${withinPath} / `)) path = path.slice(withinPath.length + 3);
+  return path.split(' / ').slice(0, -1).join(' › ');
 }
 
 /** The one muted line under a container's name in a list: a few of the things inside. */

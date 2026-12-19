@@ -16,7 +16,7 @@ export default function TabLayout() {
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
       }}
     >
-      <Tabs.Screen name="places" options={{ title: 'Places', tabBarIcon: ({ color, size }) => <Ionicons name="file-tray-stacked-outline" size={size} color={color as string} /> }} />
+      <Tabs.Screen name="places" options={{ title: 'Places', tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" size={size} color={color as string} /> }} />
       <Tabs.Screen name="scan" options={{ title: 'Scan', tabBarIcon: ({ color, size }) => <Ionicons name="scan-outline" size={size} color={color as string} /> }} />
       <Tabs.Screen
         name="add"

@@ -1,12 +1,14 @@
 /**
  * The header of a container or item page: what kind of thing this is in the middle, and on the left a
  * back arrow labelled with what the parent is ("‹ Box" on an item, "‹ Room" on a box). The arrow goes
- * up to that parent even when the page was opened from search, a scan or the tree.
+ * up to that parent even when the page was opened from search, a scan or the tree. On the right, the
+ * home button (back to the top of the tree) and, after it, the page's own button if it has one.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useNavigation, useRouter } from 'expo-router';
 import React from 'react';
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { HomeButton } from '@/components/HomeButton';
 import { useTheme } from '@/lib/theme';
 import { upAction, type StackRoute, type UpTarget } from '@/lib/up';
 
@@ -44,7 +46,12 @@ export function UpHeader({ title, up, right }: { title?: string; up: UpTarget; r
             <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: t.text, fontSize: 17, maxWidth: 120 }}>{up.label}</Text>
           </Pressable>
         ),
-        ...(right ? { headerRight: right } : null),
+        headerRight: () => (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+            <HomeButton />
+            {right ? right() : null}
+          </View>
+        ),
       }}
     />
   );

@@ -17,6 +17,7 @@ import { errorMessage, thumbUrl } from '@/api/client';
 import { imageHeaders } from '@/api/endpoints';
 import { useContainer, useContainerKinds, useKeptPhotos } from '@/api/queries';
 import { OfflineNote } from '@/components/OfflineNote';
+import { HomeButton } from '@/components/HomeButton';
 import { BottomBar, Button, Cell, Empty, Group, LinkButton, Loading, Row, Screen, SelectMark, Txt } from '@/components/ui';
 import { usePhotoActions } from '@/hooks/usePhotoActions';
 import { useSelection } from '@/hooks/useSelection';
@@ -67,8 +68,12 @@ export default function PhotosScreen() {
     choosePhotos(`Add a photo of ${boxName} to keep`, (uris) => { setAdding(true); void act.keep(container!, uris).finally(() => setAdding(false)); }, { multiple: true });
   const addButton = container && !sel.active ? <Button title="Add photo" icon="camera-outline" loading={adding} disabled={adding} onPress={add} /> : null;
   const all = ticked.length === list.length;
-  const headerRight = () =>
-    !list.length ? null : !sel.active ? <LinkButton title="Select" onPress={() => sel.start()} hitSlop={14} /> : <LinkButton title={all ? 'Deselect all' : 'Select all'} onPress={() => sel.setAll(list.map((p) => p.id), !all)} hitSlop={14} />;
+  const headerRight = () => (
+    <Row gap={space.md}>
+      <HomeButton />
+      {!list.length ? null : !sel.active ? <LinkButton title="Select" onPress={() => sel.start()} hitSlop={14} /> : <LinkButton title={all ? 'Deselect all' : 'Select all'} onPress={() => sel.setAll(list.map((p) => p.id), !all)} hitSlop={14} />}
+    </Row>
+  );
 
   const grid = (photos: ContentsPhoto[]) => (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}>

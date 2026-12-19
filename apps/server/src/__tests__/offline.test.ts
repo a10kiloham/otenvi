@@ -113,7 +113,20 @@ describe('searching the offline copy finds what the server finds', () => {
       const a = await server('bag screw 10k', extra);
       const b = offlineSearch(ix, 'bag screw 10k', { limit: 20, container: extra.split('=')[1] });
       expect(b.results.map((r) => r.id).sort()).toEqual(a.results.map((r: any) => r.id).sort());
+      expect(b.total).toBe(a.total);
+      expect(b.total).toBe(b.results.length); // only what is in there is counted
     }
+  });
+
+  it('within a container, finds only the containers inside it', async () => {
+    for (const [q, id] of [['drawer', ids.office], ['shelf box', ids.garage], ['garage', ids.garage], ['drawer', ids.garage]] as const) {
+      const a = await server(q, `&container=${id}`);
+      const b = offlineSearch(ix, q, { limit: 20, container: id });
+      expect(b.containers).toEqual(a.containers);
+      for (const c of a.containers) { expect(c.id).not.toBe(id); expect(snap.containers.find((x) => x.id === c.id)!.path_ids).toContain(id); }
+    }
+    expect((await server('drawer', `&container=${ids.office}`)).containers.map((c: any) => c.id)).toContain(ids.drawer);
+    expect((await server('drawer', `&container=${ids.garage}`)).containers).toEqual([]);
   });
 
   it('finds a thing by the code on its label', async () => {

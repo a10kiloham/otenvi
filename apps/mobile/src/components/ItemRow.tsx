@@ -35,7 +35,7 @@ export function Thumb({ uri, size = 40, icon = 'pricetag-outline' }: { uri: stri
  * start is cut, so the box the item is in stays readable. `selected` (true/false) puts a tick box in
  * front: the list is in select mode.
  */
-export function ItemRow({ item, onPress, onPressIn, onLongPress, showLocation = true, flat, selected }: { item: RowItem; onPress: () => void; onPressIn?: () => void; onLongPress?: () => void; showLocation?: boolean; flat?: boolean; selected?: boolean }) {
+export function ItemRow({ item, onPress, onPressIn, onLongPress, showLocation = true, within, flat, selected }: { item: RowItem; onPress: () => void; onPressIn?: () => void; onLongPress?: () => void; showLocation?: boolean; /** the list is a search inside this container: the place is given from there on */ within?: string; flat?: boolean; selected?: boolean }) {
   const match = isSearchResult(item) ? item.match : null;
   const img = thumbUrl(isSearchResult(item) ? item.image_url : item.image_url ?? (item.image_path ? `/api/items/${item.id}/image` : null));
   return (
@@ -47,7 +47,7 @@ export function ItemRow({ item, onPress, onPressIn, onLongPress, showLocation = 
       selected={selected}
       title={item.name}
       titleLines={2}
-      subtitle={itemLine(item, showLocation) || undefined}
+      subtitle={itemLine(item, showLocation, within) || undefined}
       subtitleKeepsEnd={showLocation}
       left={<Thumb uri={img} />}
       right={match && match !== 'text' ? <Badge text={match === 'exact' ? 'exact' : 'close'} tone={match === 'exact' ? 'success' : 'muted'} /> : undefined}

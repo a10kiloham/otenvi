@@ -2,15 +2,19 @@
  * Places: the container tree. Each row is a name and one line of what is inside; tap to open, tap the
  * arrow to expand, swipe left to delete. The app starts here and, on a cold start, reopens the
  * container page that was open last.
+ *
+ * This is the top of the tree, so its search box searches everything: the items that match, then the
+ * containers (`components/Found.tsx`). The tree comes back when the box is emptied.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
 import type { ContainerNode } from '@/api/endpoints';
 import { useContainerKinds, useContainerTree } from '@/api/queries';
+import { Found } from '@/components/Found';
 import { contentsLine } from '@/components/ItemRow';
 import { OfflineNote } from '@/components/OfflineNote';
 import { SwipeRow, closeSwipeRows, useSwipeScrollLock } from '@/components/SwipeRow';
@@ -36,7 +40,8 @@ export default function PlacesScreen() {
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [refreshing, setRefreshing] = useState(false);
-  const rows = useMemo(() => flattenTree(tree.data ?? [], open, filter), [tree.data, open, filter]);
+  const searching = filter.trim().length > 0;
+  const rows = useMemo(() => flattenTree(tree.data ?? [], open, ''), [tree.data, open]);
   const names = useMemo(() => {
     const m = new Map<string, string>();
     const walk = (list: ContainerNode[]) => { for (const n of list) { m.set(n.id, n.name); walk(n.children ?? []); } };
@@ -70,9 +75,15 @@ export default function PlacesScreen() {
           <Title large>Places</Title>
           <Button title="New" icon="add" small variant="primary" onPress={() => router.push('/container/new')} />
         </Row>
-        <Input value={filter} onChangeText={setFilter} placeholder="Search places" autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" />
+        <Input value={filter} onChangeText={setFilter} placeholder="Search all items and places" autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" />
         <OfflineNote />
       </View>
+      {searching ? (
+        <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
+          <Found flat text={filter} />
+        </ScrollView>
+      ) : (
+      <>
       {tree.isLoading && !tree.data ? <Loading /> : null}
       <FlashList
         data={rows}
@@ -105,9 +116,11 @@ export default function PlacesScreen() {
             </SwipeRow>
           );
         }}
-        ListEmptyComponent={!tree.isLoading ? <Empty icon="file-tray-stacked-outline" title={filter ? 'No matches' : 'No places yet'} hint={filter ? undefined : 'Start with a building or room, then add the boxes inside it.'} /> : null}
+        ListEmptyComponent={!tree.isLoading ? <Empty icon="file-tray-stacked-outline" title="No places yet" hint="Start with a building or room, then add the boxes inside it." /> : null}
         contentContainerStyle={{ paddingBottom: 40 }}
       />
+      </>
+      )}
     </Screen>
   );
 }

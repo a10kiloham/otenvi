@@ -17,6 +17,9 @@ interface Cand { id: string; textScore: number; why: string[]; match: 'exact' | 
 const DEFAULT_TOL: Record<string, number> = { resistance: 0.2, capacitance: 0.2, inductance: 0.2, length: 0.25, diameter: 0.25, od: 0.25, width: 0.25, frequency: 0.05, voltage: 0.3, power: 0.5, current: 0.5 };
 const GTE_KEYS = new Set(['power', 'voltage', 'current', 'vr', 'if', 'vds', 'id', 'vce', 'ic', 'iout']);
 
+/** How many matching containers a search lists (the same number in the phone's copy: `shared/offline.ts`). */
+const MAX_CONTAINERS = 30;
+
 function fmt(key: string, v: number, unit: string | null): string {
   return unit ? formatSI(v, unit) : String(v);
 }
@@ -45,6 +48,9 @@ export function search(db: DB, q: string, opts: SearchOptions = {}): SearchRespo
   if (opts.category) categoryScope = subtreeIds(db, opts.category);
   let containerScope: string[] | null = null;
   if (opts.container) containerScope = containerSubtreeIds(db, opts.container);
+  // limited to one container (and all inside it) or one category: every match counts, not only the best few hundred of the whole catalogue
+  const scoped = !!(categoryScope || containerScope || opts.status);
+  const cap = scoped ? 100000 : 400;
   const detectedCats = parsed.categoryCodes.map((c) => getCategoryByCode(db, c)).filter(Boolean);
   const detectedScope = detectedCats.length ? detectedCats.flatMap((c) => subtreeIds(db, c!.id)) : null;
 
@@ -73,12 +79,12 @@ export function search(db: DB, q: string, opts: SearchOptions = {}): SearchRespo
   const ftsQuery = sanitizeFts(ftsTokens);
   const hasParams = Object.keys(parsed.params).length > 0;
   if (ftsQuery) {
-    let rows = all<any>(db, `SELECT item_id, bm25(items_fts, 0, 10, 2, 8, 4, 5, 3, 6, 8, 2, 1, 1, 10) s FROM items_fts WHERE items_fts MATCH ? ORDER BY s LIMIT 400`, ftsQuery);
+    let rows = all<any>(db, `SELECT item_id, bm25(items_fts, 0, 10, 2, 8, 4, 5, 3, 6, 8, 2, 1, 1, 10) s FROM items_fts WHERE items_fts MATCH ? ORDER BY s LIMIT ${cap}`, ftsQuery);
     for (const r of rows) add(r.item_id, Math.max(1, 30 - r.s), 'text match', 'text');
     // category words may not literally appear; retry with only the core words
     if (rows.length < 5 && parsed.categoryWords.length && coreTokens.length) {
       const coreQ = sanitizeFts(coreTokens);
-      if (coreQ) { rows = all<any>(db, `SELECT item_id, bm25(items_fts, 0, 10, 2, 8, 4, 5, 3, 6, 8, 2, 1, 1, 10) s FROM items_fts WHERE items_fts MATCH ? ORDER BY s LIMIT 400`, coreQ); for (const r of rows) add(r.item_id, Math.max(1, 25 - r.s), 'text match', 'text'); }
+      if (coreQ) { rows = all<any>(db, `SELECT item_id, bm25(items_fts, 0, 10, 2, 8, 4, 5, 3, 6, 8, 2, 1, 1, 10) s FROM items_fts WHERE items_fts MATCH ? ORDER BY s LIMIT ${cap}`, coreQ); for (const r of rows) add(r.item_id, Math.max(1, 25 - r.s), 'text match', 'text'); }
     }
     // OR fallback when AND finds little: match any term
     if (rows.length < 5 && ftsTokens.length > 1) {
@@ -175,7 +181,9 @@ export function search(db: DB, q: string, opts: SearchOptions = {}): SearchRespo
     const ageDays = (Date.now() - Date.parse(r.updated_at)) / 86400000;
     c.score += Math.max(0, 5 - ageDays / 30);
   }
-  list = list.filter((c) => c.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
+  list = list.filter((c) => c.score > 0).sort((a, b) => b.score - a.score);
+  const total = scoped ? list.length : cands.size;
+  list = list.slice(0, limit);
 
   const results: SearchResult[] = list.map((c) => {
     const r = rowsById.get(c.id);
@@ -190,15 +198,18 @@ export function search(db: DB, q: string, opts: SearchOptions = {}): SearchRespo
     };
   });
 
-  // containers matching the text
+  // containers matching the text; within a container, only the ones inside it
   const containers: SearchResponse['containers'] = [];
   if (ftsQuery || parsed.codeHints.length) {
     const seen = new Set<string>();
-    for (const code of parsed.codeHints) { const c = getContainerByCode(db, code); if (c && !seen.has(c.id)) { seen.add(c.id); containers.push({ id: c.id, short_code: c.short_code, name: c.name, kind: c.kind, path: c.path, item_count: one<any>(db, 'SELECT COUNT(*) c FROM items WHERE container_id = ?', c.id)?.c ?? 0 }); } }
-    if (ftsQuery) for (const r of all<any>(db, `SELECT container_id FROM containers_fts WHERE containers_fts MATCH ? ORDER BY bm25(containers_fts) LIMIT 10`, ftsQuery)) {
-      const c = getContainer(db, r.container_id);
-      if (c && !seen.has(c.id)) { seen.add(c.id); containers.push({ id: c.id, short_code: c.short_code, name: c.name, kind: c.kind, path: c.path, item_count: one<any>(db, 'SELECT COUNT(*) c FROM items WHERE container_id = ?', c.id)?.c ?? 0 }); }
-    }
+    const inside = containerScope ? new Set(containerScope.filter((id) => id !== opts.container)) : null;
+    const addContainer = (c: ReturnType<typeof getContainer>) => {
+      if (!c || seen.has(c.id) || (inside && !inside.has(c.id)) || containers.length >= MAX_CONTAINERS) return;
+      seen.add(c.id);
+      containers.push({ id: c.id, short_code: c.short_code, name: c.name, kind: c.kind, path: c.path, item_count: one<any>(db, 'SELECT COUNT(*) c FROM items WHERE container_id = ?', c.id)?.c ?? 0 });
+    };
+    for (const code of parsed.codeHints) addContainer(getContainerByCode(db, code));
+    if (ftsQuery) for (const r of all<any>(db, `SELECT container_id FROM containers_fts WHERE containers_fts MATCH ? ORDER BY bm25(containers_fts) LIMIT ${inside ? 1000 : MAX_CONTAINERS}`, ftsQuery)) addContainer(getContainer(db, r.container_id));
   }
 
   // facets from the result set
@@ -217,7 +228,7 @@ export function search(db: DB, q: string, opts: SearchOptions = {}): SearchRespo
     if (pv.size > 1) facets.push({ key: 'primary_value', values: top(pv) });
     if (cat.size > 1) facets.push({ key: 'category', values: top(cat) });
   }
-  return { query: q, parsed, results, containers, facets, took_ms: Math.round((performance.now() - t0) * 10) / 10, total: cands.size };
+  return { query: q, parsed, results, containers, facets, took_ms: Math.round((performance.now() - t0) * 10) / 10, total };
 }
 
 /** Schema lookup used by the facets UI */

@@ -302,6 +302,9 @@ const GTE_KEYS = new Set(['power', 'voltage', 'current', 'vr', 'if', 'vds', 'id'
 const fmt = (v: number, unit: string | null) => (unit ? formatSI(v, unit) : String(v));
 const label = (k: string) => k.replace(/_/g, ' ');
 
+/** How many matching containers a search lists (as the server: `services/search.ts`). */
+const MAX_CONTAINERS = 30;
+
 export interface OfflineSearchOptions { category?: string; container?: string; limit?: number; status?: string; /** the time, for the small bonus recently changed things get */ now?: number }
 
 interface Cand { id: string; why: string[]; match: 'exact' | 'close' | 'text'; score: number }
@@ -328,6 +331,9 @@ export function offlineSearch(ix: OfflineIndex, q: string, opts: OfflineSearchOp
   };
   const categoryScope = opts.category ? categorySubtree(opts.category) : null;
   const containerScope = opts.container ? subtreeIds(ix, opts.container) : null;
+  // limited to one container (and all inside it) or one category: every match counts, not only the best few hundred of the whole catalogue
+  const scoped = !!(categoryScope || containerScope || opts.status);
+  const cap = scoped ? 100000 : 400;
   const detectedCats = parsed.categoryCodes.map((c) => ix.categoriesByCode.get(c)).filter((c): c is OfflineCategory => !!c);
   const detectedScope = detectedCats.length ? detectedCats.flatMap((c) => categorySubtree(c.id)) : null;
 
@@ -354,12 +360,12 @@ export function offlineSearch(ix: OfflineIndex, q: string, opts: OfflineSearchOp
   const ftsTerms = terms(ftsTokens);
   const hasParams = Object.keys(parsed.params).length > 0;
   if (ftsTerms.length) {
-    let rows = rank(ix.itemDocs, ix.itemAvgLen, ftsTerms, ITEM_WEIGHTS).slice(0, 400);
+    let rows = rank(ix.itemDocs, ix.itemAvgLen, ftsTerms, ITEM_WEIGHTS).slice(0, cap);
     for (const r of rows) add(r.id, Math.max(1, 30 - r.s), 'text match', 'text');
     // a category's word need not be written on the thing: try again with only the other words
     if (rows.length < 5 && parsed.categoryWords.length && coreTokens.length) {
       const core = terms(coreTokens);
-      if (core.length) { rows = rank(ix.itemDocs, ix.itemAvgLen, core, ITEM_WEIGHTS).slice(0, 400); for (const r of rows) add(r.id, Math.max(1, 25 - r.s), 'text match', 'text'); }
+      if (core.length) { rows = rank(ix.itemDocs, ix.itemAvgLen, core, ITEM_WEIGHTS).slice(0, cap); for (const r of rows) add(r.id, Math.max(1, 25 - r.s), 'text match', 'text'); }
     }
     // few things hold every word: take those holding any
     if (rows.length < 5 && ftsTokens.length > 1) {
@@ -437,7 +443,9 @@ export function offlineSearch(ix: OfflineIndex, q: string, opts: OfflineSearchOp
     for (const p of r.pv ?? []) if (needTextKeys.includes(p[0]) && lc(String(p[1])) !== lc(String(parsed.textParams[p[0]]))) c.score *= 0.3;
     c.score += Math.max(0, 5 - (now - Date.parse(r.updated_at)) / 86400000 / 30);
   }
-  list = list.filter((c) => c.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
+  list = list.filter((c) => c.score > 0).sort((a, b) => b.score - a.score);
+  const total = scoped ? list.length : cands.size;
+  list = list.slice(0, limit);
 
   const results: SearchResult[] = list.map((c) => {
     const row = ix.items.get(c.id)!;
@@ -452,18 +460,19 @@ export function offlineSearch(ix: OfflineIndex, q: string, opts: OfflineSearchOp
     };
   });
 
-  // --- containers the words fit
+  // --- containers the words fit; within a container, only the ones inside it
   const containers: SearchResponse['containers'] = [];
   const seen = new Set<string>();
+  const inside = containerScope ? new Set(containerScope.filter((id) => id !== opts.container)) : null;
   const addContainer = (c: OfflineContainer | undefined) => {
-    if (!c || seen.has(c.id)) return;
+    if (!c || seen.has(c.id) || (inside && !inside.has(c.id)) || containers.length >= MAX_CONTAINERS) return;
     seen.add(c.id);
     containers.push({ id: c.id, short_code: c.short_code, name: c.name, kind: c.kind, path: c.path, item_count: (ix.itemsIn.get(c.id) ?? []).length });
   };
   for (const code of parsed.codeHints) addContainer(ix.containersByCode.get(code));
-  if (ftsTerms.length) for (const r of rank(ix.containerDocs, ix.containerAvgLen, ftsTerms, null).slice(0, 10)) addContainer(ix.containers.get(r.id));
+  if (ftsTerms.length) for (const r of rank(ix.containerDocs, ix.containerAvgLen, ftsTerms, null).slice(0, inside ? 1000 : MAX_CONTAINERS)) addContainer(ix.containers.get(r.id));
 
-  return { query: q, parsed, results, containers, facets: facetsOf(results), took_ms: Date.now() - t0, total: cands.size };
+  return { query: q, parsed, results, containers, facets: facetsOf(results), took_ms: Date.now() - t0, total };
 }
 
 /** The values the results differ in, for narrowing them down. */

@@ -8,6 +8,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { HomeButton } from '@/components/HomeButton';
 import { Setup } from '@/components/Setup';
 import { ToastHost } from '@/components/ToastHost';
 import { useAppUpdate } from '@/hooks/useAppUpdate';
@@ -81,7 +82,7 @@ export default function RootLayout() {
               <Stack.Screen name="container/new" options={{ title: 'New container', presentation: 'modal' }} />
               {/* the photos kept with containers: the gallery, and one photo with what was added from it */}
               <Stack.Screen name="photos/index" options={{ title: 'Photos', headerBackTitle: 'Back' }} />
-              <Stack.Screen name="photos/[id]" options={{ title: 'Photo', headerBackTitle: 'Back' }} />
+              <Stack.Screen name="photos/[id]" options={{ title: 'Photo', headerBackTitle: 'Back', headerRight: () => <HomeButton /> }} />
               <Stack.Screen name="lookup" options={{ title: 'Lookup', presentation: 'modal' }} />
               <Stack.Screen name="q/[code]" options={{ title: 'Opening…', headerShown: false }} />
             </Stack>
