@@ -135,3 +135,12 @@ pnpm typecheck
 
 Before your first commit run `git config core.hooksPath .githooks`: the hooks keep personal details (domains,
 addresses, account ids) out of the repository.
+
+## Licence
+
+Otenvi is free software under the [GNU Affero General Public License, version 3](LICENSE): you may run, study,
+change and share it, and if you share a changed version, or let others use one over a network, you must offer them
+its source under the same licence. It comes with no warranty.
+
+The photos in the sample catalogue are public-domain and CC0 pictures from Wikimedia Commons
+([credits](apps/server/demo/CREDITS.md)). Icons are [Ionicons](https://ionic.io/ionicons) (MIT).

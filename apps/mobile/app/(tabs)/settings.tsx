@@ -295,7 +295,7 @@ export default function SettingsScreen() {
             <Txt muted size={12}>{updateWaiting ? 'A newer version has been downloaded and is used after a restart.' : 'The app looks for a newer version by itself each time it is opened.'}</Txt>
           </Card>
           {SITE_URL ? (
-            <Group>
+            <Group style={{ marginTop: space.md }}>
               <Cell title="Privacy policy" subtitle="What the app keeps and what it sends" left={<IconTile name="lock-closed-outline" tone="muted" />} onPress={() => void Linking.openURL(`${SITE_URL}/privacy`)} />
               <Cell title="Help" subtitle="Connecting, common problems, contact" left={<IconTile name="help-circle-outline" tone="muted" />} onPress={() => void Linking.openURL(`${SITE_URL}/support`)} />
               <Cell title="Terms of use" left={<IconTile name="document-text-outline" tone="muted" />} onPress={() => void Linking.openURL(`${SITE_URL}/terms`)} />
