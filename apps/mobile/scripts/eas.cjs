@@ -45,7 +45,9 @@ try {
   } else {
     console.error('[eas.cjs] no OTENVI_APPLE_TEAM_ID / OTENVI_ASC_APP_ID found: running eas with eas.json as it is');
   }
-  const r = spawnSync('eas', process.argv.slice(2), { cwd: dir, stdio: 'inherit' });
+  // EAS_BIN lets one command use another eas-cli, e.g. EAS_BIN="npx --yes eas-cli@latest"
+  const [bin, ...pre] = (process.env.EAS_BIN || 'eas').split(/\s+/);
+  const r = spawnSync(bin, [...pre, ...process.argv.slice(2)], { cwd: dir, stdio: 'inherit' });
   status = r.status ?? 1;
 } finally {
   fs.writeFileSync(easJson, original);

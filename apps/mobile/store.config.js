@@ -45,4 +45,12 @@ if (get('OTENVI_REVIEW_SERVER')) {
   review.notes += `\n\nDemonstration server\nServer address: ${get('OTENVI_REVIEW_SERVER')}\nAccess key: ${get('OTENVI_REVIEW_KEY') || '(none: leave the field empty)'}`;
 }
 
+// App Store Connect wants all four contact fields or none: without them the review block is left
+// out, and the notes have to be pasted into App Store Connect by hand (`--print-review-notes` shows them).
+if (!(review.firstName && review.lastName && review.email && review.phone)) {
+  if (process.argv.includes('--print-review-notes')) console.log(review.notes);
+  else console.warn('[store.config.js] no review contact in identity.env (OTENVI_REVIEW_FIRST_NAME, …): the review notes are not sent');
+  delete config.apple.review;
+} else if (process.argv.includes('--print-review-notes')) console.log(review.notes);
+
 module.exports = config;

@@ -65,8 +65,11 @@ change the policy.
 
 ## The store listing
 
-- Text: `apps/mobile/store.config.json` (title, subtitle, description, keywords, review notes).
-  `eas metadata:push` sends it, with the addresses and review contact added by `store.config.js`.
+- Text: `apps/mobile/store.config.json` (title, subtitle, description, keywords, categories, review notes).
+  `node scripts/eas.cjs metadata:push --non-interactive` sends it to the App Store version that matches
+  `expo.version`, with the page addresses and the review contact added by `store.config.js`. The review notes are
+  sent only when all four contact fields are in `identity.env`; otherwise print them with
+  `node store.config.js --print-review-notes` and paste them into App Store Connect.
 - Screenshots: `apps/mobile/store/screenshots/en-US/` (1290 × 2796, the 6.9-inch iPhone size, which App Store
   Connect scales for the smaller sizes). They are made from the sample catalogue (`docs/screenshots/README.md`
   says how). Upload them in App Store Connect.
@@ -76,7 +79,8 @@ change the policy.
     **Diagnostics → Crash Data** (purpose: App Functionality).
   - Linked to the user: no. Used for tracking: no.
   The same is declared in the app's privacy manifest (`app.json` → `ios.privacyManifests`).
-- Age rating: no restricted content (4+). Export compliance: the app uses only the operating system's standard
+- Age rating: answer the questionnaire in App Store Connect by hand (nothing applies: 4+). EAS Metadata cannot
+  send it at present, because Apple's form has a question its schema does not know. Export compliance: the app uses only the operating system's standard
   encryption (`ITSAppUsesNonExemptEncryption` is false).
 
 ## A server for Apple's reviewer
