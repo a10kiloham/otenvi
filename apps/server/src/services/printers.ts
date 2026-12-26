@@ -49,8 +49,3 @@ export function recordPrinterResult(db: DB, id: string, ok: boolean, error?: str
   if (ok) run(db, 'UPDATE printers SET last_ok_at = ?, last_error = NULL WHERE id = ?', nowIso(), id);
   else run(db, 'UPDATE printers SET last_error = ? WHERE id = ?', error ?? 'error', id);
 }
-export function seedPrinters(db: DB): void {
-  if (one(db, 'SELECT id FROM printers LIMIT 1')) return;
-  createPrinter(db, { name: 'Zebra 4x6 (192.168.1.50)', host: '192.168.1.50', loaded_label_size_id: 'ls_4x6', is_default: false });
-  createPrinter(db, { name: 'Zebra small labels (192.168.1.51)', host: '192.168.1.51', loaded_label_size_id: 'ls_1x1', is_default: true });
-}

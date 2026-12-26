@@ -4,7 +4,6 @@ import { seedTaxonomy } from './categories.js';
 import { createContainer, upsertKind } from './containers.js';
 import { CONTAINER_KIND_SEED, applyLabelsV3Data, seedLabelSizes } from './labelSizes.js';
 import { applyContainerCodesFollowPlace, applyContainerCodesV4 } from './containerCodes.js';
-import { seedPrinters } from './printers.js';
 import { reindexItemsInContainers } from './items.js';
 import { applyTaxonomyV2, applyTaxonomyV3 } from './taxonomyV2.js';
 
@@ -25,7 +24,6 @@ export function seedBase(ctx: Ctx): { categories: number } {
   if (!one(db, 'SELECT id FROM containers LIMIT 1')) {
     createContainer(db, { name: 'Workshop', kind: 'workspace', zone_code: 'W' }, (ids) => reindexItemsInContainers(db, ids));
   }
-  seedPrinters(db);
   for (const sid of ['rs', 'lcsc', 'digikey', 'mouser', 'octopart']) run(db, 'INSERT OR IGNORE INTO supplier_status (id, enabled) VALUES (?, 1)', sid);
   return { categories };
 }

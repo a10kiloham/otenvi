@@ -11,9 +11,15 @@ import { createStore, useStore } from '@/lib/store';
 
 /**
  * Where the guide to setting up a server is, shown on the first page of a fresh install
- * (`components/Setup.tsx`). Empty until the guide is somewhere public.
+ * (`components/Setup.tsx`). Empty in a build whose publisher has no such page.
  */
 export const SETUP_GUIDE_URL: string = (Constants.expoConfig?.extra?.setupGuideUrl as string | undefined) ?? '';
+
+/**
+ * Where the publisher's pages about the app are (`/privacy`, `/terms`, `/support`), linked from the first
+ * page and from Settings → App. Empty in a build whose publisher has none.
+ */
+export const SITE_URL: string = ((Constants.expoConfig?.extra?.siteUrl as string | undefined) ?? '').replace(/\/+$/, '');
 
 export interface Settings {
   /** the home address of the server ('' = none yet: the app shows the set-up page) */

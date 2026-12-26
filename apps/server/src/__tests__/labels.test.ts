@@ -210,7 +210,7 @@ describe('label fields and rendering', () => {
 describe('printing against a fake printer', () => {
   let printerId: string;
   it('creates the printer and reads its status (~HS parsed)', async () => {
-    // the base seed adds two LAN printers; make ours the default so selection by loaded size is deterministic
+    // make ours the default so selection by loaded size is deterministic
     const pr = await t.api('POST', '/api/printers', { name: 'Fake', host: '127.0.0.1', port: fake.port, loaded_label_size_id: 'ls_1x1', is_default: true, darkness: 18, print_speed_ips: 4 });
     expect(pr.status).toBe(201);
     printerId = pr.body.id;

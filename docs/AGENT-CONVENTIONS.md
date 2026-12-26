@@ -19,5 +19,10 @@
 - Tests: vitest (`pnpm --filter <pkg> test`). Typecheck: `pnpm --filter <pkg> typecheck`. Keep both green for your package.
 - Label glyphs: ZPL font 0 under `^CI28` renders `Ω µ ×` fine (verified on Labelary) but NOT en dash, `▸`, `›`, `…` —
   use `-`, `>`, `·`, `...` (see `labelSafe()` / `asciiSafe()` in `packages/shared/src/units.ts`).
-- Printers on the LAN: 192.168.1.51 (small labels, reachable, port 9100 open) and 192.168.1.50 (4x6, currently
-  unreachable from this host). Never send test prints without being asked; the user will run the test sheet themselves.
+- Never send test prints without being asked; the person whose printers they are runs the test sheet themselves.
+- **No personal details in the repository.** Nobody's domain, addresses, host names, account names, team or project
+  ids, e-mail addresses, home paths or real catalogue contents belong in code, tests, docs, samples or commit
+  messages. Use `inventory.example.com` / `otenvi.example.com`, `192.168.1.50`-style addresses, `host.example-tailnet.ts.net`
+  and invented names. The publisher's identity for the app lives in the untracked `apps/mobile/identity.env`.
+  `scripts/check-personal.sh` runs before every commit and push (`git config core.hooksPath .githooks`) and refuses
+  anything that matches the tracked patterns or the local list in `private/personal-patterns.txt`.

@@ -1,28 +1,33 @@
+# Otenvi server: a parts catalogue you host yourself. Set-up is in README.md.
+#
+#   docker compose up -d --build      start (first run builds the image; a few minutes)
+#   docker compose logs -f otenvi     watch it start
+#   git pull && docker compose up -d --build     update
+#
+# Everything the server keeps (database, photos, backups) is in ./data.
 services:
-  inventory:
+  otenvi:
     build: .
-    image: workshop-inventory:latest
-    container_name: inventory
+    image: otenvi:local
+    container_name: otenvi
     init: true
     restart: unless-stopped
-    env_file: .env
+    # the user that owns ./data on this machine (see .env.example); 1000:1000 unless set
+    user: "${OTENVI_UID:-1000}:${OTENVI_GID:-1000}"
+    # .env is optional; see .env.example for what can go in it
+    env_file:
+      - path: .env
+        required: false
     environment:
-      - PORT=4949
-      - DATA_DIR=/data
-      - PUBLIC_URL=https://otenvi.example.com
-    # Only this machine can reach the port: it is what `tailscale serve` forwards to, so the phone can
-    # use the app over Tailscale when it is away from home (see deploy/README.md). Caddy does not use it.
+      PORT: "4949"
+      DATA_DIR: /data
     ports:
-      - "127.0.0.1:4949:4949"
+      # OTENVI_BIND=127.0.0.1 keeps the port to this machine (when a reverse proxy on it is the way in)
+      - "${OTENVI_BIND:-0.0.0.0}:${OTENVI_PORT:-4949}:4949"
     volumes:
       - ./data:/data
-    networks:
-      - proxy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4949/api/health"]
       interval: 30s
       timeout: 5s
       retries: 3
-networks:
-  proxy:
-    external: true

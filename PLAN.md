@@ -1,8 +1,9 @@
-# Workshop Inventory — Build Plan
+# Otenvi — Build Plan
 
-Source briefs: `APP_CODE_PROMPT.md` (primary: architecture, stack, API, iOS app) and
-`LABELS_PROMPT.md` (used only to clarify label output: primitive-list label engine,
-vector-only rendering, pictograms, guided entry with usage-ranked choices).
+The plan the first version was built from (October 2026), kept for the reasoning. The product was called
+"Workshop Inventory" then. Two written briefs were the source: one for architecture, stack, API and the iOS app,
+one for label output (primitive-list label engine, vector-only rendering, pictograms, guided entry with
+usage-ranked choices). They are not part of the repository.
 
 ## Guiding principle: flexible data, no hassle
 

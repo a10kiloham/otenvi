@@ -1,7 +1,8 @@
 # iOS app (apps/mobile) — running, building, shipping
 
-Expo SDK 58 · expo-router · TypeScript. Package `@inventory/mobile`, bundle id `com.example.otenvi`, URL scheme
-`inventory://`, universal links on `otenvi.example.com`.
+Expo SDK 58 · expo-router · TypeScript. Package `@inventory/mobile`, URL scheme `inventory://`. The bundle id, the
+host for universal links and the Expo/EAS project are the publisher's and are not written in the repository:
+`app.config.ts` takes them from the environment or from the untracked `identity.env` (see `docs/publishing-the-app.md`).
 
 ## Layout
 
@@ -44,18 +45,17 @@ The app needs the server. Point it at your LAN server (dev server runs on port 4
    the proxy in front of the server asks for an `X-Inventory-Key` header (`docs/reverse-proxy.md`).
 4. Dark mode follows the system.
 
-## Go-live with EAS (the usual recipe)
+## Go-live with EAS
 
 ```bash
 npm i -g eas-cli
 eas login
 cd apps/mobile
-eas build:configure            # links the project: writes the real projectId into app.json `extra.eas.projectId`
-                               # and the `updates.url` (replace the placeholder UUIDs if it does not)
-export APPLE_TEAM_ID=XXXXXXXXXX   # used by eas.json submit profile and by the server for AASA
+cp identity.env.example identity.env   # then fill it in: bundle id, Expo owner, EAS project id, Apple ids
+                                       # (the same OTENVI_* values must exist as EAS environment variables)
 
-eas build --platform ios --profile production   # autoIncrement build number, App Store distribution
-eas submit --platform ios --latest              # uploads to App Store Connect → TestFlight
+node scripts/eas.cjs build --platform ios --profile production   # autoIncrement build number, App Store distribution
+node scripts/eas.cjs submit --platform ios --latest              # uploads to App Store Connect → TestFlight
 # or, in one step from the repo root (skips the build when the app code has not changed since the last one):
 #   scripts/testflight.sh            (--push-only | --build-only | --force-build | --dry-run)
 ```
@@ -67,30 +67,32 @@ the EAS link without TestFlight (device UDIDs must be registered: `eas device:cr
 **OTA JS updates** (no store review) for changes that do not touch native modules/app.json:
 
 ```bash
-eas update --channel production --message "fix: …"
+eas update --channel production --environment production --message "fix: …"
 ```
 
 Each build profile maps to a channel of the same name (`development`, `preview`, `production`) in `eas.json`.
-`runtimeVersion` uses the `appVersion` policy, so bump `expo.version` in `app.json` whenever native dependencies change
+`runtimeVersion` uses the `appVersion` policy, so bump `expo.version` in `app.json` whenever native dependencies or `app.json` itself change
 and make a new build; updates only reach builds with the same runtime version. The Settings screen shows version,
 channel and update id and has a "Check for update" button.
 
 Credentials: EAS manages the distribution certificate and provisioning profile (choose "yes" when prompted the first
 time). App Store Connect API key for `eas submit` is created interactively on first run and stored by EAS.
 
-## Universal links (`https://otenvi.example.com/q/<code>`)
+## Universal links (`https://<your host>/q/<code>`)
 
-- `app.json` → `ios.associatedDomains: ["applinks:otenvi.example.com"]` (already set) and Android intent filter for
-  `/q`.
-- The server must serve `GET /.well-known/apple-app-site-association` with the **real Team ID**:
-  set `APPLE_TEAM_ID=XXXXXXXXXX` in the server's environment (`docker-compose.yml`/`.env`). The file must declare
-  `appID: "<TEAM_ID>.com.example.otenvi"` and the `/q/*` path. Apple's CDN fetches it when the app is installed;
+- `OTENVI_LINK_HOST` in `identity.env` becomes `ios.associatedDomains: ["applinks:<host>"]` and the Android intent
+  filter for `/q` (`app.config.ts`). A build can only claim a host its publisher controls, so the links on labels
+  printed by somebody else's server open that server's web page in the browser; scanned inside the app they open
+  the app's page whatever the host is.
+- The server at that host must serve `GET /.well-known/apple-app-site-association`: set `APPLE_TEAM_ID` and
+  `IOS_BUNDLE_ID` in its `.env` (without both the route answers 404). The file declares
+  `appID: "<TEAM_ID>.<bundle id>"` and the `/q/*` path. Apple's CDN fetches it when the app is installed;
   without the Team ID the iPhone camera opens the web page instead of the app.
 - Route: both `inventory://q/<code>` and the https link land on `app/q/[code].tsx`, which calls
   `GET /api/resolve/:code` and replaces itself with the item or container screen. `…/q/<code>?place=1` sets the
   code's container as the current Add place instead.
 - Test on device: `npx uri-scheme open "inventory://q/1GD4Z" --ios`, and from Notes tap a real
-  `https://otenvi.example.com/q/…` link.
+  `https://<your host>/q/…` link.
 
 ## Printing from the phone
 
@@ -123,7 +125,7 @@ Print sheet also has **Share PNG / Share ZPL**: the label file is downloaded and
   fetches it when it is started and each time it comes back to the front, then offers "Update ready: Restart"
   (`src/hooks/useAppUpdate.ts`). Settings → App → Version ends in the first 8 characters of the running update's id.
 - Settings → Server (tap the row to open the form) has a home address and a Tailscale address. The app uses whichever answers
-  (`src/lib/server-address.ts`, `src/api/client.ts`); how the Tailscale one is published is in `deploy/README.md`.
+  (`src/lib/server-address.ts`, `src/api/client.ts`); how to publish the server on a tailnet is in `docs/self-hosting.md`.
 
 ## Not connected: the phone's own copy
 

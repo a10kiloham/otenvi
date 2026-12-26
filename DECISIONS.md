@@ -2,7 +2,7 @@
 
 Format: date — decision — rationale. Newest at the bottom.
 
-- 2026-10-16 — **Repo lives at `/home/user/Inventory`; the compose stack at `/srv/otenvi` builds from the `Inventory` symlink and mounts `./Inventory/data:/data`.** The user asked to build "here" and the stacks directory already contains the symlink and an empty `compose.yml`. The repo also carries its own `docker-compose.yml` with relative paths so it works standalone.
+- 2026-10-16 — **The repository carries its own `docker-compose.yml` with relative paths** (`./data` mounted at `/data`), so it works standalone wherever it is checked out.
 - 2026-10-16 — **No `^GF` bitmaps at all, including icons.** The labels brief forbids rasters; the app brief merely tolerated tiny icons. Category/kind icons and part pictograms are composed from `^GB`/`^GC`/`^GD`/`^GE` ("primitives" mode). A printer-resident icon font (`~DY` TTF) is deferred; primitives mode is the mandated fallback anyway.
 - 2026-10-16 — **`Ω`, `µ`, `×` are emitted under `^CI28` by default** (Labelary renders all three in font 0). Each printer has an `ascii_safe` flag that substitutes `R`, `u`, `x` if the physical printer lacks a glyph; the test sheet prints the glyph line so this can be verified. En dash, `▸`, `›` do **not** render in font 0, so labels use `-`, `>` and `·` only.
 - 2026-10-16 — **Categories have unlimited depth** (brief said three max). Nothing in search/labels depends on depth, and flexibility was the user's top priority. The seed is three levels.
@@ -12,7 +12,7 @@ Format: date — decision — rationale. Newest at the bottom.
 - 2026-10-16 — **Choice usage ranking** (from the labels brief) implemented as `choice_usage(category_id, key, value, count, last_used)`; forms in web and mobile rank chips by it.
 - 2026-10-16 — **Node 24 locally, Node 22 in Docker.** The host has Node 24; the image pins `node:22-bookworm-slim` as the brief requires. `better-sqlite3` ships prebuilt binaries for both.
 - 2026-10-16 — **curl-impersonate from `lwthiker/curl-impersonate:0.6.1-chrome-slim-bullseye`** (not the default Alpine tag: its musl binary does not start on Debian). Verified in a throwaway image on `node:22-bookworm-slim`: `curl_chrome116` (wrapper rewritten from `ash` to `sh`) reaches lcsc.com with HTTP 200; uk.rs-online.com returned 403 from this host even when impersonating, so RS scrape mode must soft-fail gracefully.
-- 2026-10-16 — **Caddy snippet follows the existing house pattern**: `import production inventory`, `authz` for non-local clients on the UI, and `/api/*`, `/q/*`, `/.well-known/*` bypass authz so the iOS app works away from home. This exposes the API without auth; documented in `deploy/README.md` with alternatives.
+- 2026-10-16 — **The server has no sign-in of its own; protecting it is the reverse proxy's job.** The first deployment put the web page behind the proxy's sign-in for clients outside the home network. See `docs/reverse-proxy.md` for the arrangements that work with the iOS app.
 
 ## Labels (merged from `docs/decisions-labels.md`)
 

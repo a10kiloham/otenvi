@@ -26,7 +26,7 @@ import { space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { clearOfflineCopy, refreshOfflineCopy } from '@/store/offline';
 import { checkNow, useReconnect } from '@/store/reconnect';
-import { normaliseServerUrl, updateSettings, useSettings } from '@/store/settings';
+import { normaliseServerUrl, SITE_URL, updateSettings, useSettings } from '@/store/settings';
 import { syncFromServer } from '@/store/sync';
 
 export default function SettingsScreen() {
@@ -198,6 +198,7 @@ export default function SettingsScreen() {
                 <Chip small label="OpenRouter" selected={s.aiProvider === 'openrouter'} onPress={() => updateSettings({ aiProvider: 'openrouter' })} />
               </Row>
             </View>
+            <Txt muted size={12}>A photo you ask to have read goes to your server, which sends it to this provider with the key saved on the server.</Txt>
             <Row style={{ justifyContent: 'space-between' }}>
               <Txt>Torch on by default</Txt>
               <Switch value={s.torchDefault} onValueChange={(v) => updateSettings({ torchDefault: v })} trackColor={{ true: t.accent }} />
@@ -291,8 +292,15 @@ export default function SettingsScreen() {
               )}
               <Button title="Clear cache" icon="trash-outline" small onPress={clearCache} style={{ flex: 1 }} />
             </Row>
-            <Txt muted size={12}>{updateWaiting ? 'A newer version has been downloaded and is used after a restart. ' : 'The app looks for a newer version by itself each time it is opened. '}Scanning a label with the iPhone camera opens this app.</Txt>
+            <Txt muted size={12}>{updateWaiting ? 'A newer version has been downloaded and is used after a restart.' : 'The app looks for a newer version by itself each time it is opened.'}</Txt>
           </Card>
+          {SITE_URL ? (
+            <Group>
+              <Cell title="Privacy policy" subtitle="What the app keeps and what it sends" left={<IconTile name="lock-closed-outline" tone="muted" />} onPress={() => void Linking.openURL(`${SITE_URL}/privacy`)} />
+              <Cell title="Help" subtitle="Connecting, common problems, contact" left={<IconTile name="help-circle-outline" tone="muted" />} onPress={() => void Linking.openURL(`${SITE_URL}/support`)} />
+              <Cell title="Terms of use" left={<IconTile name="document-text-outline" tone="muted" />} onPress={() => void Linking.openURL(`${SITE_URL}/terms`)} />
+            </Group>
+          ) : null}
         </Section>
       </ScrollView>
     </Screen>

@@ -55,7 +55,7 @@ if [ "$NEED" = 1 ]; then
   echo "Building: $WHY."
   [ "$DRY" = 1 ] && { echo "(dry run) would build, then $([ "$MODE" = build ] && echo stop || echo upload)."; exit 0; }
   if ! git -C "$ROOT" diff --quiet HEAD -- "${WATCH[@]}"; then echo "Warning: uncommitted app changes are included in this build."; fi
-  eas build --platform ios --profile production --non-interactive --wait
+  node scripts/eas.cjs build --platform ios --profile production --non-interactive --wait
   read -r BUILD_ID BUILD_NO BUILD_COMMIT <<<"$(latest)"
   echo "Built build $BUILD_NO ($BUILD_ID)."
 else
@@ -66,7 +66,7 @@ fi
 [ "$DRY" = 1 ] && { echo "(dry run) would upload build $BUILD_NO ($BUILD_ID) to TestFlight."; exit 0; }
 
 echo "Uploading build $BUILD_NO to TestFlight…"
-if eas submit --platform ios --profile production --id "$BUILD_ID" --non-interactive --wait; then
+if node scripts/eas.cjs submit --platform ios --profile production --id "$BUILD_ID" --non-interactive --wait; then
   echo "Done. Build $BUILD_NO appears in App Store Connect → TestFlight after Apple finishes processing (5 to 15 minutes)."
 else
   cat >&2 <<MSG

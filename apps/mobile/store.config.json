@@ -1,13 +1,30 @@
 {
   "configVersion": 0,
   "apple": {
-    "version": "1.0",
     "release": {
-      "automaticRelease": true
+      "automaticRelease": false
     },
     "info": {
       "en-US": {
-        "title": "Otenvi"
+        "title": "Otenvi",
+        "subtitle": "Self-hosted parts inventory",
+        "promoText": "Find any part in seconds, add parts from a photo and print labels for every box. Your catalogue lives on your own server: no account, no subscription.",
+        "description": "Otenvi keeps track of every part, tool and box in your workshop, and tells you which shelf it is on.\n\nIMPORTANT: Otenvi works with a server that you run yourself (one Docker container on a NAS, a mini PC or a Raspberry Pi). The app does nothing without one. Set-up instructions are on the app's website.\n\nFIND IT\n• Search the way you think: \"10k 0603\", \"M3 x 10\", \"heat gun\".\n• Every result shows the room, shelf and box it is in.\n• Scan the QR code on a box to see what is inside.\n• The phone keeps its own copy of the catalogue, so search works without a connection, for example in a shop.\n\nORGANISE IT\n• Buildings, rooms, shelves, boxes and bags, nested as deep as your storage goes.\n• Move one thing, or a ticked list of things, from one container to another.\n• Adjust quantities with a tap.\n\nADD IT QUICKLY\n• Type a name and save. Nothing else is required.\n• Scan the barcode on a part's packet.\n• Photograph a part, or a whole tray of parts, and have an AI model name and file them. This uses your own API key (Anthropic, Google or OpenRouter), saved on your server.\n• Each category suggests its own details (resistance, thread, length and so on) and never insists on them.\n\nLABEL IT\n• Print dense, readable labels for shelves and boxes on Zebra (ZPL) label printers on your network.\n• Each label carries a QR code that opens the container.\n\nYOURS\n• No account, no subscription, no advertising, no tracking.\n• Your catalogue and photos are stored only on your server and your phone.\n• The server is one container with one folder of data and daily backups.",
+        "keywords": [
+          "inventory",
+          "parts",
+          "workshop",
+          "electronics",
+          "components",
+          "storage",
+          "labels",
+          "qr",
+          "self-hosted",
+          "homelab",
+          "tools",
+          "garage"
+        ],
+        "releaseNotes": "First release on the App Store."
       }
     },
     "advisory": {
@@ -38,6 +55,14 @@
       "messagingAndChat": false,
       "parentalControls": false,
       "userGeneratedContent": false
+    },
+    "categories": [
+      "PRODUCTIVITY",
+      "UTILITIES"
+    ],
+    "review": {
+      "demoRequired": false,
+      "notes": "Otenvi is a client for a self-hosted server: each user installs the open server software on their own machine and types its address into the app. There are no user accounts and no sign-in; the app's first page asks only for a server address.\n\nTo review the app, use the demonstration server given below (address and access key). It holds sample data and can be changed freely.\n\n1. Launch the app. On \"Connect to your server\", enter the address and the access key from below, then tap Connect.\n2. Places: browse House > Workshop > a shelf > a box. Find: search \"10k\" or \"m3\".\n3. Add: add an item by typing a name and tapping Save.\n4. The camera is used to scan barcodes and label QR codes (Scan tab) and to take photos of parts. It is not available in the simulator.\n5. \"Identify from a photo\" and \"From photos\" need an AI provider key, which each user saves on their own server. The demonstration server has none, so the app reports that no provider is set up; this is the expected behaviour without a key.\n6. Printing needs a label printer on the server's network. The demonstration server has none, so printing reports that the printer could not be reached; the label preview is shown.\n\nWhy NSAllowsArbitraryLoads: users connect to their own server, usually on their home network at an address of their choosing, very often over plain HTTP (for example http://192.168.1.20:4949 or http://nas.lan:4949). The app contacts no other hosts except Expo's update service over HTTPS.\n\nWhy local network access: to reach a server on the user's home network."
     }
   }
 }

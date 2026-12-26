@@ -10,13 +10,13 @@ import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { probeAddress } from '@/api/client';
 import { KeyboardAvoid } from '@/components/KeyboardAvoid';
-import { Button, Card, IconTile, Input, LinkButton, Screen, Title, Txt } from '@/components/ui';
+import { Button, Card, IconTile, Input, LinkButton, Row, Screen, Title, Txt } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { setupFailureText, setupFoundText } from '@/lib/setup';
 import { space, useTheme } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { refreshOfflineCopy } from '@/store/offline';
-import { normaliseServerUrl, SETUP_GUIDE_URL, updateSettings } from '@/store/settings';
+import { normaliseServerUrl, SETUP_GUIDE_URL, SITE_URL, updateSettings } from '@/store/settings';
 import { syncFromServer } from '@/store/sync';
 
 export function Setup() {
@@ -76,7 +76,12 @@ export function Setup() {
           <Txt muted size={13}>
             The server has no sign-in of its own. Reach it on your home network or over a VPN, or put it behind a reverse proxy that lets in only requests carrying your access key. An address for when you are out can be added later in Settings.
           </Txt>
-          {SETUP_GUIDE_URL ? <LinkButton title="How to set up a server" onPress={() => void Linking.openURL(SETUP_GUIDE_URL)} /> : null}
+          {SETUP_GUIDE_URL || SITE_URL ? (
+            <Row style={{ justifyContent: 'space-between' }}>
+              {SETUP_GUIDE_URL ? <LinkButton title="How to set up a server" onPress={() => void Linking.openURL(SETUP_GUIDE_URL)} /> : null}
+              {SITE_URL ? <LinkButton title="Privacy policy" onPress={() => void Linking.openURL(`${SITE_URL}/privacy`)} /> : null}
+            </Row>
+          ) : null}
         </ScrollView>
       </KeyboardAvoid>
     </Screen>

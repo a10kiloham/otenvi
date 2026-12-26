@@ -71,9 +71,12 @@ export const coreRoutes: Plugin = async (app, { ctx }) => {
   });
 
   app.get('/.well-known/apple-app-site-association', async (_req, reply) => {
-    const teamId = process.env.APPLE_TEAM_ID ?? 'TEAMID';
+    // Only the publisher of an iOS build can make label links open it: the file names their team and bundle id.
+    const teamId = (process.env.APPLE_TEAM_ID ?? '').trim();
+    const bundleId = (process.env.IOS_BUNDLE_ID ?? '').trim();
+    if (!teamId || !bundleId) throw notFound('No iOS app is associated with this server');
     reply.type('application/json');
-    return { applinks: { apps: [], details: [{ appIDs: [`${teamId}.com.example.otenvi`], components: [{ '/': '/q/*', comment: 'Label QR codes' }] }] }, webcredentials: { apps: [] } };
+    return { applinks: { apps: [], details: [{ appIDs: [`${teamId}.${bundleId}`], components: [{ '/': '/q/*', comment: 'Label QR codes' }] }] }, webcredentials: { apps: [] } };
   });
 
   app.get('/api/events', async (req) => {

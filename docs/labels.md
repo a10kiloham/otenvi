@@ -115,4 +115,4 @@ CSV export columns (one row per label, for ZebraDesigner templates): `kind, shor
 
 ## Samples
 
-`docs/label-samples/` holds Labelary renders of every design with realistic fixtures (`<design>-<fixture>.png`, with the `.zpl` and the local `.svg` next to each), plus the test sheets. `docs/label-samples/containers/` has the current container labels: `hintbox`, `groupcrate`, `room`, `longbox`, `crate`, `emptybox` × `container-4x6`, `container-4x6l`, `container-3x3`, `container-quarter` (`packages/zpl/scripts/render-samples.ts`).
+`docs/label-samples/containers/` holds Labelary renders of the container labels with realistic fixtures (`<design>-<fixture>.png`, with the `.zpl` and the local `.svg` next to each): `hintbox`, `groupcrate`, `room`, `longbox`, `crate`, `emptybox` × `container-4x6`, `container-4x6l`, `container-3x3`, `container-quarter` (`packages/zpl/scripts/render-samples.ts`).

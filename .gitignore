@@ -12,3 +12,9 @@ apps/mobile/android/
 coverage/
 .turbo/
 *.tsbuildinfo
+
+# the app publisher's identity (see apps/mobile/app.config.ts)
+apps/mobile/identity.env
+
+# local-only material: original prompts, this host's deployment notes, the personal-detail lists used by scripts/check-personal.sh
+private/

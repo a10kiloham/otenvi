@@ -1,6 +1,6 @@
-# Workshop Inventory — API contract
+# Otenvi — API contract
 
-All JSON. Errors: `{ error, code, details? }`. No auth. CORS `*`. Base: `https://otenvi.example.com`.
+All JSON. Errors: `{ error, code, details? }`. No auth. CORS `*`. Base: the server's address, e.g. `http://192.168.1.20:4949`.
 Types live in `packages/shared/src/types.ts` — **treat that file as the source of truth**; this page lists routes.
 
 ## Core

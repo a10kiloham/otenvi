@@ -1,5 +1,5 @@
 /**
- * Typed fetch wrappers for the Workshop Inventory API (docs/API.md).
+ * Typed fetch wrappers for the Otenvi API (docs/API.md).
  * Every helper throws `ApiError` on non-2xx so callers get one consistent error shape:
  * `{ status, code, message, details }`. A 404 on a route that another milestone is still
  * building is surfaced as `ApiError` with `status === 404`; use `notAvailable(err)` to render

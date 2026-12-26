@@ -16,7 +16,7 @@ Leave the server's port closed to the outside. The app works at home and shows i
 
 The server stays closed to the internet and the phone reaches it through the VPN. In the app, Settings → Server has
 a second field for the address the server has on the VPN; the app uses whichever of the two addresses answers and
-changes over by itself. `deploy/README.md` shows this with `tailscale serve`.
+changes over by itself. `docs/self-hosting.md` shows this with `tailscale serve`.
 
 ## 3. A reverse proxy that asks for a key
 

@@ -8,7 +8,7 @@ import { requestImages, type CompletionRequest, type CompletionResult } from './
 
 export const OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
 /** attribution headers OpenRouter asks apps to send (shown on its activity page; no user data) */
-export const OPENROUTER_APP_HEADERS = { 'HTTP-Referer': 'https://github.com/workshop-inventory', 'X-Title': 'Workshop Inventory' };
+export const OPENROUTER_APP_HEADERS = { 'X-Title': 'Otenvi' };
 
 export async function openrouterComplete(req: CompletionRequest): Promise<CompletionResult> {
   const content: any[] = [];
