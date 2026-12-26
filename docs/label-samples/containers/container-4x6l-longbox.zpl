@@ -1,0 +1,25 @@
+^XA
+^CI28
+^PW1200
+^LL1800
+^LH0,0
+^PON
+^MNY
+^MTT
+^MMT
+^PR3
+~SD20
+^FO804,24^GB372,908,372,B,0^FS
+^FO795,66^FR^A0R,312,312^FDLNG77^FS
+^FO1106,968^A0R,40,40^FDBOX^FS
+^BY2,3,1^FO26,1446^BQN,2,10,Q^FDQA,https://otenvi.example.com/q/LNG77^FS
+^FO24,24^A0R,36,36^FDWORKSHOP · RK^FS
+^FO73,24^A0R,36,36^FDWorkshop > Shelf 2 > Some deep > Nested > Path^FS
+^FO122,24^A0R,84,76^FDC-LNG77^FS
+^FO995,968^A0R,96,96^FDAssorted mechanical^FS
+^FO882,968^A0R,96,96^FDhardware, brackets^FS
+^FO675,24^A0R,96,96^FDand mounting plates for the CNC enclosure...^FS
+^FO540,24^A0R,102,102^FDBrackets, Mounting plates, T-nuts M5^FS
+^FO412,24^A0R,102,102^FDHinges^FS
+^PQ1
+^XZ
