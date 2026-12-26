@@ -1,0 +1,10 @@
+{
+  "hero": "app-02-places.png",
+  "app": [
+    { "file": "app-06-find.png", "caption": "Search shows the box each part is in" },
+    { "file": "app-04-box.png", "caption": "What a box holds" },
+    { "file": "app-10-from-photos.png", "caption": "Parts added from a photo" },
+    { "file": "app-12-print.png", "caption": "A label for every container" }
+  ],
+  "web": "web-02-search-10k-0603.png"
+}

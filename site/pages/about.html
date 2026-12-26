@@ -1,0 +1,51 @@
+<!-- title: A parts catalogue on your own server -->
+<!-- description: Otenvi keeps track of every part, tool and box in your workshop. The catalogue lives on a server you run; the iPhone app finds things, adds them by photo and prints labels. -->
+<!-- main: wide -->
+<section class="hero">
+  <div>
+    <h1>Know what you have, and which box it is in.</h1>
+    <p class="lede">Otenvi is a catalogue for a workshop, a garage or a whole house: parts, tools, consumables and the shelves, boxes and bags they live in. It runs on a server of your own. The iPhone app finds things in seconds, adds them from a photo, and prints the labels.</p>
+    <div class="cta">
+      {{APP_STORE_BUTTON}}
+      {{REPO_BUTTON}}
+    </div>
+    <p class="small muted">No account. No subscription. Nothing stored anywhere but your phone and your server.</p>
+  </div>
+  <img src="{{BASE}}/site/shots/hero.png" alt="The Otenvi app showing the rooms and containers of a house">
+</section>
+
+<h2>What it does</h2>
+<div class="features">
+  <div><h3>Finds it</h3><p>Type "10k 0603", "M3 x 10" or "heat gun". Search understands values, sizes and part numbers, and shows the box each match is in.</p></div>
+  <div><h3>Building, room, box, bag</h3><p>Containers nest as deep as your storage does. Every one has a short code and shows what is inside it at a glance.</p></div>
+  <div><h3>Adds by photo</h3><p>Photograph a part, or a whole tray of them, and let an AI model of your choice name and file them. Or scan a barcode, or just type.</p></div>
+  <div><h3>Prints labels</h3><p>Dense, readable labels for shelves and boxes on Zebra printers, each with a QR code that opens the container when scanned.</p></div>
+  <div><h3>Works when you are out</h3><p>The phone keeps its own copy of the catalogue, so you can check whether you already own something while standing in the shop.</p></div>
+  <div><h3>Yours</h3><p>One Docker container, one folder of data, daily backups. Take it with you whenever you like.</p></div>
+</div>
+
+<h2>On the phone</h2>
+<div class="shots">
+  <figure><img src="{{BASE}}/site/shots/app-1.png" alt="" loading="lazy"><figcaption>{{SHOT_CAPTION_1}}</figcaption></figure>
+  <figure><img src="{{BASE}}/site/shots/app-2.png" alt="" loading="lazy"><figcaption>{{SHOT_CAPTION_2}}</figcaption></figure>
+  <figure><img src="{{BASE}}/site/shots/app-3.png" alt="" loading="lazy"><figcaption>{{SHOT_CAPTION_3}}</figcaption></figure>
+  <figure><img src="{{BASE}}/site/shots/app-4.png" alt="" loading="lazy"><figcaption>{{SHOT_CAPTION_4}}</figcaption></figure>
+</div>
+
+<h2>In the browser</h2>
+<figure class="wide"><img src="{{BASE}}/site/shots/web-1.png" alt="The Otenvi web app showing search results" loading="lazy"><figcaption>The same catalogue on any computer on your network.</figcaption></figure>
+
+<h2>How it fits together</h2>
+<ol class="steps">
+  <li><strong>Run the server</strong> on a machine at home that stays on. It is one Docker container and needs no configuration to start.</li>
+  <li><strong>Connect the app</strong> by typing the server's address. There is nothing to sign up for.</li>
+  <li><strong>Add your things</strong> room by room. Print a label for each box as you go.</li>
+</ol>
+
+<h2>What you need</h2>
+<ul>
+  <li>An iPhone, and a computer at home that can run Docker (a NAS, a mini PC or a Raspberry Pi will do).</li>
+  <li>Optional: a Zebra label printer on your network for labels.</li>
+  <li>Optional: an API key from Anthropic, Google or OpenRouter for adding parts by photo. You pay the provider directly for what you use.</li>
+</ul>
+<p>{{REPO_PARAGRAPH}}</p>

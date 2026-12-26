@@ -82,7 +82,7 @@ case "${1:-}" in
     git log --all --format='%an <%ae> / %cn <%ce>%n%s%n%b' | scan_text "authors and messages in history" || fail=1
     git log --all --name-only --format= --diff-filter=A | sort -u | scan_paths "paths in history" || fail=1
     # shellcheck disable=SC2086,SC2046
-    git grep -nIP -- "$JOINED" $(git rev-list --all) -- . $SKIP | cut -c1-240 | head -40 | { ! grep . >&2; } || { say "file contents in history (above)"; fail=1; }
+    git grep -nIP -- "$JOINED" $(git rev-list --all) -- . $SKIP | cut -d: -f2- | sort -u | cut -c1-240 | head -40 | { ! grep . >&2; } || { say "file contents in history (above; each line once, without its commit)"; fail=1; }
     ;;
   *)
     sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;

@@ -22,7 +22,7 @@ export default function SettingsPage() {
   const t = (tab === 'sizes' ? 'labels' : TABS.some(([k]) => k === tab) ? tab : 'printers') as Tab; // label sizes used to have a tab of their own
   return (
     <div className="page">
-      <div className="page-head"><h1>Settings</h1><span className="small muted">There is no app login: this page is only as protected as your reverse proxy (Caddy) makes it.</span></div>
+      <div className="page-head"><h1>Settings</h1><span className="small muted">There is no app login: this page is only as protected as your network or reverse proxy makes it.</span></div>
       <div className="tabs" role="tablist">{TABS.map(([k, label]) => <button key={k} role="tab" aria-selected={t === k} className={t === k ? 'active' : ''} onClick={() => nav(`/settings/${k}`)}>{label}</button>)}</div>
       {t === 'printers' && <Printers />}
       {t === 'keys' && <ApiKeys />}

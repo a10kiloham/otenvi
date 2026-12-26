@@ -74,12 +74,14 @@ function FieldRow({ f, value, onSet, maxChips, autoFocus }: { f: FormField; valu
   const hasValue = value !== undefined && value !== null && value !== '';
   const selectedShown = shown.some((v) => sameValue(v, value));
   const numeric = f.type === 'number';
+  // a length is kept in metres and typed in millimetres: say the unit the person types in
+  const unit = numeric && f.unit === 'm' && f.inputScale === -3 ? 'mm' : f.unit;
   return (
     <View style={{ marginBottom: space.md }}>
       <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
         <Row style={{ flexShrink: 1 }}>
           <Txt size={13} weight="600" muted numberOfLines={1}>{f.label || labelFromKey(f.key)}</Txt>
-          {f.unit ? <Txt size={12} muted style={{ flexShrink: 0 }}>({f.unit})</Txt> : null}
+          {unit ? <Txt size={12} muted style={{ flexShrink: 0 }}>({unit})</Txt> : null}
           {f.required ? <Txt size={12} color={t.accent}>*</Txt> : null}
         </Row>
         <Row style={{ flexShrink: 1, maxWidth: '60%' }}>
@@ -101,7 +103,7 @@ function FieldRow({ f, value, onSet, maxChips, autoFocus }: { f: FormField; valu
             autoFocus
             value={text}
             onChangeText={setText}
-            placeholder={f.help || (numeric ? `e.g. 10${f.unit ?? ''}` : f.label)}
+            placeholder={f.help || (numeric ? `e.g. 10${unit ? ` ${unit}` : ''}` : f.label)}
             keyboardType={numeric && !f.unit ? 'decimal-pad' : 'default'}
             autoCapitalize="none"
             autoCorrect={false}

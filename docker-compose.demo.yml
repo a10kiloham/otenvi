@@ -1,0 +1,41 @@
+# A demonstration server: the sample workshop, on a network with no way out.
+#
+# For showing the app to somebody, and for the reviewer when an iOS build goes to the App Store
+# (docs/publishing-the-app.md). It cannot reach your LAN, your printers or the internet, and it
+# publishes no port: the only way in is a reverse proxy that you attach to its network.
+#
+#   docker compose -f docker-compose.demo.yml up -d --build
+#   docker network connect otenvi-demo_demo <your proxy's container>     # then proxy to otenvi-demo:4949
+#   docker compose -f docker-compose.demo.yml down -v                     # throw the data away
+#
+# The catalogue is filled with sample data on first start and can be changed freely by whoever has
+# the address. Put an access key in front of it (docs/reverse-proxy.md) and reset it when you like.
+name: otenvi-demo
+services:
+  otenvi-demo:
+    build: .
+    image: otenvi:local
+    container_name: otenvi-demo
+    init: true
+    restart: unless-stopped
+    environment:
+      PORT: "4949"
+      DATA_DIR: /data
+      # the address in the sample labels' QR codes
+      PUBLIC_URL: ${OTENVI_DEMO_URL:-http://localhost:4949}
+    # fill an empty catalogue with the sample workshop (it refuses when there are items already), then serve
+    command: ["sh", "-c", "node dist/scripts/seed-demo.js || true; exec node dist/main.js"]
+    volumes:
+      - demo-data:/data
+    networks:
+      - demo
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4949/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  demo-data:
+networks:
+  demo:
+    internal: true

@@ -3,7 +3,11 @@
 *.log
 .env
 .git
+.githooks
+.github
 apps/mobile
 data
+docs
 node_modules
 private
+site

@@ -129,7 +129,7 @@ function FieldRow({ def, value, onChange, chipLimit }: { def: FormField; value: 
     <div className={s.field}>
       <div className={s.label}>
         <b>{def.label || labelFromKey(def.key)}</b>{def.required && <span className={s.req}>*</span>}
-        {def.unit && <span className="faint"> ({def.unit}{def.type === 'number' && def.inputScale === -3 ? ', mm' : ''})</span>}
+        {def.unit && <span className="faint"> ({def.type === 'number' && def.unit === 'm' && def.inputScale === -3 ? 'mm' : def.unit})</span>}
         {def.help && <div className="small faint">{def.help}</div>}
       </div>
       <div className="col" style={{ gap: 6 }}>

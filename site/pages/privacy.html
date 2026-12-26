@@ -1,0 +1,81 @@
+<!-- title: Privacy policy -->
+<!-- description: What the Otenvi app does with your data: it stays on your phone and on the server you run. -->
+<h1>Privacy policy</h1>
+<p class="muted">Effective {{EFFECTIVE_DATE}}</p>
+
+<p class="lede">Otenvi is an app for a parts catalogue that you keep on a server of your own. Your catalogue stays on your phone and on your server. The publisher of the app never receives it.</p>
+
+<h2>In short</h2>
+<ul>
+  <li>There is no account, no advertising, and no analytics or tracking software in the app.</li>
+  <li>Your items, containers, photos and notes go only between your phone and the server whose address you typed in.</li>
+  <li>The one thing the app sends elsewhere is a request to the app-update service (Expo), described below. It carries no catalogue data.</li>
+</ul>
+
+<h2>Who this policy is from</h2>
+<p>The Otenvi app for iPhone is published by {{PUBLISHER}} ("we"). You can reach us at <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>.</p>
+<p>The server that the app connects to is software you install and run yourself. We do not operate it and cannot reach it. Whoever runs a server is responsible for the data on it.</p>
+
+<h2>What the app handles, and where it goes</h2>
+<table>
+  <tr><th>What</th><th>Where it is kept</th><th>Who receives it</th></tr>
+  <tr><td>Your catalogue: items, containers, quantities, notes, label settings</td><td>On your server. The phone keeps a copy so that search works when the server cannot be reached.</td><td>Your server only</td></tr>
+  <tr><td>Photos you take or choose in the app</td><td>On your server, and temporarily on the phone while they are sent</td><td>Your server only</td></tr>
+  <tr><td>Your server's address and, if you use one, the access key for your reverse proxy</td><td>On the phone, in the iOS keychain</td><td>The address is used to connect; the key is sent to your server's address with each request</td></tr>
+  <tr><td>App preferences (default printer, torch, haptics)</td><td>On the phone</td><td>Nobody</td></tr>
+</table>
+
+<h3>Permissions the app asks for</h3>
+<ul>
+  <li><strong>Camera</strong>: to scan barcodes and label QR codes, and to photograph parts. Scanning happens on the phone. Photos are sent to your server only when you save them or ask for them to be read.</li>
+  <li><strong>Photo library</strong>: only the pictures you pick are read, and they are sent to your server.</li>
+  <li><strong>Local network</strong>: to reach a server on your home network.</li>
+</ul>
+
+<h2>Features that involve other companies</h2>
+<p>These are carried out by <em>your server</em>, with keys and accounts that you set up on it. We are not a party to them and receive nothing.</p>
+<ul>
+  <li><strong>Identifying parts from a photo.</strong> If you saved an API key for an AI provider (Anthropic, Google or OpenRouter) on your server, the photo and the question are sent from your server to that provider when you use the feature. That provider's terms and privacy policy apply, under your own account with them.</li>
+  <li><strong>Part lookup.</strong> If you enabled suppliers on your server, the part number or barcode you look up is sent from your server to them.</li>
+  <li><strong>Label previews.</strong> If "Exact previews from labelary.com" is on in your server's settings, the label's content is sent from your server to the Labelary service to draw the preview. It can be switched off.</li>
+</ul>
+
+<h2>What the app sends to a service we use: app updates</h2>
+<p>The app can receive small updates to its own code without a new App Store release. For that it uses Expo's update service (EAS Update, run by 650 Industries, Inc., "Expo", in the United States). When the app starts and when it comes back to the front, it asks that service whether an update exists. The request contains:</p>
+<ul>
+  <li>a random identifier for this installation of the app. It is created on the phone, is not derived from the device or from any account, and is not connected to your name or your catalogue;</li>
+  <li>the app's version, the platform (iOS) and which update is currently running;</li>
+  <li>only if an update failed to start: the identifiers of the updates that failed and the text of the error that stopped the app from starting (up to 1,024 characters).</li>
+</ul>
+<p>Like any internet service, Expo also sees the IP address the request comes from and stores it with the request record. Expo uses these records to deliver updates and to count how many installations received each update. Expo acts as our processor; it does not use the data for advertising or share it with data brokers. See <a href="https://expo.dev/privacy">Expo's privacy policy</a>.</p>
+<p>Through Expo's dashboard we can see totals, such as how many installations run a given update. We cannot see who they are.</p>
+<p>Our purpose is to keep the app working and to fix faults; where the law asks for a legal basis, it is our legitimate interest in doing so.</p>
+
+<h2>What Apple provides to us</h2>
+<p>If you agreed on your device to share analytics with app developers, Apple gives us crash reports and usage totals for the app. They do not identify you. This is controlled in iOS Settings → Privacy &amp; Security → Analytics &amp; Improvements.</p>
+
+<h2>What we do not do</h2>
+<ul>
+  <li>We do not sell or share personal data.</li>
+  <li>We do not track you across apps or websites.</li>
+  <li>We do not show advertising.</li>
+  <li>We cannot read your catalogue, your photos or your server's address.</li>
+</ul>
+
+<h2>Keeping and deleting</h2>
+<p>Deleting the app removes its copy of the catalogue, the server address, the access key and the preferences from the phone. The catalogue itself is on your server: delete it there. Update-request records are kept by Expo under its own retention rules; raw request logs with any error text are deleted after three days.</p>
+
+<h2>Your rights</h2>
+<p>Depending on where you live (for example under the GDPR, the UK GDPR or California law), you may have the right to ask for access to, correction of, or deletion of personal data, and to object to its use. We hold no data that identifies you: the update records are keyed by a random identifier that we cannot connect to a person. If you write to us we will tell you what we can and help where we are able. You may also complain to your data protection authority.</p>
+
+<h2>Children</h2>
+<p>The app is not directed at children under 13, and we do not knowingly collect personal data from them.</p>
+
+<h2>This website</h2>
+<p>These pages use no cookies and no analytics. The web server keeps an ordinary access log (address, time, page) for security and fault-finding.</p>
+
+<h2>Changes</h2>
+<p>If this policy changes, the new version will be published on this page with a new date. A change in what the app sends will also be described in the app's release notes.</p>
+
+<h2>Contact</h2>
+<p><a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a></p>

@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { z } from 'zod';
 import { normaliseShortCode } from '@inventory/shared';
 import type { Plugin } from './_util.js';
@@ -18,12 +20,22 @@ import { gzipSync } from 'node:zlib';
 import { offlineSnapshot } from '../services/offline.js';
 import { itemLabelsEnabled } from '../services/labels.js';
 
+/** The server's version: APP_VERSION when given, else the version in its package.json (beside `dist` in the image, the package folder in development). */
+const VERSION: string = (() => {
+  if (process.env.APP_VERSION) return process.env.APP_VERSION;
+  try {
+    return (JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8')) as { version?: string }).version ?? 'dev';
+  } catch {
+    return 'dev';
+  }
+})();
+
 export const coreRoutes: Plugin = async (app, { ctx }) => {
   const { db } = ctx;
 
   app.get('/api/health', async () => {
     const counts = one<any>(db, "SELECT (SELECT COUNT(*) FROM items) items, (SELECT COUNT(*) FROM containers) containers, (SELECT COUNT(*) FROM categories) categories");
-    return { ok: true, version: process.env.APP_VERSION ?? 'dev', time: nowIso(), publicUrl: ctx.config.publicUrl, counts };
+    return { ok: true, version: VERSION, time: nowIso(), publicUrl: ctx.config.publicUrl, counts };
   });
 
   app.get('/api/search', async (req) => {

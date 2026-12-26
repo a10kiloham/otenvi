@@ -41,6 +41,10 @@ WORKDIR /app
 COPY --from=build /out/server/node_modules ./node_modules
 COPY --from=build /src/apps/server/dist ./dist
 COPY --from=build /src/apps/server/src/db/migrations ./dist/migrations
+# the scripts in dist/scripts look for the migrations from the working directory
+RUN ln -s dist/migrations migrations
+# photos of the sample catalogue (node dist/scripts/seed-demo.js)
+COPY --from=build /src/apps/server/demo ./demo
 COPY --from=build /src/apps/web/dist ./web
 COPY --from=build /src/apps/server/package.json ./package.json
 RUN mkdir -p /data && chown -R node:node /data /app

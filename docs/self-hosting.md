@@ -51,7 +51,7 @@ To look around before entering anything of your own, fill an **empty** server wi
 (a house with a few rooms, shelves and boxes, and a few hundred parts):
 
 ```bash
-SEED_COMMAND_PLACEHOLDER
+docker compose exec otenvi node dist/scripts/seed-demo.js
 ```
 
 It refuses to run when the catalogue already has items. To go back to empty: `docker compose down`, delete

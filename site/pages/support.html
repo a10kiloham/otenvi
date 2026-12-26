@@ -1,0 +1,49 @@
+<!-- title: Support -->
+<!-- description: Help with the Otenvi app: connecting to your server, common problems, and how to reach us. -->
+<h1>Support</h1>
+<p class="lede">Help with the Otenvi app. If your question is not answered here, write to <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>.</p>
+
+<h2>Getting started</h2>
+<p>Otenvi is the phone side of a parts catalogue that you keep on a server of your own. The app needs that server before it can do anything.</p>
+<ol>
+  <li>Set up the server on a machine at home that stays on (a NAS, a mini PC, a Raspberry Pi). It is one Docker container.{{REPO_SENTENCE}}</li>
+  <li>Open the server's web page in a browser to check that it runs: <code>http://&lt;its address&gt;:4949</code>.</li>
+  <li>In the app, type the same address on the first page and press Connect.</li>
+</ol>
+
+<h2>Common questions</h2>
+
+<h3>"No answer from that address"</h3>
+<ul>
+  <li>Check the address in a browser on the same phone. If the browser cannot open it, the app cannot either.</li>
+  <li>The phone must be on a network that can reach the server: the same Wi-Fi, or your VPN.</li>
+  <li>Include the port if the server uses one, for example <code>192.168.1.20:4949</code>.</li>
+  <li>The first time, iOS asks whether Otenvi may find devices on your local network. If you declined, turn it on in Settings → Privacy &amp; Security → Local Network.</li>
+</ul>
+
+<h3>"Something in front of the server asked for a sign-in"</h3>
+<p>A reverse proxy stands between the phone and the server and wants a login that an app cannot do. Either reach the server another way (home network, VPN), or set the proxy up to let in requests that carry an access key, and type that key into "Access key". The server's guide explains both.</p>
+
+<h3>The app says "Not connected" when I am out</h3>
+<p>That is expected if your server is only reachable at home. The app shows its own copy of the catalogue, so you can still search and see where things are. Adding, moving and printing need the server. For access away from home, see the server's guide (VPN or reverse proxy), and add the second address in Settings → Server.</p>
+
+<h3>Labels do not print</h3>
+<p>Printing is done by the server, not the phone. In the server's web page, open Settings → Printers and press Test. If that fails, the server cannot reach the printer.</p>
+
+<h3>"Identify from a photo" does nothing</h3>
+<p>It needs an API key for an AI provider saved on your server (web page → Settings → API keys). The app shows in Settings whether a key is set.</p>
+
+<h3>Where is my data? How do I delete it?</h3>
+<p>On your server, in its data folder, and as a copy on the phone. Deleting the app removes the phone's copy. To delete the catalogue, delete it on your server. We hold none of it. See the <a href="{{BASE}}/privacy">privacy policy</a>.</p>
+
+<h3>Is there an Android app?</h3>
+<p>Not at present. The server's web page works in any phone browser.</p>
+
+<h2>Reporting a problem</h2>
+<p>Write to <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a> with:</p>
+<ul>
+  <li>the app version (Settings → App) and your iOS version;</li>
+  <li>the server version (shown when you connect, and on the web page under Settings → General);</li>
+  <li>what you did, what you expected and what happened. A screenshot helps.</li>
+</ul>
+<p>Please do not send passwords, API keys or your access key.</p>

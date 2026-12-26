@@ -125,3 +125,26 @@ Format: date — decision — rationale. Merged into `DECISIONS.md` by the coord
 - 2026-10-16 — **ArrowDown in the search box hands focus to the result list** so single-letter commands (`x`, `P`, `M`)
   do not type into the query; `Esc` returns to the box. Guided-add shows required + label/name fields first since
   schemas rarely set `required`.
+
+## Public release (2026-12-26)
+
+- 2026-12-26 — **Nothing that identifies a person or a publisher is tracked, and a check keeps it that way.** The
+  repository is to be public alongside the App Store release. The first deployment's domain, addresses, host names and
+  account ids had been the defaults in code, tests, docs and label samples; they were replaced by reserved example
+  values in every commit, and the files that only described that deployment were removed. The publisher's identity for
+  the iOS app (bundle id, link host, Expo project, Apple ids, site address, contact) comes from the environment or an
+  untracked `apps/mobile/identity.env` (`app.config.ts`, `store.config.js`, `scripts/eas.cjs`, `site/build.mjs`).
+  `scripts/check-personal.sh` runs at commit and push and in CI. Details: `docs/publishing-the-app.md`.
+- 2026-12-26 — **The server starts with no configuration.** `docker compose up -d --build` in a fresh clone is the whole
+  installation: no public address, printers or team id are built in, `.env` is optional, and when `INVENTORY_SECRET` is
+  not set the server makes one and keeps it in the data directory (setting it keeps it out of copies of that
+  directory). The compose file names no outside network. `docs/self-hosting.md` is the guide.
+- 2026-12-26 — **The publisher's pages are templates.** A privacy policy, terms, a support page and an about page are in
+  `site/`; the build fills in who publishes the app and how to reach them, so another publisher can host their own.
+  The privacy policy states what the code does: the catalogue stays on the user's server and phone, and the one outside
+  service the app contacts is Expo's update service. The same is declared in the privacy manifest.
+- 2026-12-26 — **The app may connect to plain-HTTP servers at any name** (`NSAllowsArbitraryLoads`): people reach their
+  own server on their home network at addresses like `http://nas.lan:4949`, which the default (IP addresses and
+  `.local` names only) refuses. Needs a build; version 1.2.0 builds keep the default.
+- 2026-12-26 — **A reviewer's server is a second, closed-off instance** (`docker-compose.demo.yml`): sample data, no
+  route to the LAN or the internet, reached only through a proxy rule that asks for a key.
