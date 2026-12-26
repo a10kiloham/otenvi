@@ -10,7 +10,6 @@ services:
     build: .
     image: otenvi:local
     container_name: otenvi
-    init: true
     restart: unless-stopped
     # the user that owns ./data on this machine (see .env.example); 1000:1000 unless set
     user: "${OTENVI_UID:-1000}:${OTENVI_GID:-1000}"

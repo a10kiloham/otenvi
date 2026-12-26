@@ -16,7 +16,6 @@ services:
     build: .
     image: otenvi:local
     container_name: otenvi-demo
-    init: true
     restart: unless-stopped
     environment:
       PORT: "4949"
