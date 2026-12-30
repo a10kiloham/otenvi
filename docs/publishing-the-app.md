@@ -45,9 +45,26 @@ every build that changes native code or `app.json`, and updates then reach only 
 ## The public pages
 
 Apple requires a privacy policy at a public address, linked from the store listing and from inside the app,
-and a support address. `site/` holds four pages (about, support, privacy, terms) as templates;
-`node site/build.mjs --out <folder>` fills in the publisher's details and writes static files. Serve them at
-`<OTENVI_SITE_URL>/about`, `/support`, `/privacy`, `/terms` and `/site/*`. With Caddy:
+and a support address. `site/` holds four pages (about, support, privacy, terms) as templates.
+
+On a web server that runs Caddy, one command publishes them at a domain of their own:
+
+```sh
+git clone <this repository> otenvi && cd otenvi
+./site/serve.sh
+```
+
+The first run asks for the domain, the contact address and the publisher's name and keeps the answers in
+`site/site.env`, which git ignores (`site/site.env.example` lists every setting; copying a filled-in `site.env`
+onto the machine skips the questions). It then builds the pages (with Node, or a Node container when Node is
+not installed), writes them to `/srv/otenvi-site/public`, writes a Caddy site block beside them, adds one
+`import` line to your Caddyfile after asking (a backup is kept, and the file is put back if Caddy rejects the
+result), reloads Caddy and asks the live site for `/privacy`. Caddy on the machine and Caddy in a container
+are both handled. Point the DNS records for the domain and `www` at the machine first, or the certificate
+cannot be issued. Run the same command again whenever the pages change.
+
+To serve the pages under an existing site instead, build them with `node site/build.mjs --out <folder>` and
+serve `/about`, `/support`, `/privacy`, `/terms` and `/site/*` from that folder:
 
 ```caddyfile
 @pages path /about /support /privacy /terms /site/*
@@ -57,6 +74,8 @@ handle @pages {
 	file_server
 }
 ```
+
+Either way, set `OTENVI_SITE_URL` in `identity.env` to the address the pages are at.
 
 The pages must be reachable by anyone, from any country, without a sign-in. Read the privacy policy before
 publishing it: it describes this app as built from this repository (the catalogue stays on the user's server

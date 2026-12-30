@@ -6,7 +6,8 @@
  *   node site/build.mjs [--out <dir>] [--base <path prefix>]
  *
  * The pages name the publisher of an iOS build, so the publisher's details are not written here.
- * They come from the environment or from apps/mobile/identity.env (not tracked):
+ * They come from the environment (site/serve.sh passes site/site.env) or from apps/mobile/identity.env;
+ * neither file is tracked:
  *
  *   OTENVI_PUBLISHER       who publishes the app, as it should read in "published by …"
  *   OTENVI_CONTACT_EMAIL   address for support and privacy questions (required)
