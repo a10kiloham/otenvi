@@ -72,14 +72,21 @@ export const read = {
  * inside it. While the next answer is on its way the last one stays shown.
  */
 export function useSearch(query: string, container?: string, limit = 60) {
-  return useQuery({
+  return useQuery({ ...searchQuery(query, container, limit), placeholderData: (prev) => prev });
+}
+
+/**
+ * How a search is asked and kept, for `useSearch` and for asking several at once (the same words in
+ * each container above the one that had nothing: `components/Found.tsx`). They share one answer.
+ */
+export function searchQuery(query: string, container?: string, limit = 60) {
+  return {
     queryKey: keys.search(query, undefined, container),
-    queryFn: ({ signal }) => read.search(query, { limit, container, signal }),
+    queryFn: ({ signal }: { signal?: AbortSignal }) => read.search(query, { limit, container, signal }),
     enabled: query.length > 0,
-    placeholderData: (prev) => prev,
     staleTime: 15_000,
-    retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 1,
-  });
+    retry: (n: number, e: unknown) => !(e instanceof ApiError && e.status < 500) && n < 1,
+  };
 }
 
 export function useHealth(enabled = true) {

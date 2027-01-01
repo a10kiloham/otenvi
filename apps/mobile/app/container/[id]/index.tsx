@@ -14,7 +14,8 @@
  *
  * The search box at the top searches this container and everything inside it, however deep: the items
  * that match, then the containers (`components/Found.tsx`). While it holds text the results take the
- * place of the page; emptying it brings the page back.
+ * place of the page; emptying it brings the page back. When nothing matches, the results offer the
+ * same search in each place this container is in, up to everything.
  *
  * Under the items, "Photos": the photos kept with the container (`app/photos`): the ones used for
  * "Items from photo", ones added there only to be kept, and every photo that was ever its own.
@@ -66,7 +67,7 @@ export default function ContainerScreen() {
   const t = useTheme();
   const router = useRouter();
   const qc = useQueryClient();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, find: asked } = useLocalSearchParams<{ id: string; /** a search to start with: from "Search wider" on a page further in */ find?: string }>();
   const c = useContainer(id);
   const contents = useContainerContents(id);
   const moveThings = useMove();
@@ -81,7 +82,7 @@ export default function ContainerScreen() {
   const [results, setResults] = useState(false); // the list of what the photos gave
   const [photoBusy, setPhotoBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [find, setFind] = useState(''); // the search box: this container and everything inside it
+  const [find, setFind] = useState(typeof asked === 'string' ? asked : ''); // the search box: this container and everything inside it
   const searching = find.trim().length > 0;
   useFocusEffect(useCallback(() => { if (id) setLastViewedContainer(id); }, [id])); // the app reopens here
   // until this page's own data arrives, the tree already loaded by Places says what it is and what it is in

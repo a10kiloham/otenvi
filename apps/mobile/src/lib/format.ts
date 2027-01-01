@@ -77,6 +77,17 @@ export function itemsCount(n: number): string {
   return `${n} item${n === 1 ? '' : 's'}`;
 }
 
+/** A search never lists more containers than this (MAX_CONTAINERS on the server and in the offline copy). */
+const MOST_CONTAINERS_FOUND = 30;
+
+/** What a search found, in a few words: "12 items, 2 containers", "1 item", "No matches". */
+export function matchesLine(items: number, containers: number): string {
+  const parts: string[] = [];
+  if (items) parts.push(itemsCount(items));
+  if (containers) parts.push(`${containers}${containers >= MOST_CONTAINERS_FOUND ? '+' : ''} container${containers === 1 ? '' : 's'}`);
+  return parts.join(', ') || 'No matches';
+}
+
 /** The muted line under the container an item is in: what that container is in, outermost first ("Home › Office › Workbench"). */
 export function aboveLine(crumbs: ContainerCrumb[] | null | undefined): string {
   return (crumbs ?? []).slice(0, -1).map((c) => c.name).join(' › ');

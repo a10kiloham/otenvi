@@ -8,8 +8,8 @@
  * containers (`components/Found.tsx`). The tree comes back when the box is emptied.
  */
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
-import React, { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
@@ -42,6 +42,9 @@ export default function PlacesScreen() {
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [refreshing, setRefreshing] = useState(false);
+  // "Search wider › Everything" on a container's page comes here with the words to search for
+  const asked = useLocalSearchParams<{ find?: string; at?: string }>();
+  useEffect(() => { if (typeof asked.find === 'string' && asked.find) setFilter(asked.find); }, [asked.find, asked.at]);
   const searching = filter.trim().length > 0;
   const rows = useMemo(() => flattenTree(tree.data ?? [], open, ''), [tree.data, open]);
   const names = useMemo(() => {

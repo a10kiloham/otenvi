@@ -73,3 +73,27 @@ describe('list row text', () => {
     expect(contentsLine({ name: 'Plant Room', contents: ['Valve'], content_hint: 'Plant Room' })).toBe('Valve');
   });
 });
+
+describe('matchesLine', () => {
+  it('says what a search found in a few words', async () => {
+    const { matchesLine } = await import('../lib/format');
+    expect(matchesLine(0, 0)).toBe('No matches');
+    expect(matchesLine(1, 0)).toBe('1 item');
+    expect(matchesLine(12, 2)).toBe('12 items, 2 containers');
+    expect(matchesLine(0, 1)).toBe('1 container');
+    expect(matchesLine(3, 30)).toBe('3 items, 30+ containers');
+  });
+});
+
+describe('ancestorsOf', () => {
+  it('lists the containers a container is in, nearest first', async () => {
+    const { ancestorsOf } = await import('../lib/tree');
+    const node = (id: string, children: unknown[] = []) => ({ id, name: id, children }) as never;
+    const tree = [node('house', [node('workshop', [node('shelf', [node('box')])]), node('loft')]), node('shed')];
+    expect(ancestorsOf(tree, 'box')!.map((c) => c.id)).toEqual(['shelf', 'workshop', 'house']);
+    expect(ancestorsOf(tree, 'loft')!.map((c) => c.id)).toEqual(['house']);
+    expect(ancestorsOf(tree, 'shed')).toEqual([]);
+    expect(ancestorsOf(tree, 'nowhere')).toBeNull();
+    expect(ancestorsOf(undefined, 'box')).toBeNull();
+  });
+});

@@ -37,3 +37,16 @@ export function subtreeCounts(nodes: ContainerNode[] | null | undefined, into: M
   }
   return into;
 }
+
+/**
+ * The containers a container is in, the nearest first and the outermost last. Empty for one at the top
+ * of the tree; null when the container is not in the tree (yet).
+ */
+export function ancestorsOf(nodes: ContainerNode[] | null | undefined, id: string, above: ContainerNode[] = []): ContainerNode[] | null {
+  for (const n of nodes ?? []) {
+    if (n.id === id) return above;
+    const found = ancestorsOf(n.children, id, [n, ...above]);
+    if (found) return found;
+  }
+  return null;
+}
